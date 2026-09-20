@@ -204,10 +204,14 @@ static {
    **这就是历史问题"炮塔作为自然结构生成时 AI 像是消失"的真相**：不是我们的实体逻辑问题，
    是整合包里别的 mod 往 `tasks` 里注入最高优先级常驻任务，把带互斥位的开火 AI 永久拦掉了；
    三处 AI（BMPT 开火、罗兰开火、罗兰雷达扫描）都已置 mutex=0。**改动这三个 AI 时不要动 mutex 设置。**
-10. **索敌必须用自研扫描 AI + `setMutexBits(0)`，不要用原版目标 AI**（0.25.0 实证）：
-    原版 `EntityAINearestAttackableTarget`（含科技枪的薄封装）走 `EntityPredicate` 且互斥位=1，
-    在装了 DynamicStealth 这类"往实体 `tasks` 注入最高优先级常驻任务"的整合包里会被永久拦截，
-    表现为**炮塔完全不索敌**。罗兰一直用自研扫描所以没事，BMPT 走原版路径则有此风险。
+10. **索敌用自研扫描 AI + `setMutexBits(0)`**（`EntityBaseTurret.TurretTargetSearchAI`）。
+    原版 `EntityAINearestAttackableTarget`（含科技枪薄封装）走 `EntityPredicate` 且互斥位=1，
+    在整合包里容易被别的 mod 的任务挡住，新炮塔一律用自研扫描。
+    另见 §13：DynamicStealth 会接管实体的攻击目标，**新炮塔的实体注册名必须加进它的
+    "Entity-Specific Full Bypass" 名单**（BMPT/罗兰早已在名单内），代码侧有 `turretTarget` 兜底。
+11. **抽象基类的实例字段初始化器会冲掉 `initEntityAI()` 里的赋值**：`initEntityAI()` 是在
+    `super()` 期间（`EntityLiving` 构造函数末尾）被调用的，而字段初始化器在 `super()` 之后执行。
+    所以基类里需要跨构造期保留的字段**不要写初始值**（0.25.0 的 `aiReady = false` 就因此永远是 false）。
 11. **不要改渲染级的 `scale(-1,-1,1)` 镜像方案**：历史问题"导入模型时出现镜像"的最终解法就是
     "渲染级镜像 + 模型数据保持 Blockbench 原样"，并且炮口坐标计算（`wx` 取负）与罗兰雷达角度
     （正角补偿镜像反转的 Y 旋转）都依赖它。改镜像就要同步改这两处补偿。
@@ -393,11 +397,38 @@ world.spawnEntity(beam);
 
 ### 排查：炮塔不索敌 / 不开火
 
-**0.25.0 的根因结论**：新炮塔原先照 BMPT 用科技枪 `TurretEntityAINearestAttackableTarget`
-（= 原版 `EntityAINearestAttackableTarget` 薄封装），走 `EntityPredicate` 且**互斥位=1**；
-整合包里 DynamicStealth 那类 mod 往实体 `tasks` 注入最高优先级常驻任务后，这种 AI 会被永久拦截 →
-**炮塔完全不索敌**。罗兰一直是自研扫描 AI（`setMutexBits(0)` + 自己 `getEntitiesWithinAABB`）所以正常。
-现新炮塔已统一为自研扫描（`EntityBaseTurret.TurretTargetSearchAI`）。
+**0.25.1 的根因结论（实测定位，别再走弯路）**：整合包里的 **DynamicStealth** 会在
+`EntityJoinWorldEvent` 里给**每个 EntityLiving** 注入自己的最高优先级 AI：
+
+```java
+tasks.addTask(-7777777, AIDynamicStealth.getInstance(living));   // DynamicStealth.addTasks()
+```
+
+并在其逻辑里调用 `Compat.clearAttackTargetAndCancelBadTasks()`（= `setAttackTarget(null)` +
+取消"需要攻击目标"的 AI 任务）。于是炮塔"锁定 → 被清空 → 再锁定"每 5~6 tick 循环一次，
+**开火 AI 永远拿不到目标**（日志实证：每座塔 387 次锁定 / 387 次丢失）。
+
+**它自带豁免名单**，`config/dynamicstealth/<版本>.cfg`：
+
+| 配置项 | 作用 |
+|---|---|
+| `S:"Entity-Specific Full Bypass" <` | **完全绕过所有 DS 系统**（BMPT / 罗兰早就在名单里，所以它们一直正常） |
+| `S:"Threat Bypass" <` | 只绕过威胁系统（不注入威胁 AI，但保留其它 DS 功能） |
+
+**新增炮塔必须把实体注册名加进 `Entity-Specific Full Bypass`**，例如：
+
+```
+tgceaddon:turret
+tgceaddon:laser_turret
+tgceaddon:laser_turret_mk1
+tgceaddon:lightning_turret
+```
+
+（注册名 = `ModEntities` 里 `new ResourceLocation(MODID, "...")` 的字符串。）
+
+**代码侧还有一层保险（0.25.1 起）**：`EntityBaseTurret.turretTarget` 是炮塔**自己的目标字段**，
+索敌/开火/转向全部以它为准，`setAttackTarget(...)` 只作为同步镜像（给 HUD/仇恨/击杀归属用）。
+因此即使换了服务器、没配豁免名单，外部 mod 清空原版攻击目标也不会让炮塔停摆。
 
 **转向与开火的门控是分开的**：转向只要锁定目标就跟随（不受能量/红石影响）→ 没电也应该看得见转头；
 开火才由 `canFire()` + 对准/视线/射程检查 + 每发 RF 门控。
