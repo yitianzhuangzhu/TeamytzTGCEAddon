@@ -1,9 +1,9 @@
 package com.teamytz.tgceaddon.entities.projectiles;
 
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.Explosion;
 import net.minecraft.world.World;
 import techguns.TGPackets;
 import techguns.Techguns;
@@ -11,9 +11,7 @@ import techguns.damagesystem.TGDamageSource;
 import techguns.damagesystem.TGExplosion;
 import techguns.deatheffects.EntityDeathUtils.DeathType;
 import techguns.entities.projectiles.EnumBulletFirePos;
-import techguns.entities.projectiles.GenericProjectile;
 import techguns.packets.PacketSpawnParticle;
-import com.teamytz.tgceaddon.util.ModParticles;
 
 /**
  * HE（高爆弹）—— 普通炮塔的两种弹药之一。
@@ -22,18 +20,18 @@ import com.teamytz.tgceaddon.util.ModParticles;
  * 但**实体杀伤范围很大**（次级半径 6 格内衰减杀伤），并且**有下坠**（抛物线弹道）。
  *
  * 实现要点：
- * - 爆炸伤害用**科技枪自己的 {@link TGExplosion}**（techguns 的爆炸方式）：
- *   构造参数 (primaryDamage, secondaryDamage, primaryRadius, secondaryRadius, blockDamageFactor)
- *   正好表达"小半径满伤 + 大半径递减杀伤 + 是否破方块"三件事，
- *   并且它会对每个候选生物做**视线检测**——躲在墙后的不会被炸到。
+ * - **爆炸视觉与 BMPT 机炮炮弹完全同一套**（{@link CannonShellProjectile#explode}）：
+ *   服务端建一个**原版 `Explosion`** 并 `doExplosionA() + doExplosionB(false)` ——
+ *   真正让玩家"看得见爆炸"的是这个原版爆炸（粒子 + 音效），
+ *   再叠一个科技枪 FX 包 `MiningChargeBlockExplosion` 做装饰。
+ *   （0.27/0.28.0 只发科技枪粒子包，实测本整合包里看不到，所以统一到 BMPT 的做法。）
+ * - 爆炸**伤害**另外用科技枪 {@link TGExplosion}：小半径满伤 + 大半径递减杀伤（6 格），
+ *   并对每个候选生物做视线检测（躲在墙后不受伤）；破方块系数 0 = 不破坏地形。
+ *   （原版 Explosion 只负责 2 格内的近距离伤害/击退，两者叠加在近距离更狠，与机炮手感一致。）
  * - `BLOCK_DAMAGE_FACTOR = 0` → 不破坏方块（只炸生物）；想炸出弹坑就调到 0.05~0.15。
- * - 下坠是**自己加的**：techguns 的 `GenericProjectile.gravity` 字段是包级私有，
- *   子类（在别的包里）改不了，所以在 {@link #onUpdate()} 里手动给 motionY 减速度。
- *   **两端都减**：客户端不接收速度包（`setVelocity` 被 techguns 置空），
- *   弹道完全靠本地积分，少减一侧就会出现"客户端弹道和服务端不一样"的鬼影。
- * - 视觉用科技枪的爆炸粒子包 + 客户端光脉冲（与机炮炮弹同一套表现）。
+ * - 下坠、炮口烟、尾迹都在父类 {@link TurretShellProjectile} 里（与机炮炮弹同一套做法）。
  */
-public class HEShellProjectile extends GenericProjectile {
+public class HEShellProjectile extends TurretShellProjectile {
 
     // ===== 爆炸参数（调这几个数就能改手感）=====
     /** 主杀伤半径（格）：半径内造成全额伤害 */
@@ -57,15 +55,8 @@ public class HEShellProjectile extends GenericProjectile {
     public static final float RECOMMENDED_SPEED = 4.0F;
     public static final int RECOMMENDED_TTL = 60;
 
-    // ===== 爆炸视觉（原版粒子）颗粒数：调这几个数就改爆炸的"大小感" =====
-    /** EXPLOSION_LARGE（中号爆团）数量 */
-    private static final int FX_LARGE = 3;
-    /** SMOKE_LARGE（大烟）数量 */
-    private static final int FX_SMOKE_LARGE = 12;
-    /** SMOKE_NORMAL（小烟）数量 */
-    private static final int FX_SMOKE_NORMAL = 20;
-    /** EXPLOSION_NORMAL（白点闪光）数量 */
-    private static final int FX_FLASH = 8;
+    /** 原版爆炸的视觉半径（格）：与机炮炮弹的 EXPLOSION_RADIUS 同量级，负责"看得见的炸" */
+    public static final float EXPLOSION_FX_RADIUS = 2.5F;
 
     public HEShellProjectile(World worldIn) {
         super(worldIn);
@@ -84,13 +75,10 @@ public class HEShellProjectile extends GenericProjectile {
         super(par2World, p, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage, firePos);
     }
 
-    /** 抛物线弹道：每 tick 往下加一点（客户端同样要加，见类注释） */
+    /** 抛物线弹道（下坠由父类统一施加，客户端同样要减，见 TurretShellProjectile 注释） */
     @Override
-    public void onUpdate() {
-        super.onUpdate();
-        if (GRAVITY != 0.0D && !this.isDead) {
-            this.motionY -= GRAVITY;
-        }
+    protected double getShellGravity() {
+        return GRAVITY;
     }
 
     @Override
@@ -113,31 +101,30 @@ public class HEShellProjectile extends GenericProjectile {
         explodeAt(raytraceResultIn.hitVec);
     }
 
-    /** 爆炸：科技枪爆炸粒子 + TGExplosion（小半径满伤 + 大半径杀伤，不破方块） */
+    /** 爆炸：原版爆炸（视觉/音效，与 BMPT 机炮同一套）+ 科技枪 TGExplosion（大半径杀伤） */
     protected void explodeAt(Vec3d hit) {
         explodeAt(hit.x, hit.y, hit.z);
     }
 
     protected void explodeAt(double x, double y, double z) {
         if (!this.world.isRemote) {
-            // ===== 1. 爆炸视觉（原版粒子，主要的"看得见"来源）=====
-            // 服务端广播 512 格（ModParticles 走 WorldServer 的 longDistance 重载），
-            // 炮塔射程 64 格，远距离命中时玩家离爆点几十格也照样看得见。
-            ModParticles.burst(this.world, EnumParticleTypes.EXPLOSION_HUGE, x, y, z, 1, 0.0D, 0.0D);
-            ModParticles.burst(this.world, EnumParticleTypes.EXPLOSION_LARGE, x, y, z, FX_LARGE, 0.9D, 0.0D);
-            ModParticles.burst(this.world, EnumParticleTypes.SMOKE_LARGE, x, y, z, FX_SMOKE_LARGE, 1.1D, 0.02D);
-            ModParticles.burst(this.world, EnumParticleTypes.SMOKE_NORMAL, x, y, z, FX_SMOKE_NORMAL, 1.8D, 0.04D);
-            ModParticles.burst(this.world, EnumParticleTypes.EXPLOSION_NORMAL, x, y, z, FX_FLASH, 0.6D, 0.05D);
+            // ===== 1. 爆炸视觉 + 音效：原版 Explosion（**这就是 BMPT 机炮炮弹的做法**）=====
+            // 不加这一句只发科技枪粒子包的话，本整合包里根本看不到爆炸（0.27~0.28.0 的实测结论）。
+            // 不破坏方块、不引火（后两个 false），只用它产生爆炸粒子、音效与 2 格内的近距离伤害/击退。
+            Explosion fx = new Explosion(this.world, this, x, y, z, EXPLOSION_FX_RADIUS, false, false);
+            fx.doExplosionA();
+            fx.doExplosionB(false);
 
-            // ===== 2. 科技枪 FX（装饰；实测本整合包里不一定显示，缺了不影响可见性）=====
+            // ===== 2. 科技枪 FX（装饰，与机炮炮弹一致）=====
             TGPackets.wrapper.sendToAllAround(new PacketSpawnParticle("MiningChargeBlockExplosion", x, y, z),
                     TGPackets.targetPointAroundEnt(this, 100.0F));
 
-            // ===== 3. 伤害：科技枪 TGExplosion（小半径满伤 + 大半径递减杀伤，不破方块）=====
+            // ===== 3. 大范围杀伤：科技枪 TGExplosion（小半径满伤 + 到 6 格递减，带视线遮挡判定）=====
+            // doExplosion(false)：音效已经由上面的原版爆炸播过了，别放两遍
             TGExplosion blast = new TGExplosion(this.world, this.shooter, this, x, y, z,
                     PRIMARY_DAMAGE, SECONDARY_DAMAGE, PRIMARY_RADIUS, SECONDARY_RADIUS, BLOCK_DAMAGE_FACTOR);
             blast.setDmgSrc(this.getProjectileDamageSource());
-            blast.doExplosion(true);
+            blast.doExplosion(false);
         } else {
             Techguns.proxy.createLightPulse(x, y, z, 5, 15, 3.0F, 0.5F, 1.0F, 0.9F, 0.5F);
         }

@@ -6,20 +6,16 @@ import com.teamytz.tgceaddon.entities.projectiles.HEShellProjectile;
 import com.teamytz.tgceaddon.init.ModItems;
 import com.teamytz.tgceaddon.init.ModSounds;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
-import com.teamytz.tgceaddon.util.ModParticles;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
-import techguns.TGPackets;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.GenericProjectile;
-import techguns.packets.PacketSpawnParticle;
 
 /**
  * 基础炮塔（资产目录 models/Turret/turret，贴图 turret.png，256x256）。
@@ -74,22 +70,6 @@ public class EntityTurret extends EntityBaseTurret {
 
     /** HE 弹道超升：按飞行时间预估下坠量并把瞄准点抬高（关掉就是"按直线瞄、实际打低"） */
     private static final boolean COMPENSATE_HE_DROP = true;
-
-    /** 炮口烟：科技枪手炮的开火烟特效（fxlist.txt 里的 HandCannonMuzzleSmoke） */
-    private static final String MUZZLE_SMOKE_FX = "HandCannonMuzzleSmoke";
-    /** 炮口烟沿炮口方向的前冲速度与整体尺寸（科技枪 FX 用） */
-    private static final double MUZZLE_SMOKE_FORWARD = 0.8D;
-    private static final float MUZZLE_SMOKE_SCALE = 1.4F;
-    /** 炮口烟发给周围多少格内的玩家（科技枪 FX 用） */
-    private static final float MUZZLE_SMOKE_RANGE = 64.0F;
-
-    /** 炮口烟（原版粒子）颗粒数：大烟 / 小烟 / 白点 / 前进的烟串 */
-    private static final int MUZZLE_SMOKE_LARGE = 3;
-    private static final int MUZZLE_SMOKE_NORMAL = 10;
-    private static final int MUZZLE_FLASH_JET = 4;
-    private static final int MUZZLE_JET = 6;
-    /** 前进烟串的长度（格） */
-    private static final double MUZZLE_JET_LENGTH = 1.6D;
 
     /** "不开火"日志的最小间隔（tick）：5 秒最多一条，避免刷屏 */
     private static final int NO_FIRE_LOG_INTERVAL = 100;
@@ -210,7 +190,7 @@ public class EntityTurret extends EntityBaseTurret {
         shell.setPosition(muzzle[0], muzzle[1], muzzle[2]);
         this.world.spawnEntity(shell);
 
-        spawnMuzzleSmoke(muzzle, ang);
+        // 炮口烟/尾迹由弹丸自己在客户端生成（与 BMPT 机炮炮弹同一套做法，见 TurretShellProjectile）
         playFireSound();
 
         if (DEBUG_TURRET) {
@@ -237,43 +217,6 @@ public class EntityTurret extends EntityBaseTurret {
 
     private static double sq(double v) {
         return v * v;
-    }
-
-    /**
-     * 炮口烟：**两套一起上**
-     * 1. 原版粒子（主，保证看得见）：SMOKE_LARGE + SMOKE_NORMAL + EXPLOSION_NORMAL，
-     *    沿炮口方向喷出——服务端走 {@link ModParticles}，一次广播 512 格内所有玩家；
-     * 2. 科技枪 FX（装饰）：HandCannonMuzzleSmoke，整合包里有科技枪美术时更好看，
-     *    缺了也不影响"看得见烟"。
-     */
-    private void spawnMuzzleSmoke(double[] muzzle, float[] ang) {
-        double yawRad = Math.toRadians(ang[0]);
-        double pitchRad = Math.toRadians(ang[1]);
-        // 与初速同向的单位向量（MC 语义：yaw 0 → +Z；pitch 正 = 向下）
-        double fx = -Math.sin(yawRad) * Math.cos(pitchRad);
-        double fy = -Math.sin(pitchRad);
-        double fz = Math.cos(yawRad) * Math.cos(pitchRad);
-
-        // ===== 1. 原版粒子（可见性由它保证）=====
-        // 起点略往前挪一点，别糊在炮管上
-        double ox = muzzle[0] + fx * 0.3D;
-        double oy = muzzle[1] + fy * 0.3D;
-        double oz = muzzle[2] + fz * 0.3D;
-        ModParticles.burst(this.world, EnumParticleTypes.SMOKE_LARGE, ox, oy, oz,
-                MUZZLE_SMOKE_LARGE, 0.25D, 0.02D);
-        ModParticles.burst(this.world, EnumParticleTypes.SMOKE_NORMAL, ox, oy, oz,
-                MUZZLE_SMOKE_NORMAL, 0.35D, 0.04D);
-        ModParticles.jet(this.world, EnumParticleTypes.EXPLOSION_NORMAL,
-                ox, oy, oz, fx, fy, fz, MUZZLE_FLASH_JET, 1.2D, 0.12D, 0.02D);
-        ModParticles.jet(this.world, EnumParticleTypes.SMOKE_NORMAL,
-                ox, oy, oz, fx, fy, fz, MUZZLE_JET, MUZZLE_JET_LENGTH, 0.2D, 0.03D);
-
-        // ===== 2. 科技枪 FX（装饰，可有可无）=====
-        TGPackets.wrapper.sendToAllAround(
-                new PacketSpawnParticle(MUZZLE_SMOKE_FX, muzzle[0], muzzle[1], muzzle[2],
-                        fx * MUZZLE_SMOKE_FORWARD, fy * MUZZLE_SMOKE_FORWARD + 0.08D, fz * MUZZLE_SMOKE_FORWARD,
-                        MUZZLE_SMOKE_SCALE),
-                TGPackets.targetPointAroundEnt(this, MUZZLE_SMOKE_RANGE));
     }
 
     /** 炮响：沿用 BMPT 机炮的开火音（本模组自带的 cannon_fire） */

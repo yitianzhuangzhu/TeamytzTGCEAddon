@@ -13,7 +13,6 @@ import techguns.damagesystem.TGDamageSource;
 import techguns.deatheffects.EntityDeathUtils.DeathType;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.GenericProjectile;
-
 import javax.annotation.Nullable;
 import java.util.HashSet;
 import java.util.List;
@@ -39,7 +38,7 @@ import java.util.Set;
  * - 破坏的方块**不掉落物品**（{@link #DROP_BROKEN_BLOCKS}，避免变成刷矿手段）。
  * - 客户端**不做任何世界修改**：命中判定与破坏全部以服务端为准（客户端只负责画）。
  */
-public class APFSDSShellProjectile extends GenericProjectile {
+public class APFSDSShellProjectile extends TurretShellProjectile {
 
     // ===== 穿甲能力（调这几个数就能改手感）=====
     /** 能击穿的方块硬度上限：石头 1.5 / 圆石 2.0 / 木板 2.0 可穿；铁块 5.0 / 黑曜石 50 打不穿 */
@@ -86,12 +85,10 @@ public class APFSDSShellProjectile extends GenericProjectile {
         super(par2World, p, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage, firePos);
     }
 
+    /** 直线弹道（穿甲弹初速高；下坠由父类统一施加，返回 0 即不下坠） */
     @Override
-    public void onUpdate() {
-        super.onUpdate();
-        if (GRAVITY != 0.0D && !this.isDead) {
-            this.motionY -= GRAVITY;
-        }
+    protected double getShellGravity() {
+        return GRAVITY;
     }
 
     /** 穿甲弹：伤害类型仍是子弹，但**护甲穿透拉满**、击退很小 */

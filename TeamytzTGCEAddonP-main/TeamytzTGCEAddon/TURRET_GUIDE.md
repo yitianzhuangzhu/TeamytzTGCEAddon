@@ -612,10 +612,10 @@ tgceaddon:lightning_turret
 - 爆炸伤害走**科技枪的 `TGExplosion`**（不是原版 `Explosion`）：
   `new TGExplosion(world, shooter, this, x, y, z, 主伤, 次伤, 主半径, 次半径, 破方块系数)`，
   它对每个候选生物做**视线检测**（躲在墙后不受伤），并且正好表达"小半径满伤 + 大半径递减"。
-- **爆炸视觉（0.28.2 起）**：`EXPLOSION_HUGE ×1` + `EXPLOSION_LARGE ×3` + `SMOKE_LARGE ×12`
-  + `SMOKE_NORMAL ×20` + `EXPLOSION_NORMAL ×8`，走 `util/ModParticles`（服务端广播 512 格）。
-  科技枪的 `MiningChargeBlockExplosion` 粒子包保留作装饰——实测它在本整合包里不一定显示，
-  所以**可见性靠原版粒子**（详见 §15 的粒子说明）。
+- **爆炸视觉**：与 BMPT 机炮炮弹同一套——服务端建一个**原版 `Explosion`**
+  （`EXPLOSION_FX_RADIUS = 2.5`，不破方块不引火）并 `doExplosionA() + doExplosionB(false)`，
+  粒子与音效都由它出；科技枪 `MiningChargeBlockExplosion` 只作装饰。
+  大半径杀伤另由 `TGExplosion` 负责（`doExplosion(false)`，避免音效放两遍），详见 §15。
 
 ### APFSDS 的关键参数（`APFSDSShellProjectile`）
 
@@ -719,31 +719,48 @@ boolean useApfsds = hasApfsds;            // 两种都有 → 优先穿甲弹
 5. `shell.setPosition(炮口)`（构造器给的起点是"射手眼睛"，必须改成炮口）+ `world.spawnEntity`；
 6. 炮口烟 + 炮响。
 
-### 炮口烟 / 音效（0.28.2 起改用原版粒子，可见性优先）
+### 炮口烟 / 爆炸视觉：**统一按 BMPT 机炮炮弹的做法**（0.28.3）
 
-> **教训**：开火烟与 HE 爆炸一开始都走科技枪的 FX 包
+> **为什么统一**：0.27~0.28.0 的炮口烟与爆炸都走科技枪 FX 包
 > （`PacketSpawnParticle("HandCannonMuzzleSmoke" / "MiningChargeBlockExplosion")`），
-> 名字在 techguns 的 `fxlist.txt` 里**确实存在**，但实测在本整合包里**发了看不到**。
-> 现在**可见性由原版粒子保证**，科技枪 FX 只留作装饰（有则更好看）。
+> 名字在 techguns 的 `fxlist.txt` 里确实存在，但实测在本整合包里**发了看不到**；
+> 0.28.2 又改成服务端广播原版粒子（WorldServer 的 longDistance 重载，512 格），仍然与 BMPT 不是一套。
+> 0.28.3 起**统一到 BMPT 机炮炮弹的实现**（`CannonShellProjectile`）——那套是实测可见的。
 
-统一走 `util/ModParticles`：
-
-| 方法 | 作用 |
+| 效果 | 做法（与 `CannonShellProjectile` 一致） |
 |---|---|
-| `burst(world, type, x, y, z, count, spread, speed)` | 撒一团粒子 |
-| `jet(world, type, x, y, z, dx, dy, dz, count, length, spread, speed)` | 沿方向喷一串（炮口烟用） |
+| 炮口烟 | **弹丸实体自己在客户端生成**（`world.isRemote` + 首个 tick 一次），原版粒子；再配 `EntityMuzzleLight.spawnFlash` 一发 OptiFine 动态光源 |
+| 弹道尾迹 | 客户端每 tick 补烟（高速弹丸在移动线段上插值，见下） |
+| 爆炸 | 服务端 **原版 `Explosion`**（`doExplosionA() + doExplosionB(false)`，不破方块不引火）+ 科技枪 FX 包装饰；**看得见的炸就是这个原版爆炸**（粒子 + 音效） |
+| 专属伤害 | HE 的大半径杀伤另用科技枪 `TGExplosion`（`doExplosion(false)`：音效已由原版爆炸播过，别放两遍） |
 
-关键点：**服务端也会广播原版粒子**，但 `World` 的 `spawnParticle` 只发 32 格内，
-`WorldServer` 的重载多一个 `longDistance` 参数（发 512 格内）——`ModParticles` 里
-`world instanceof WorldServer` 走的就是这个重载。炮塔射程 64 格，用 32 格版本
-远距离命中就什么都看不见。
+实现在两处：
 
-- 炮口烟：`SMOKE_LARGE ×3` + `SMOKE_NORMAL ×10` + `EXPLOSION_NORMAL ×4`（白点闪光）
-  + 沿炮口方向 1.6 格的 `SMOKE_NORMAL` 烟串（`jet`），参数全是 `MUZZLE_*` 常量；
-  再叠一层科技枪 `HandCannonMuzzleSmoke`（装饰）。
-- HE 爆炸：`EXPLOSION_HUGE ×1` + `EXPLOSION_LARGE ×3` + `SMOKE_LARGE ×12` +
-  `SMOKE_NORMAL ×20` + `EXPLOSION_NORMAL ×8`（`HEShellProjectile.FX_*` 常量），
-  再叠科技枪 `MiningChargeBlockExplosion`。
+- `TurretShellProjectile`（HE/APFSDS 的公共基类）：炮口烟 + 尾迹 + 下坠（`getShellGravity()`）。
+- `HEShellProjectile.explodeAt(...)`：原版 Explosion + TGExplosion 分工如上。
+
+**普通炮塔炮口烟的调参常量（`TurretShellProjectile`）**——按"寿命更短、数量更多、范围更大、前冲更快"调过：
+
+| 常量 | 值 | 说明 |
+|---|---|---|
+| `MUZZLE_PUFF_COUNT` | 14 | `EXPLOSION_NORMAL` 短命白爆烟（主力；BMPT 只有 4） |
+| `MUZZLE_SMOKE_LARGE` | 6 | `SMOKE_LARGE` 大烟团 |
+| `MUZZLE_SMOKE_NORMAL` | 4 | `SMOKE_NORMAL` 小烟点（寿命最长，所以少放） |
+| `MUZZLE_FORWARD` | 1.6 | 沿炮管方向的前冲速度（格/tick）；BMPT 是 0.5 |
+| `MUZZLE_SPREAD` | 0.9 | 横向扩散速度（格/tick）；BMPT 是 0.3 |
+| `TRAIL_COUNT` | 3 | 每 tick 在"上一 tick → 本 tick"线段上插几颗尾迹烟 |
+
+> **"烟寿命更短"怎么实现的**：原版粒子寿命写死在粒子类里，`spawnParticle` 传不了。
+> 三类烟的平均寿命：`EXPLOSION_NORMAL`（约 4~40 tick）< `SMOKE_LARGE` ≈ `SMOKE_NORMAL`（约 8~40 tick）。
+> 所以"更短"是靠**比例**：以 EXPLOSION_NORMAL 为主、长寿命的 SMOKE_NORMAL 只留 4 颗。
+> 想更短就继续调小 `MUZZLE_SMOKE_NORMAL`、调大 `MUZZLE_PUFF_COUNT`。
+>
+> **前冲速度注意**：方向取的是出膛方向的**单位向量**，不能乘整个速度——
+> 本模组炮弹 4~6 格/tick，乘上去烟会瞬间飞出视野（BMPT 机炮只有 1 格/tick，所以它敢写 `motion * 0.5`）。
+>
+> **尾迹为什么要插值**：BMPT 机炮 1 格/tick，每 tick 一颗烟点就够；本模组炮弹 4~6 格/tick，
+> 单点会画成断断续续的虚线，所以在移动线段上插 3 颗。
+
 - 声：`ModSounds.CANNON_FIRE`（BMPT 机炮同款，音量 5、音调 0.9~1.1 随机）。
 
 ### 想调手感改哪里
@@ -755,8 +772,8 @@ boolean useApfsds = hasApfsds;            // 两种都有 → 优先穿甲弹
 | 打得准不准 | `APFSDS_SPREAD` / `HE_SPREAD`（0 = 无散布） |
 | 伤害/弹速/存活 | `HEShellProjectile.RECOMMENDED_*`、`APFSDSShellProjectile.RECOMMENDED_*` |
 | 下坠补偿开关 | `EntityTurret.COMPENSATE_HE_DROP` |
-| 炮口烟大小/长度 | `EntityTurret.MUZZLE_SMOKE_LARGE` / `MUZZLE_SMOKE_NORMAL` / `MUZZLE_JET` / `MUZZLE_JET_LENGTH` |
-| HE 爆炸观感 | `HEShellProjectile.FX_LARGE` / `FX_SMOKE_LARGE` / `FX_SMOKE_NORMAL` / `FX_FLASH` |
+| 炮口烟大小/数量/前冲 | `TurretShellProjectile`: `MUZZLE_PUFF_COUNT` / `MUZZLE_SMOKE_LARGE` / `MUZZLE_SMOKE_NORMAL` / `MUZZLE_FORWARD` / `MUZZLE_SPREAD` / `TRAIL_COUNT` |
+| HE 爆炸观感 | `HEShellProjectile.EXPLOSION_FX_RADIUS`（原版爆炸半径，粒子+音效都由它出） |
 | 每发耗电 | `POWER_PER_SHOT`（设 0 就是"只要有电就能一直打"，因为基类 `canFire()` 要求能量 > 0） |
 
 > **升级卡**：普通炮塔目前**没有专属升级效果**（升级卡对它无作用）。
