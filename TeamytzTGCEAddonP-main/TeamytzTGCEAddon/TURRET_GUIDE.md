@@ -293,14 +293,80 @@ $node = 'C:\Users\admin\AppData\Local\Programs\DeepSeek Harness\resources\runtim
 
 ### 下一轮要做的事（武器效果与转动）
 
+> **0.22.0 已完成的武器**见 §11；本节剩下的待办是：**俯仰**（等用户逐个给模型分组）、
+> **普通炮塔的武器**、以及**炮口像素坐标随俯仰分组校准**。
+
 对四座新炮塔，逐个确定后按既有模式补：
 
-1. `initEntityAI()`：索敌（近程用 `TurretEntityAINearestAttackableTarget` 并覆写 `getTargetDistance()`；
-   远程/高速目标仿罗兰的 `AIRolandTargetSearch`），开火 AI（`setMutexBits(0)`）
-2. `onUpdate()` 里把「朝向固定为结构方向」换成「有目标则 `approachAngle` 限速逼近 + 写回
-   `rotationYawHead` / `dataManager(TURRET_PITCH)`；无目标回正」
+1. ~~`initEntityAI()`：索敌 + 开火 AI~~ → 0.22.0 已在 `EntityBaseTurret` 里通用化
+2. ~~`onUpdate()` 转向~~ → 0.22.0 已在基类实现（水平转向已可用；俯仰的限幅待分组确定）
 3. 俯仰：在各自模型类里加 `renderTurret(entity, ..., pitch)`，设模型分组（如 `gun`/`turret`）的
    `rotateAngleX`，渲完复位；然后 `RenderBaseTurret` 改为调用它
-4. 炮口位置：模型像素坐标 → 世界坐标，**必须复刻渲染器变换**（含镜像），见 `EntityRolandTurret.getMuzzlePos()`
-5. 弹药/能量消耗：优先复用 `master.consumeTurretPower` / `hasRocketAmmo` 等；新弹药类型按 §9 的建议加通用匹配
+4. ~~炮口位置换算~~ → 0.22.0 已实现（`EntityBaseTurret.muzzlePos`，与罗兰同式）
+5. ~~弹药/能量消耗~~ → 0.22.0 已实现（基座通用 `hasAmmo/consumeAmmo` + 基类 `consumeAmmoEvery`）
+
+---
+
+## 11. 武器实现（0.22.0）
+
+### 三座炮塔的武器一览
+
+| 炮塔 | 弹丸（科技枪） | 伤害/弹速/存活/冷却 | 发射 | 弹药 | 参数来源 |
+|---|---|---|---|---|---|
+| 激光炮塔 | `LaserProjectile` | 16 / 100 / 7 tick / 5 tick | 中间单束 | 能量单元 ×1 / **20 发** | `TGuns.lasergun` |
+| 激光 Mk.1 | `LaserProjectile` | 16 / 100 / 7 tick / 5 tick | 左右各一束（共 2） | 能量单元 ×1 / **10 发** | `TGuns.lasergun` |
+| 闪电炮塔 | `TeslaProjectile` | 9 / 80 / 10 tick / 8 tick | 中间单束 | 能量单元 ×1 / 10 发 | `TGuns.teslagun` |
+| 普通炮塔 | —— | —— | —— | —— | 未实现（保持静止） |
+
+**贴图 / 特效 / 渲染全部复用科技枪**：科技枪已注册 `LaserProjectile` / `TeslaProjectile` 两个实体
+（`TGEntities` 第 90-91 行）并挂了渲染器（`techguns.client.ClientProxy` 第 1073-1074 行），
+本模组只 `world.spawnEntity(...)`，**不需要注册实体、不需要写渲染器**。
+
+**闪电的连续伤害是继承来的**：`TeslaProjectile.onHit` 命中后在其 `CHAIN_RANGE=8` 格内找下一个目标继续连锁，
+最多 `CHAIN_TARGETS=4` 个目标，每跳伤害 ×`CHAIN_DAMAGE_FACTOR=0.75`，伤害源 `causeLightningDamage`
+（DamageType.LIGHTNING）。我们只是原样生成它，机制没有被改写。
+
+### 炮口坐标（bbmodel 实测）
+
+| 炮塔 | bbmodel 炮口 | Java 模型空间 = A(x,y,z) |
+|---|---|---|
+| 激光炮塔 | (0, 9.5, −12)（发射口环心，环面 X[-3,3] Y[7,12]） | (0, 14.5, −12) |
+| 激光 Mk.1 左/右 | (∓15.5, 14, −41)（两门炮前端面心，Y[7,21]） | (±15.5, 10, −41) |
+| 闪电炮塔 | (0, 11, −30)（发射口环心，环面 X[-4,4] Y[7,15]） | (0, 13, −30) |
+
+取法：找**发射分组**里 z 最小的那圈元素（发射口是环形的：上下左右各一块包围中间的洞），取环心。
+`.tools/muzzle3.js` 可按分组打印"前端面范围 + 前端元素清单"，新炮塔直接用。
+
+### 命中即判定弹丸的起始点问题（重要）
+
+科技枪的激光/闪电弹**在构造器里就 `trace()` 完成 raycast 与伤害**（hitscan），之后只作为视觉光束存活。
+所以起始位置**必须在构造前就摆对**，事后 `setPosition` 无效（那只会挪动视觉光束）。
+
+`shooter` 字段是 `protected`，跨包无法直接写；而生成未注册的子类会因实体未注册而崩。因此采用：
+
+```java
+// 科技枪起始点 = (shooter.x, shooter.y + eyeHeight - 0.1, shooter.z)，故补偿 = -eyeHeight + 0.1
+double ox = posX, oy = posY, oz = posZ;
+alignToMuzzleForSpawn(muzzle, aimYaw, aimPitch);   // 临时把炮塔摆到炮口并写入瞄准角
+LaserProjectile beam = new LaserProjectile(world, this, ...);   // 构造即命中，位置/朝向取自上面的临时状态
+restoreFromMuzzle(ox, oy, oz);                     // 立刻复位（同 tick 内完成，不会产生位置同步包）
+world.spawnEntity(beam);
+```
+
+- 弹丸方向取自 `shooter.rotationYawHead` / `rotationPitch`，所以临时状态下要一并写入瞄准角
+- **已确认 `GenericProjectile.findEntityOnPath` 会跳过 `this.shooter`**，光束不会打到炮塔自己；
+  方块射线从炮口向外，也不受影响
+- `EnumBulletFirePos.CENTER` 不产生侧向偏移（只有 RIGHT/LEFT/ZOOMED 有）
+
+### 弹药与门控
+
+- 基座新增通用接口：`hasAmmo(ItemStack)` / `consumeAmmo(ItemStack)`（按 ItemStack 模板匹配，
+  与既有 `hasRocketAmmo` 等同族）。**新弹药直接用这一对，不要再加一对 has/consume**
+- 基类提供 `consumeAmmoEvery(shotsPerItem, template)`：每 N 发扣一个；该扣而槽里没有则本次不开火
+  （所以"20 发 1 个"的实际表现是：先打 19 发，第 20 发时扣 1 个）
+- 开火前置：`canFire()` = 基座已成形 + 有能量(`energyStored > 0`) + 红石需求满足。
+  **目前只门控不扣能量**（用户未指定 RF 消耗）；要加的话在 `tryFire` 里调 `master.consumeTurretPower(n)` 即可
+- 伤害衰减参数：`distance <= damageDropStart` 为满伤，超过后到 `damageDropEnd` 线性衰减到 `damageMin`；
+  **两个值不能相等**（会除零产生 NaN），现有取值均远大于射程以保证射程内满伤
+
 
