@@ -20,13 +20,14 @@ import net.minecraft.network.datasync.EntityDataManager;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
-import techguns.entities.ai.TurretEntityAINearestAttackableTarget;
 import techguns.factions.TGNpcFactions;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -88,6 +89,12 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
 
     /** 距上次"扣除一个弹药"以来已射击的发数（配合子类的每 N 发消耗一个） */
     protected int ammoShotCounter = 0;
+
+    /** 索敌扫描间隔（tick）：与罗兰一致，5 tick 一扫，快速捕捉高速目标 */
+    public static final int SCAN_INTERVAL = 5;
+
+    /** initEntityAI() 是否已执行（诊断用：确认 AI 真的注册到了这个实例上） */
+    protected boolean aiReady = false;
 
     // ===== 客户端帧级补间状态（状态放实体上，渲染器实例按实体类共享，多座炮塔会串味）=====
     public float renderYawHead = Float.NaN;
@@ -175,22 +182,76 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
 
     @Override
     protected void initEntityAI() {
-        // ===== 索敌（与 BMPT 同范式）=====
-        // 注意：TurretEntityAINearestAttackableTarget 末参是 yOffset，不是索敌半径；
-        // 索敌半径来自基类 getTargetDistance()（默认 16，1.12.2 无 setter），必须覆写。
-        TurretEntityAINearestAttackableTarget<EntityLivingBase> targetAI =
-                new TurretEntityAINearestAttackableTarget<EntityLivingBase>(
-                        this, EntityLivingBase.class, 0, true, false,
-                        e -> isSuitableTarget((EntityLivingBase) e), 20.0D) {
-                    @Override
-                    protected double getTargetDistance() {
-                        return EntityBaseTurret.this.getAttackRange();
-                    }
-                };
-        this.targetTasks.addTask(2, targetAI);
+        // ===== 索敌：自研雷达扫描（与罗兰同一范式，mutex=0）=====
+        // **不要改回原版 EntityAINearestAttackableTarget / 科技枪 TurretEntityAINearestAttackableTarget**：
+        // 那条路走 EntityPredicate 且互斥位=1，在装了 DynamicStealth 这类"往实体 tasks 注入最高
+        // 优先级常驻任务"的整合包里会被永久拦截 —— 现象就是炮塔完全不索敌。
+        // 罗兰一直是自研扫描（mutex=0）所以正常；本基类原先照 BMPT 用原版 AI，现已统一为自研扫描。
+        this.targetTasks.addTask(2, new TurretTargetSearchAI());
 
-        // ===== 开火（mutex=0：其他 mod 注入的常驻任务会互斥掉带互斥位的 AI）=====
+        // ===== 开火（同样 mutex=0）=====
         this.tasks.addTask(1, new TurretAttackAI());
+
+        this.aiReady = true;
+    }
+
+    /**
+     * 雷达扫描索敌 AI（与罗兰 AIRolandTargetSearch 同范式）：
+     * 每 {@link #SCAN_INTERVAL} tick 扫描一次周围的 EntityLivingBase，取最近的有效目标。
+     * 自研扫描的好处：不依赖原版 EntityPredicate 与互斥位，整合包里不会被其它 mod 的常驻任务挡住。
+     */
+    protected class TurretTargetSearchAI extends EntityAIBase {
+
+        private int scanTimer = 0;
+
+        public TurretTargetSearchAI() {
+            // mutex=0：见 initEntityAI 注释
+            this.setMutexBits(0);
+        }
+
+        @Override
+        public boolean shouldExecute() {
+            return true;
+        }
+
+        @Override
+        public void updateTask() {
+            if (this.scanTimer > 0) {
+                --this.scanTimer;
+                return;
+            }
+            this.scanTimer = SCAN_INTERVAL;
+
+            // 已有目标且仍然有效（在射程/俯仰范围内）→ 维持锁定
+            EntityLivingBase current = getAttackTarget();
+            if (current != null && !current.isDead && isSuitableTarget(current)) {
+                return;
+            }
+            scanForTarget();
+        }
+    }
+
+    /** 扫描并锁定最近的有效目标（无有效目标则清空） */
+    protected void scanForTarget() {
+        double range = getAttackRange();
+        if (range <= 0.0D) {
+            return;
+        }
+        AxisAlignedBB box = new AxisAlignedBB(
+                this.posX - range, this.posY - range, this.posZ - range,
+                this.posX + range, this.posY + range, this.posZ + range);
+        List<EntityLivingBase> list = this.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
+                e -> e != null && e.isEntityAlive() && isSuitableTarget(e));
+        EntityLivingBase best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (EntityLivingBase e : list) {
+            double d = e.getDistanceSq(this);
+            if (d < bestDist) {
+                bestDist = d;
+                best = e;
+            }
+        }
+        setAttackTarget(best);
     }
 
     // ==================================================================
@@ -240,17 +301,33 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         this.rotationPitch = this.turretPitch;
         this.dataManager.set(TURRET_PITCH, this.turretPitch);
 
-        // 心跳日志（每 400 tick ≈ 20 秒一行）：确认实体在跑、有没有索敌、
+        // 心跳日志（每 400 tick ≈ 20 秒一行）：确认实体在跑、AI 是否注册、有没有索敌、
         // 以及是否被能量/红石门控挡住。不工作时把这一行发出来即可定位。
         if (DEBUG_TURRET && this.ticksExisted % 400 == 0) {
+            double range = getAttackRange();
+            int near = 0, pass = 0;
+            if (range > 0.0D) {
+                AxisAlignedBB box = new AxisAlignedBB(
+                        this.posX - range, this.posY - range, this.posZ - range,
+                        this.posX + range, this.posY + range, this.posZ + range);
+                List<EntityLivingBase> all = this.world.getEntitiesWithinAABB(EntityLivingBase.class, box);
+                near = all.size();
+                for (EntityLivingBase e : all) {
+                    if (isSuitableTarget(e)) {
+                        pass++;
+                    }
+                }
+            }
             TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType
                     + " tick=" + this.ticksExisted
+                    + " AI已注册=" + this.aiReady
                     + " 目标=" + (target != null ? target.getName() : "无")
+                    + " 附近生物=" + near + " 通过筛选=" + pass
                     + " 能量=" + master.getEnergyStorage().getEnergyStored()
                     + " 已成形=" + master.isFormed()
                     + " 红石允许=" + isRedstoneAllowed()
                     + " canFire=" + canFire()
-                    + " 射程=" + getAttackRange());
+                    + " 射程=" + range);
         }
     }
 
