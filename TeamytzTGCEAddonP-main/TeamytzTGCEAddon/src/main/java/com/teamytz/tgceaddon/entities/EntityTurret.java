@@ -26,8 +26,10 @@ import techguns.entities.projectiles.GenericProjectile;
  * - 射击间隔 {@link #FIRE_COOLDOWN} = 80 tick = **4 秒一发**。
  * - 每次射击消耗 1 发炮弹 + {@link #POWER_PER_SHOT} RF（与 BMPT 机炮同口径：
  *   基座没电不开火，见基类 {@code canFire()}）。
- * - 开火时有**炮口烟**（科技枪的 HandCannonMuzzleSmoke 特效，沿炮口方向喷出）
- *   与炮响（本模组 cannon_fire 音效）。
+ * - 开火时播音效（本模组 cannon_fire，与 BMPT 机炮同一个声）。
+ *   **炮塔本身不喷烟**：炮口烟与弹道尾迹由弹丸实体在客户端自己生成，
+ *   与 BMPT 机炮炮弹（{@code CannonShellProjectile}）完全同一套做法，
+ *   见 {@code TurretShellProjectile}（0.28.3 统一；炮塔侧的喷烟代码已删除）。
  *
  * 炮口位置（由 bbmodel 求出，方法见 TURRET_GUIDE.md §5）：
  * 炮管前端面在俯仰分组 gun 的局部坐标 z=-58、炮膛中心 x=0 / y=-1，
