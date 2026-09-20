@@ -1,0 +1,33 @@
+# Gradle
+.gradle/
+build/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+bin/
+.settings/
+.classpath
+.project
+
+# 运行时
+run/
+
+# 临时反编译对比工作区
+.tmp_cmp/
+tmp_decompile/
+temp_jar_extract/
+temp_techguns/
+
+# 备份仓库需要包含前置 jar 和 assets 资源，故不再排除
+# libs/
+# assets/
+
+# 构建/调试产物
+compile.log
+ammop.txt
+
+# 系统文件
+Thumbs.db
+Desktop.ini

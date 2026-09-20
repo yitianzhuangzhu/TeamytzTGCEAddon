@@ -1,0 +1,42 @@
+# ============================================================
+# 工作区级 git 忽略规则（子目录 TeamytzTGCEAddonP-main、TeamytzTGCEAddon 内
+# 还有各自的历史 .gitignore，两者叠加生效）
+#
+# 仓库定位：本地回档用备份仓库。**包含**前置 jar 与科技枪 assets（作者原意），
+# 只排除"可重新生成 / 与本机绑死"的东西。
+# ============================================================
+
+# --- 便携 JDK 8（191MB，可用 .tools/download-jdk8.js 重新下载，见 .tools/README.md）---
+# 保留说明与脚本，只忽略 JDK 本体
+.tools/*
+!.tools/README.md
+!.tools/*.js
+
+# --- Gradle / 构建产物（gradlew 可重建）---
+build/
+.gradle/
+out/
+run/
+mcmodsrepo/
+*.log
+compile.log
+ammop.txt
+
+# --- 反编译/解压临时工作区（可从 jar 重新生成）---
+tmp_decompile/
+temp_jar_extract/
+temp_techguns/
+.tmp_cmp/
+
+# --- IDE ---
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+bin/
+
+# --- 系统文件 ---
+Thumbs.db
+Desktop.ini

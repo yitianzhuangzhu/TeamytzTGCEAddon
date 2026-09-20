@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "type=antiairmarker": {
+      "model": "techguns:antiairmarker"
+    },
+    "type=airmarker": {
+      "model": "techguns:airmarker"
+    }
+  }
+}

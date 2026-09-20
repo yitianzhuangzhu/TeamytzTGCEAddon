@@ -1,0 +1,22 @@
+# 构建产物（可由 gradle 重新生成）
+build/
+.gradle/
+bin/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 运行时
+run/
+
+# 临时目录
+tmp_decompile/
+temp_jar_extract/
+temp_techguns/
+.tmp_cmp/
+
+# 系统文件
+Thumbs.db
+Desktop.ini
