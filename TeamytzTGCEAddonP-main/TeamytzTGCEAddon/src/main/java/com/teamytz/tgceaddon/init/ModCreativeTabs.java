@@ -65,6 +65,20 @@ public class ModCreativeTabs
             items.add(rolandCard);
             // 运算卡片（放入炮塔升级槽,炮塔计算移动目标提前量）
             items.add(ItemTurretUpgrade.createUpgrade(ItemTurretUpgrade.TYPE_LEAD_COMPUTING));
+            // ===== 0.21.0 新炮塔卡片（模型/贴图已接入；武器与俯仰待实现）=====
+            items.add(createTurretCard("turret"));
+            items.add(createTurretCard("laser_turret"));
+            items.add(createTurretCard("laser_turret_mk1"));
+            items.add(createTurretCard("lightning_turret"));
+        }
+
+        /** 生成带 turretType NBT 的炮塔卡片（卡片槽放入后生成对应炮塔实体）
+         *  注意：Java 8 不允许匿名类内定义 static 方法，故此处为实例方法 */
+        private ItemStack createTurretCard(String type) {
+            ItemStack card = new ItemStack(ModItems.turretCard);
+            card.setTagCompound(new NBTTagCompound());
+            card.getTagCompound().setString("turretType", type);
+            return card;
         }
     };
 }

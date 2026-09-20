@@ -1,0 +1,12 @@
+﻿const fs=require('fs');
+const f='S:\\mc\\mod\\TGCEAddon\\models\\Turret\\turret\\modelturret.bbmodel';
+const j=JSON.parse(fs.readFileSync(f,'utf8'));
+console.log('top-level keys:',Object.keys(j).join(', '));
+console.log('--- outliner (raw, 前 1500 字符) ---');
+console.log(JSON.stringify(j.outliner,null,1).slice(0,1500));
+console.log('--- elements[0] (raw) ---');
+console.log(JSON.stringify(j.elements[0],null,1));
+console.log('--- elements uuid 列表(前 8) ---');
+console.log(j.elements.slice(0,8).map(e=>e.uuid+' box_uv='+e.box_uv+' type='+(e.type||'-')).join('\n'));
+console.log('--- textures[0] ---');
+console.log(JSON.stringify(j.textures[0]));

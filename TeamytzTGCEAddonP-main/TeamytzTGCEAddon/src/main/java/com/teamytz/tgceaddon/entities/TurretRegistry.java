@@ -41,6 +41,11 @@ public final class TurretRegistry {
     static {
         register("bmpt", EntityBMPTTurret::new);
         register("roland", EntityRolandTurret::new);
+        // 0.21.0 新炮塔（模型/贴图/卡片已接入，武器与俯仰待实现）
+        register("turret", EntityTurret::new);
+        register("laser_turret", EntityLaserTurret::new);
+        register("laser_turret_mk1", EntityLaserTurretMark1::new);
+        register("lightning_turret", EntityLightningTurret::new);
     }
 
     private TurretRegistry() {

@@ -2,7 +2,12 @@ package com.teamytz.tgceaddon.proxy;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.client.models.armor.ModelStormShield;
+import com.teamytz.tgceaddon.client.models.machines.ModelLaserTurret;
+import com.teamytz.tgceaddon.client.models.machines.ModelLaserTurretMark1;
+import com.teamytz.tgceaddon.client.models.machines.ModelLightningTurret;
+import com.teamytz.tgceaddon.client.models.machines.ModelTurret;
 import com.teamytz.tgceaddon.client.render.entities.RenderBMPTTurret;
+import com.teamytz.tgceaddon.client.render.entities.RenderBaseTurret;
 import com.teamytz.tgceaddon.client.render.entities.RenderMuzzleLight;
 import com.teamytz.tgceaddon.client.render.entities.RenderRolandTurret;
 import com.teamytz.tgceaddon.client.render.entities.projectiles.RenderBoltProjectile;
@@ -14,8 +19,12 @@ import com.teamytz.tgceaddon.client.render.item.RenderThunderHammer;
 import com.teamytz.tgceaddon.client.render.item.RenderPowerSword;
 import com.teamytz.tgceaddon.client.render.item.RenderStormShield;
 import com.teamytz.tgceaddon.entities.EntityBMPTTurret;
+import com.teamytz.tgceaddon.entities.EntityLaserTurret;
+import com.teamytz.tgceaddon.entities.EntityLaserTurretMark1;
+import com.teamytz.tgceaddon.entities.EntityLightningTurret;
 import com.teamytz.tgceaddon.entities.EntityMuzzleLight;
 import com.teamytz.tgceaddon.entities.EntityRolandTurret;
+import com.teamytz.tgceaddon.entities.EntityTurret;
 import com.teamytz.tgceaddon.entities.projectiles.BMPTGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.BoltProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CannonShellProjectile;
@@ -99,7 +108,26 @@ public class ClientProxy extends CommonProxy
         RenderingRegistry.registerEntityRenderingHandler(EntityMuzzleLight.class, RenderMuzzleLight::new);
         // 热诱弹不注册渲染器:它的外观完全由原版岩浆大粒子(EnumParticleTypes.LAVA)构成,
         // 见 EntityFlare.spawnLavaParticle —— 注册了反而会多画一层实体模型。
+
+        // ===== 0.21.0 新炮塔渲染器 =====
+        // 通用渲染器 RenderBaseTurret:传入模型 + 贴图 + 模型上移像素数。
+        // 上移像素 = 模型最高点(px) + 1 = 25,与 BMPT 相同 —— 配合实体锚点 +17/16,
+        // 模型底部落在 master 上方 1.125 格(基座上表面)。四条新模型的最高点都是 24,故均为 25。
+        RenderingRegistry.registerEntityRenderingHandler(EntityTurret.class,
+                rm -> new RenderBaseTurret<>(rm, new ModelTurret(), tex("turret"), 25.0F));
+        RenderingRegistry.registerEntityRenderingHandler(EntityLaserTurret.class,
+                rm -> new RenderBaseTurret<>(rm, new ModelLaserTurret(), tex("laser_turret"), 25.0F));
+        RenderingRegistry.registerEntityRenderingHandler(EntityLaserTurretMark1.class,
+                rm -> new RenderBaseTurret<>(rm, new ModelLaserTurretMark1(), tex("laser_turret_mark1"), 25.0F));
+        RenderingRegistry.registerEntityRenderingHandler(EntityLightningTurret.class,
+                rm -> new RenderBaseTurret<>(rm, new ModelLightningTurret(), tex("lightning_turret"), 25.0F));
+
         TGCEAddon.getLogger().info("实体渲染器注册完成");
+    }
+
+    /** 炮塔实体贴图路径:textures/entities/&lt;name&gt;.png */
+    private static net.minecraft.util.ResourceLocation tex(String name) {
+        return new net.minecraft.util.ResourceLocation(TGCEAddon.MODID, "textures/entities/" + name + ".png");
     }
     
     @Override

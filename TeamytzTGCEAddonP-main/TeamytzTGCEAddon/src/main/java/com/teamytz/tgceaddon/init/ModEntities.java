@@ -3,8 +3,12 @@ package com.teamytz.tgceaddon.init;
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.entities.EntityBMPTTurret;
 import com.teamytz.tgceaddon.entities.EntityFlare;
+import com.teamytz.tgceaddon.entities.EntityLaserTurret;
+import com.teamytz.tgceaddon.entities.EntityLaserTurretMark1;
+import com.teamytz.tgceaddon.entities.EntityLightningTurret;
 import com.teamytz.tgceaddon.entities.EntityMuzzleLight;
 import com.teamytz.tgceaddon.entities.EntityRolandTurret;
+import com.teamytz.tgceaddon.entities.EntityTurret;
 import com.teamytz.tgceaddon.entities.projectiles.BMPTGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.BoltProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CannonShellProjectile;
@@ -209,5 +213,54 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("flare 实体注册完成");
+
+        // ===== 0.21.0 新炮塔（模型/贴图/卡片接入；武器与俯仰待实现）=====
+        // 说明：炮塔实体都是静止实体，位置由基座 master 每 tick 驱动，
+        // 不需要速度同步，故 update frequency = 5、不发速度更新（与 BMPT/罗兰一致）。
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "turret"),
+            EntityTurret.class,
+            "turret",
+            3014,  // ID
+            TGCEAddon.MODID,
+            128,  // tracking range
+            5,  // update frequency（静止实体）
+            false  // 不发速度更新
+        );
+
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "laser_turret"),
+            EntityLaserTurret.class,
+            "laser_turret",
+            3015,  // ID
+            TGCEAddon.MODID,
+            128,
+            5,
+            false
+        );
+
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "laser_turret_mk1"),
+            EntityLaserTurretMark1.class,
+            "laser_turret_mk1",
+            3016,  // ID
+            TGCEAddon.MODID,
+            128,
+            5,
+            false
+        );
+
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "lightning_turret"),
+            EntityLightningTurret.class,
+            "lightning_turret",
+            3017,  // ID
+            TGCEAddon.MODID,
+            128,
+            5,
+            false
+        );
+
+        TGCEAddon.getLogger().info("新炮塔实体注册完成 (turret / laser_turret / laser_turret_mk1 / lightning_turret)");
     }
 }
