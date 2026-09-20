@@ -151,44 +151,40 @@ this.model.renderTurret(entity, ..., turretPitch /*, radarAngle*/);
 
 | # | 文件 | 改什么 |
 |---|---|---|
-| 1 | `entities/EntityXxxTurret.java` | 新建（可复制罗兰或 BMPT 改参数） |
+| 1 | `entities/EntityXxxTurret.java` | 新建（可复制罗兰或 BMPT 改参数），**`implements ITurretEntity`** |
 | 2 | `client/models/machines/ModelXxx.java` | Blockbench 导出 |
 | 3 | `client/render/entities/RenderXxxTurret.java` | 新建（贴图路径 + 锚点标定） |
 | 4 | `assets/.../textures/entities/xxx.png` | 贴图 |
-| 5 | `init/ModEntities.java` | `registerModEntity`，id 顺延（≥3001，勿用小数） |
+| 5 | `init/ModEntities.java` | `registerModEntity`，id 从 3014 起顺延（勿用小数 id） |
 | 6 | `proxy/ClientProxy.java` | `registerEntityRenderingHandler` |
-| 7 | `tileentities/TurretBaseTileEntMaster.java` | **① `spawnTurretEntity()` 加分支 ② `update()` 的 UUID 找回 instanceof** |
+| 7 | **`entities/TurretRegistry.java`** | 静态块里加一行 `register("<type>", EntityXxxTurret::new);` ← **唯一的类型登记点** |
 | 8 | `init/ModCreativeTabs.java` | 创造栏加入带 `turretType` NBT 的卡片 |
 | 9 | `lang/en_us.lang` + `zh_cn.lang` | `item.tgceaddon.turret_card.<type>` |
 | 10 | `init/ModRecipes.java` / 蓝图 | 若需要合成 |
 
-**⚠ 第 7 项是目前最大的结构性问题**：炮塔类型→实体是**硬编码 if/else**，加炮塔要同时改两处，
-且 UUID 找回那行是 `ent instanceof EntityBMPTTurret || ent instanceof EntityRolandTurret` ——
-**漏改会导致新炮塔在世界重载后重复生成或被丢弃**。
-
-### 建议先做的重构（加第三个炮塔之前）
+**基座（`TurretBaseTileEntMaster`）不再需要为每种炮塔改动** —— 类型派发已抽成注册表（0.20.30 完成）：
 
 ```java
-// 1) 统一接口：让基座不必知道具体类
+// entities/ITurretEntity.java —— 基座只认接口，不认具体类
 public interface ITurretEntity {
     TurretBaseTileEntMaster getMasterTile();
     boolean isRedstoneAllowed();
+    String getTurretType();        // 必须与卡片 NBT "turretType" 完全一致
 }
 
-// 2) 类型 → 工厂 注册表
-public final class TurretRegistry {
-    public interface Factory { Entity create(World w, BlockPos masterPos, EnumFacing facing); }
-    private static final Map<String, Factory> FACTORIES = new LinkedHashMap<>();
-    public static void register(String type, Factory f) { FACTORIES.put(type, f); }
-    public static boolean isKnown(String type) { return FACTORIES.containsKey(type); }
-    public static Entity create(String type, World w, BlockPos p, EnumFacing f) {
-        Factory fac = FACTORIES.get(type);
-        return fac == null ? null : fac.create(w, p, f);
-    }
+// entities/TurretRegistry.java —— type → 工厂
+static {
+    register("bmpt", EntityBMPTTurret::new);
+    register("roland", EntityRolandTurret::new);
+    // 新炮塔加这里
 }
 ```
-配合把两个炮塔实体 `implements ITurretEntity`，则 `spawnTurretEntity()` 变成 `TurretRegistry.create(...)`，
-UUID 找回变成 `ent instanceof ITurretEntity` —— 之后加炮塔只动第 5/6/8/9 项 + 新建 3 个文件。
+
+基座侧现在：`spawnTurretEntity()` → `TurretRegistry.create(type, ...)`（类型未登记则**不生成并告警一次**，
+不回退到默认类型）；UUID 找回 → `ent instanceof ITurretEntity` 且类型与卡片一致。
+
+**顺带修掉一个真实 bug**：旧逻辑只判断"有没有已生成实体"，**换卡片（BMPT↔罗兰）后炮塔不会变、继续用旧炮塔**。
+现在 `update()` 里会比对 `ITurretEntity.getTurretType()` 与卡片类型，不符则拆掉重建。
 
 ---
 
@@ -204,7 +200,13 @@ UUID 找回变成 `ent instanceof ITurretEntity` —— 之后加炮塔只动第
 7. `registerModEntity` 的 id 必须 3001+（techguns 用低 id，撞了会反查到错实体）。
 8. 方块被破坏时不要再发 TE 更新包（`invalid update packet for null tile entity`）。
 9. `setMutexBits(0)`，否则其他 mod（如 DynamicStealth）注入的常驻任务会互斥掉开火 AI。
+   **这就是历史问题"炮塔作为自然结构生成时 AI 像是消失"的真相**：不是我们的实体逻辑问题，
+   是整合包里别的 mod 往 `tasks` 里注入最高优先级常驻任务，把带互斥位的开火 AI 永久拦掉了；
+   三处 AI（BMPT 开火、罗兰开火、罗兰雷达扫描）都已置 mutex=0。**改动这三个 AI 时不要动 mutex 设置。**
 10. 索敌 AI 必须覆写 `getTargetDistance()`，否则索敌半径恒为 16 格。
+11. **不要改渲染级的 `scale(-1,-1,1)` 镜像方案**：历史问题"导入模型时出现镜像"的最终解法就是
+    "渲染级镜像 + 模型数据保持 Blockbench 原样"，并且炮口坐标计算（`wx` 取负）与罗兰雷达角度
+    （正角补偿镜像反转的 Y 旋转）都依赖它。改镜像就要同步改这两处补偿。
 
 ---
 

@@ -48,7 +48,7 @@ import java.util.UUID;
  * - 引导:发射时炮塔视线可达目标 → 导弹持续引导;视线被挡 → 导弹失导惯性飞行(大号火箭弹)
  * - 俯仰角限制:仰角 90°(可正对头顶)/ 俯角 20°(MC 语义 pitch:负=抬头、正=低头 → 范围 [-90, +20])
  */
-public class EntityRolandTurret extends EntityCreature {
+public class EntityRolandTurret extends EntityCreature implements ITurretEntity {
 
     private static final DataParameter<Integer> FACING =
             EntityDataManager.createKey(EntityRolandTurret.class, DataSerializers.VARINT);
@@ -482,7 +482,8 @@ public class EntityRolandTurret extends EntityCreature {
         return MathHelper.wrapDegrees(current + (diff > 0.0F ? maxDelta : -maxDelta));
     }
 
-    private TurretBaseTileEntMaster getMasterTile() {
+    @Override
+    public TurretBaseTileEntMaster getMasterTile() {
         if (this.masterPos == null) {
             return null;
         }
@@ -490,9 +491,16 @@ public class EntityRolandTurret extends EntityCreature {
         return te instanceof TurretBaseTileEntMaster ? (TurretBaseTileEntMaster) te : null;
     }
 
-    private boolean isRedstoneAllowed() {
+    @Override
+    public boolean isRedstoneAllowed() {
         TurretBaseTileEntMaster master = getMasterTile();
         return master != null && master.isRedstoneEnabled();
+    }
+
+    /** 卡片类型标识（见 {@link ITurretEntity}）：基座用它判断卡片与已生成炮塔是否一致 */
+    @Override
+    public String getTurretType() {
+        return this.turretType;
     }
 
     @Override

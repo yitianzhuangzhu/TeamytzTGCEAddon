@@ -44,7 +44,7 @@ import java.util.UUID;
  * - 弹药从模型对应发射位射出（左右炮管口、左右导弹巢口），随 yawHead 旋转
  * - 开火消耗：RF（master 能量）、火箭弹（TGItems.ROCKET，master 弹药输入槽）；机炮弹药暂不消耗
  */
-public class EntityBMPTTurret extends EntityCreature {
+public class EntityBMPTTurret extends EntityCreature implements ITurretEntity {
 
     private static final DataParameter<Integer> FACING =
             EntityDataManager.createKey(EntityBMPTTurret.class, DataSerializers.VARINT);
@@ -589,7 +589,8 @@ public class EntityBMPTTurret extends EntityCreature {
         return MathHelper.wrapDegrees(current + (diff > 0.0F ? maxDelta : -maxDelta));
     }
 
-    private TurretBaseTileEntMaster getMasterTile() {
+    @Override
+    public TurretBaseTileEntMaster getMasterTile() {
         if (this.masterPos == null) {
             return null;
         }
@@ -601,9 +602,16 @@ public class EntityBMPTTurret extends EntityCreature {
      * 红石信号需求是否满足（master 的红石模式：0=忽略总是工作，1=需要高信号，2=需要低信号）
      * 不满足时炮塔不索敌、不开火、原地回正
      */
-    private boolean isRedstoneAllowed() {
+    @Override
+    public boolean isRedstoneAllowed() {
         TurretBaseTileEntMaster master = getMasterTile();
         return master != null && master.isRedstoneEnabled();
+    }
+
+    /** 卡片类型标识（见 {@link ITurretEntity}）：基座用它判断卡片与已生成炮塔是否一致 */
+    @Override
+    public String getTurretType() {
+        return this.turretType;
     }
 
     @Override
