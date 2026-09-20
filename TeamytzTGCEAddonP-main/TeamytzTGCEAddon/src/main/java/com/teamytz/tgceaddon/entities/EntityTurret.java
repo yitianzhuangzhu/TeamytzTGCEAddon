@@ -78,6 +78,12 @@ public class EntityTurret extends EntityBaseTurret {
     /** 炮口烟发给周围多少格内的玩家 */
     private static final float MUZZLE_SMOKE_RANGE = 64.0F;
 
+    /** "不开火"日志的最小间隔（tick）：5 秒最多一条，避免刷屏 */
+    private static final int NO_FIRE_LOG_INTERVAL = 100;
+
+    /** 上次打"不开火"日志的 tick（初值 -1000，保证第一次失败就能立刻打出来） */
+    private long lastNoFireLogTick = -1000L;
+
     public EntityTurret(World world) {
         super(world, TYPE);
     }
@@ -124,6 +130,7 @@ public class EntityTurret extends EntityBaseTurret {
     protected boolean tryFire(EntityLivingBase target) {
         TurretBaseTileEntMaster master = getMasterTile();
         if (master == null || !master.isFormed()) {
+            logNoFire("基座未成形");
             return false;
         }
 
@@ -133,15 +140,20 @@ public class EntityTurret extends EntityBaseTurret {
         boolean hasApfsds = master.hasAmmo(apfsds);
         boolean hasHe = master.hasAmmo(he);
         if (!hasApfsds && !hasHe) {
-            return false;                       // 弹药栏里没有本炮塔的弹药 → 不开火
+            // 弹药栏里没有本炮塔的弹药 → 不开火（最常见的原因：弹药还没放进基座）
+            logNoFire("弹药栏里没有 HE / APFSDS 弹药（把炮弹放进基座弹药槽 0-8）");
+            return false;
         }
         boolean useApfsds = hasApfsds;          // 两种都有时优先穿甲弹（单体伤害更高）
         ItemStack chosen = useApfsds ? apfsds : he;
 
         if (!master.consumeTurretPower(POWER_PER_SHOT)) {
+            logNoFire("电量不足（本发需 " + POWER_PER_SHOT + " RF，当前 "
+                    + master.getEnergyStorage().getEnergyStored() + " RF）");
             return false;
         }
         if (!master.consumeAmmo(chosen)) {
+            logNoFire("扣弹药失败（弹药栏里的炮弹被别的东西占用了？）");
             return false;
         }
 
@@ -228,5 +240,44 @@ public class EntityTurret extends EntityBaseTurret {
     private void playFireSound() {
         this.world.playSound(null, this.posX, this.posY, this.posZ,
                 ModSounds.CANNON_FIRE, SoundCategory.BLOCKS, 5.0F, 0.9F + this.world.rand.nextFloat() * 0.2F);
+    }
+
+    /**
+     * 打一条"为什么不开火"的日志（每 {@link #NO_FIRE_LOG_INTERVAL} tick 最多一条）。
+     * 弹药/电量这两层门控在基类的 canFire() 里看不到，没这行日志时
+     * 日志会表现为"锁定了目标但永远不开火"，无从判断原因。
+     */
+    private void logNoFire(String reason) {
+        if (!DEBUG_TURRET) {
+            return;
+        }
+        if (this.ticksExisted - this.lastNoFireLogTick < NO_FIRE_LOG_INTERVAL) {
+            return;
+        }
+        this.lastNoFireLogTick = this.ticksExisted;
+        TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType + " 不开火：" + reason);
+    }
+
+    /** 心跳日志里的弹药栏内容（看日志就知道"有没有弹药、各多少发"） */
+    @Override
+    protected String describeAmmo() {
+        TurretBaseTileEntMaster master = getMasterTile();
+        if (master == null) {
+            return "";
+        }
+        int he = 0, apfsds = 0;
+        for (int i = TurretBaseTileEntMaster.SLOT_INPUT1;
+                i < TurretBaseTileEntMaster.SLOT_INPUT1 + TurretBaseTileEntMaster.INPUTS_SIZE; i++) {
+            ItemStack stack = master.getInputStack(i);
+            if (stack == null || stack.isEmpty()) {
+                continue;
+            }
+            if (stack.getItem() == ModItems.heShell) {
+                he += stack.getCount();
+            } else if (stack.getItem() == ModItems.apfsdsShell) {
+                apfsds += stack.getCount();
+            }
+        }
+        return " 弹药[HE=" + he + " APFSDS=" + apfsds + "]";
     }
 }

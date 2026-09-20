@@ -73,10 +73,14 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     public static final float PITCH_ALIGN_TOLERANCE = 5.0F;
 
     /**
-     * 炮塔调试日志开关：true = 每 400 tick(≈20 秒) 打一行状态（目标/能量/红石/canFire）。
+     * 炮塔调试日志开关：true = 每 {@link #HEARTBEAT_INTERVAL} tick 打一行状态
+     * （AI 是否注册 / 目标 / 附近生物 / 能量 / 红石 / canFire / 弹药）。
      * 排查"炮塔不索敌/不开火"时保持 true，稳定后可改 false。
      */
     public static final boolean DEBUG_TURRET = true;
+
+    /** 心跳日志间隔（tick）：100 = 5 秒一行（以前是 400 tick/20 秒，短时间试炮等不到日志） */
+    public static final int HEARTBEAT_INTERVAL = 100;
 
     /** 所属炮塔控制器(master)的位置 */
     protected BlockPos masterPos = null;
@@ -364,9 +368,12 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         this.rotationPitch = this.turretPitch;
         this.dataManager.set(TURRET_PITCH, this.turretPitch);
 
-        // 心跳日志（每 400 tick ≈ 20 秒一行）：确认实体在跑、AI 是否注册、有没有索敌、
-        // 以及是否被能量/红石门控挡住。不工作时把这一行发出来即可定位。
-        if (DEBUG_TURRET && this.ticksExisted % 400 == 0) {            double range = getAttackRange();
+        // 心跳日志：确认实体在跑、AI 是否注册、有没有索敌，以及是否被能量/红石/弹药门控挡住。
+        // 间隔 100 tick（5 秒）——以前是 400 tick（20 秒），短时间试炮（挂上卡片看两眼）根本等不到一行，
+        // 排查时日志里什么都没有；现在挂上 5 秒内必有输出。开服 1 秒（tick=20）额外打一行，
+        // 便于确认"实体确实起来了"。
+        if (DEBUG_TURRET && (this.ticksExisted == 20 || this.ticksExisted % HEARTBEAT_INTERVAL == 0)) {
+            double range = getAttackRange();
             int near = 0, pass = 0;
             if (range > 0.0D) {
                 AxisAlignedBB box = new AxisAlignedBB(
@@ -389,8 +396,18 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
                     + " 已成形=" + master.isFormed()
                     + " 红石允许=" + isRedstoneAllowed()
                     + " canFire=" + canFire()
-                    + " 射程=" + range);
+                    + " 射程=" + range
+                    + describeAmmo());
         }
+    }
+
+    /**
+     * 心跳日志里的弹药描述（默认空）。带弹药的炮塔覆写它，
+     * 让"为什么不开火"一眼可见——没有弹药是**堵在子类 tryFire 里的**，
+     * 基类的 canFire() 看不到这一层。
+     */
+    protected String describeAmmo() {
+        return "";
     }
 
     /**
