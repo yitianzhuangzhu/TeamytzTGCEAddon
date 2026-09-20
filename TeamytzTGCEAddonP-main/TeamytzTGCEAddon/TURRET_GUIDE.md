@@ -606,16 +606,23 @@ tgceaddon:lightning_turret
 ### HE 的关键参数（`HEShellProjectile`）
 
 - `PRIMARY_RADIUS = 2.0`、`PRIMARY_DAMAGE = 40`：主半径内满伤
-- `SECONDARY_RADIUS = 6.0`、`SECONDARY_DAMAGE = 6`：次级半径内**线性递减**——"实体杀伤范围很大"就是这个值
+- `SECONDARY_RADIUS = 5.0`、`SECONDARY_DAMAGE = 6`：次级半径内**线性递减**——**5 格杀伤半径**（0.28.6 由 6 改成 5，用户指定）
 - `BLOCK_DAMAGE_FACTOR = 0`：0 = 只炸生物不破方块；想炸出弹坑调到 0.05~0.15
 - `GRAVITY = 0.01`：**下坠量 ≈ GRAVITY × t² / 2**（t = 飞行 tick）；0.01 时 20 tick（≈100 格）掉约 2 格
 - 爆炸伤害走**科技枪的 `TGExplosion`**（不是原版 `Explosion`）：
   `new TGExplosion(world, shooter, this, x, y, z, 主伤, 次伤, 主半径, 次半径, 破方块系数)`，
   它对每个候选生物做**视线检测**（躲在墙后不受伤），并且正好表达"小半径满伤 + 大半径递减"。
-- **爆炸视觉**：与 BMPT 机炮炮弹同一套——服务端建一个**原版 `Explosion`**
-  （`EXPLOSION_FX_RADIUS = 2.5`，不破方块不引火）并 `doExplosionA() + doExplosionB(false)`，
-  粒子与音效都由它出；科技枪 `MiningChargeBlockExplosion` 只作装饰。
-  大半径杀伤另由 `TGExplosion` 负责（`doExplosion(false)`，避免音效放两遍），详见 §15。
+- **爆炸外观（0.28.6 起 = 火箭弹那一套）**：
+  1. 科技枪 `PacketSpawnParticle("RocketExplosion")`——冲击波 + 地面冲击波 + 大烟 + 火球 + 冲击环，
+     与 Roland 导弹**同一行调用**；
+  2. 原版粒子大爆团兜底（`EXPLOSION_HUGE ×2` + `EXPLOSION_LARGE ×8` + `FLAME ×12` +
+     `SMOKE_LARGE ×16` + `SMOKE_NORMAL ×24`），走 `util/ModParticles` →
+     WorldServer longDistance 广播（512 格内都看得见）。**科技枪 FX 包不保证渲染**（0.27 的教训），
+     所以原版粒子必须有；
+  3. 原版爆炸音效 `SoundEvents.ENTITY_GENERIC_EXPLODE`（音量 4）。
+- 伤害**只由 `TGExplosion` 结算**（主 2 格满伤 → 5 格线性衰减 + 视线遮挡判定，`doExplosion(false)`）。
+  注意**不要**再叠一个原版 `Explosion` 当视觉：那会变成两份伤害、两次音效
+  ——0.28.3 曾经那样做过，0.28.6 改为上面这套火箭配方。
 
 ### APFSDS 的关键参数（`APFSDSShellProjectile`）
 
@@ -731,8 +738,7 @@ boolean useApfsds = hasApfsds;            // 两种都有 → 优先穿甲弹
 |---|---|
 | 炮口烟 | **弹丸实体自己在客户端生成**（`world.isRemote` + 首个 tick 一次），原版粒子；再配 `EntityMuzzleLight.spawnFlash` 一发 OptiFine 动态光源 |
 | 弹道尾迹 | 客户端每 tick 补烟（高速弹丸在移动线段上插值，见下） |
-| 爆炸 | 服务端 **原版 `Explosion`**（`doExplosionA() + doExplosionB(false)`，不破方块不引火）+ 科技枪 FX 包装饰；**看得见的炸就是这个原版爆炸**（粒子 + 音效） |
-| 专属伤害 | HE 的大半径杀伤另用科技枪 `TGExplosion`（`doExplosion(false)`：音效已由原版爆炸播过，别放两遍） |
+| 爆炸（HE） | **另走火箭弹配方**（0.28.6）：科技枪 `RocketExplosion` 特效包 + 原版粒子大爆团兜底 + 原版爆炸音效；伤害只由 `TGExplosion` 结算（5 格杀伤半径）。详见 §14 |
 
 实现在两处：
 
@@ -777,7 +783,8 @@ boolean useApfsds = hasApfsds;            // 两种都有 → 优先穿甲弹
 | 伤害/弹速/存活 | `HEShellProjectile.RECOMMENDED_*`、`APFSDSShellProjectile.RECOMMENDED_*` |
 | 下坠补偿开关 | `EntityTurret.COMPENSATE_HE_DROP` |
 | 炮口烟大小/数量/前冲 | `TurretShellProjectile`: `MUZZLE_PUFF_COUNT` / `MUZZLE_SMOKE_LARGE` / `MUZZLE_SMOKE_NORMAL` / `MUZZLE_FORWARD` / `MUZZLE_SPREAD` / `TRAIL_COUNT` |
-| HE 爆炸观感 | `HEShellProjectile.EXPLOSION_FX_RADIUS`（原版爆炸半径，粒子+音效都由它出） |
+| HE 爆炸观感 | `HEShellProjectile`: `FX_HUGE` / `FX_LARGE` / `FX_FLAME` / `FX_SMOKE_LARGE` / `FX_SMOKE_NORMAL` / `FX_SPREAD`（原版爆团兜底）+ 切换科技枪 `RocketExplosion` 特效包 |
+| HE 杀伤半径 | `HEShellProjectile.SECONDARY_RADIUS`（当前 5 格） |
 | 每发耗电 | `POWER_PER_SHOT`（设 0 就是"只要有电就能一直打"，因为基类 `canFire()` 要求能量 > 0） |
 
 > **升级卡**：普通炮塔目前**没有专属升级效果**（升级卡对它无作用）。
