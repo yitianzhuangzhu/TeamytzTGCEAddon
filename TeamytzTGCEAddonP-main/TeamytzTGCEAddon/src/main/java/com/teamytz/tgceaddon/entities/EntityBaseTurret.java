@@ -23,6 +23,7 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import techguns.factions.TGNpcFactions;
@@ -92,6 +93,18 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
 
     /** 索敌扫描间隔（tick）：与罗兰一致，5 tick 一扫，快速捕捉高速目标 */
     public static final int SCAN_INTERVAL = 5;
+
+    /**
+     * 目标被遮挡多久后放弃（tick）。与原版 {@code EntityAITarget.unseenMemoryTicks} 默认值一致（3 秒）。
+     *
+     * BMPT 走原版目标 AI：新目标必须**看得见**（checkSight=true），已有目标看不见超过这个时间就丢弃、
+     * 转而搜索能打的目标。本基类的自研扫描必须自己实现这两条，否则会死抱一个打不到的目标，
+     * 新敌人出现也不切换（实测症状）。
+     */
+    public static final int UNSEEN_MEMORY_TICKS = 60;
+
+    /** 炮口/视线被方块持续遮挡多少 tick 后放弃该目标（换更近的可打目标） */
+    public static final int BLOCKED_GIVEUP_TICKS = 40;
 
     /**
      * 炮塔自己的目标引用（服务端，**权威来源**）。
@@ -223,6 +236,8 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     protected class TurretTargetSearchAI extends EntityAIBase {
 
         private int scanTimer = 0;
+        /** 当前目标连续看不见的 tick 数（超过 UNSEEN_MEMORY_TICKS 就放弃换目标） */
+        private int unseenTicks = 0;
 
         public TurretTargetSearchAI() {
             // mutex=0：见 initEntityAI 注释
@@ -242,6 +257,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
                     EntityBaseTurret.this.turretTarget = null;
                     setAttackTarget(null);
                 }
+                this.unseenTicks = 0;
                 return;
             }
             if (this.scanTimer > 0) {
@@ -250,17 +266,30 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             }
             this.scanTimer = SCAN_INTERVAL;
 
-            // 已有目标且仍然有效（在射程/俯仰范围内）→ 维持锁定。
-            // 用本类自己的 turretTarget，不用 getAttackTarget()：后者可能被外部 mod 清空
+            // 已有目标：先看是否仍然合格（射程/俯仰/目标类型/红石），再看能不能看见。
+            // 与原版 EntityAITarget 一致：短暂遮挡先留着（绕墙后会恢复），超过记忆窗口就放弃、重新索敌。
             EntityLivingBase current = EntityBaseTurret.this.turretTarget;
             if (current != null && !current.isDead && isSuitableTarget(current)) {
-                return;
+                if (canEntityBeSeen(current)) {
+                    this.unseenTicks = 0;
+                    return;                       // 看得见 → 维持锁定
+                }
+                if (++this.unseenTicks <= UNSEEN_MEMORY_TICKS) {
+                    return;                       // 短暂被挡：先留着
+                }
+                this.unseenTicks = 0;             // 长时间看不见 → 放弃，换能打的目标
+            } else {
+                this.unseenTicks = 0;
             }
             scanForTarget();
         }
     }
 
-    /** 扫描并锁定最近的有效目标（无有效目标则清空） */
+    /**
+     * 扫描并锁定最近的有效目标（无有效目标则清空）。
+     * **新目标必须是看得见（视线可达）的**，与原版目标 AI 的 checkSight 行为一致 ——
+     * 否则会锁定墙后的目标、既不攻击也不换目标。俯仰够不着的目标由 isSuitableTarget 排除。
+     */
     protected void scanForTarget() {
         double range = getAttackRange();
         if (range <= 0.0D) {
@@ -274,7 +303,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
                 this.posX - range, this.posY - range, this.posZ - range,
                 this.posX + range, this.posY + range, this.posZ + range);
         List<EntityLivingBase> list = this.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
-                e -> e != null && e.isEntityAlive() && isSuitableTarget(e));
+                e -> e != null && e.isEntityAlive() && isSuitableTarget(e) && canEntityBeSeen(e));
         EntityLivingBase best = null;
         double bestDist = Double.MAX_VALUE;
         for (EntityLivingBase e : list) {
@@ -609,6 +638,8 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     protected class TurretAttackAI extends EntityAIBase {
 
         private int cooldown = 0;
+        /** 当前目标弹道被方块持续遮挡的 tick 数（超过阈值就放弃该目标） */
+        private int blockedTicks = 0;
 
         public TurretAttackAI() {
             // mutex=0：整合包里其他 mod 会往 tasks 注入最高优先级常驻任务，
@@ -636,6 +667,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         public void updateTask() {
             EntityLivingBase target = turretTarget;
             if (target == null) {
+                this.blockedTicks = 0;
                 return;
             }
             if (this.cooldown > 0) {
@@ -656,6 +688,17 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             if (!canEntityBeSeen(target)) {
                 return;
             }
+            // 弹道通视检查：炮口到瞄准点的直线上若有方块，光速弹丸会打在方块上（实测日志里"弹道 < 炮口→目标"）。
+            // 挡住就停火；持续被挡 BLOCKED_GIVEUP_TICKS 则**放弃该目标**，让扫描去找看得见打得着的目标。
+            if (isShotBlocked(target)) {
+                if (++this.blockedTicks > BLOCKED_GIVEUP_TICKS) {
+                    this.blockedTicks = 0;
+                    EntityBaseTurret.this.turretTarget = null;
+                    setAttackTarget(null);
+                }
+                return;
+            }
+            this.blockedTicks = 0;
             // 目标跑出射程就丢弃（换更近的目标），避免空转跟随
             double range = getAttackRange();
             if (target.getDistanceSq(EntityBaseTurret.this) > range * range) {
@@ -667,6 +710,17 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
                 this.cooldown = getFireCooldown();
             }
         }
+    }
+
+    /**
+     * 炮口（用眼睛位置近似）到目标瞄准点的直线是否被方块挡住。
+     * 比 {@code canEntityBeSeen}（眼→眼）更贴近真实弹道：激光/闪电是命中即判定的光束，
+     * 打中了中间的方块就完全打不到目标。
+     */
+    protected boolean isShotBlocked(EntityLivingBase target) {
+        Vec3d from = new Vec3d(this.posX, this.posY + this.getEyeHeight(), this.posZ);
+        RayTraceResult hit = this.world.rayTraceBlocks(from, aimPointOf(target), false, true, false);
+        return hit != null && hit.typeOfHit == RayTraceResult.Type.BLOCK;
     }
 
     // ==================================================================
