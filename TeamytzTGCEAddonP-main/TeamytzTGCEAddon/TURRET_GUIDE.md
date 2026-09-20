@@ -241,10 +241,8 @@ static {
 - `ItemTurretUpgrade` 是**单一通用升级卡**（无子类型）：装上即解锁当场炮塔的专属强化，详见 **§13**。
 - 弹药目前写死三种（炮弹/火箭/核火箭）；若新炮塔要用自己的弹药，建议在 `TurretBaseTileEntMaster` 里加
   「按 ItemStack 模板匹配」的通用方法，而不是每种弹药再加一对 `has/consume`。
-- **普通炮塔（`EntityTurret`）本体还没实现武器**：它的两种弹药（HE / APFSDS）已经做好
-  （物品 + 弹丸实体 + 渲染器 + 复制机蓝图，见 **§14**），但炮塔侧的开火逻辑还没接
-  （`ATTACK_RANGE = 0`、`initEntityAI()` 是空的）。接的时候直接用
-  `HEShellProjectile.RECOMMENDED_*` / `APFSDSShellProjectile.RECOMMENDED_*` 这组常量。
+- **普通炮塔（`EntityTurret`）武器已实现（0.28.0）**：双弹种主炮，弹种由弹药栏里实际有的东西决定，
+  4 秒一发，开火有炮口烟，详见 **§15**。
 - 炮塔接弹药消耗时的现成接口：`TurretBaseTileEntMaster.hasAmmo(ItemStack)` /
   `consumeAmmo(ItemStack)`（已支持任意物品，不用再给每种弹药写一对方法）。
 
@@ -256,7 +254,7 @@ static {
 |---|---|---|---|---|---|
 | `bmpt` | EntityBMPTTurret | ModelBMPT | bmpt.png | 256² | 完整（机炮+火箭巢+俯仰） |
 | `roland` | EntityRolandTurret | ModelRoland | roland.png | 256² | 完整（雷达+俯仰+导弹） |
-| `turret` | EntityTurret | ModelTurret | turret.png | 256² | 仅模型/贴图/卡片 |
+| `turret` | EntityTurret | ModelTurret | turret.png | 256² | 完整（**HE/APFSDS 双弹种主炮** + 俯仰 + 炮口烟，0.28.0） |
 | `laser_turret` | EntityLaserTurret | ModelLaserTurret | laser_turret.png | 128² | 仅模型/贴图/卡片 |
 | `laser_turret_mk1` | EntityLaserTurretMark1 | ModelLaserTurretMark1 | laser_turret_mark1.png | 256² | 仅模型/贴图/卡片 |
 | `lightning_turret` | EntityLightningTurret | ModelLightningTurret | lightning_turret.png | 128² | 仅模型/贴图/卡片 |
@@ -665,5 +663,74 @@ tgceaddon:lightning_turret
 5. `models/item/<name>.json`（`item/generated` + `layer0`）；
 6. `lang` 两种语言各写 `item.tgceaddon.<name>.name` + `.tip` ~ `.tip4`（tooltip 读的就是这几个键）；
 7. `ModCreativeTabs` 加一行蓝图 + `UniversalCopierTileEnt` 加三个参数分流。
+
+---
+
+## 15. 普通炮塔的武器逻辑（0.28.0）
+
+`EntityTurret` 从"只是模型"变成了一座真正的坦克炮塔：**两用主炮，打 HE 还是 APFSDS 由弹药栏决定**。
+
+### 硬参数（都在 `EntityTurret` 里）
+
+| 常量 | 值 | 说明 |
+|---|---|---|
+| `ATTACK_RANGE` | 64 格 | 索敌/开火射程 |
+| `FIRE_COOLDOWN` | **80 tick = 4 秒** | 射击间隔（基类开火 AI 用它做冷却） |
+| `POWER_PER_SHOT` | 10 RF | 每发耗电（与 BMPT 机炮同口径；基座没电不开火） |
+| `MUZZLE_PX` | (0, 14, −58) | 炮口（Java 模型空间像素） |
+| `PIVOT_PX` | (0, 15, 0) | 俯仰分组 `gun` 的旋转点 |
+| 俯仰限幅 | 俯下 25° / 仰上 50° | 用户给定 |
+
+### 弹种选择（关键行为）
+
+```java
+boolean hasApfsds = master.hasAmmo(new ItemStack(ModItems.apfsdsShell));
+boolean hasHe     = master.hasAmmo(new ItemStack(ModItems.heShell));
+if (!hasApfsds && !hasHe) return false;   // 弹药栏里没有本炮塔的弹药 → 不开火
+boolean useApfsds = hasApfsds;            // 两种都有 → 优先穿甲弹
+```
+
+- **弹种完全由弹药栏（槽位 0–8）里实际有的东西决定**，不是卡片/配置选的；
+- 两种都有时优先 APFSDS（单体伤害更高）；想改成"HE 优先"就改 `useApfsds = hasApfsds` 这一行；
+- 顺序：**先查弹药 → 再扣电 → 再扣弹药**（历史坑：先扣电会造成"没弹药时每 tick 白耗电"，
+  见 §7 的罗兰条目）。
+
+### 开火流程（照抄代码顺序，别调换）
+
+1. `muzzlePos(MUZZLE_PX, PIVOT_PX)` 求炮口世界坐标（含俯仰旋转）；
+2. `aimPointOf(target)` 求瞄准点；**HE 还要弹道超升** `raiseAimForDrop(...)`：
+   抬高 `0.5 × GRAVITY × (距离/弹速)²`（HE 有下坠，不补就整体打低，64 格约低 1.3 格）；
+3. `aimAnglesFrom(炮口, 瞄准点)` 得到 **从炮口看目标**的 yaw/pitch
+   （不逐炮口算就会"整根管子偏出目标"，见 §11 的命中率条目）；
+4. **临时**把 `rotationYawHead`/`rotationPitch` 设成这对角度 → `new HEShellProjectile/APFSDSShellProjectile(...)`
+   → 立刻复位：科技枪 `GenericProjectile` 的构造器读这两个字段决定初速方向，
+   而渲染用的是补间角，不复位会让炮管方向闪一帧；
+5. `shell.setPosition(炮口)`（构造器给的起点是"射手眼睛"，必须改成炮口）+ `world.spawnEntity`；
+6. 炮口烟 + 炮响。
+
+### 炮口烟 / 音效
+
+- 烟：`TGPackets.wrapper.sendToAllAround(new PacketSpawnParticle("HandCannonMuzzleSmoke", ...))`
+  —— 用**科技枪自家的手炮炮口烟特效**（`assets/techguns/particles/fxlist.txt` 里的定义），
+  服务端发一次、附近玩家都看得到，美术风格与整合包一致；
+  粒子给了一个沿炮口方向的前冲速度（`MUZZLE_SMOKE_FORWARD`），所以烟是"往外喷"的。
+  只用 `PacketSpawnParticle`，**不用原版 `world.spawnParticle`**（原版那个在服务端不一定广播，
+  本模组的爆炸特效也一直是走科技枪粒子包）。
+- 声：`ModSounds.CANNON_FIRE`（BMPT 机炮同款，音量 5、音调 0.9~1.1 随机）。
+
+### 想调手感改哪里
+
+| 想要的效果 | 改什么 |
+|---|---|
+| 射速快/慢 | `EntityTurret.FIRE_COOLDOWN`（tick） |
+| 打得准不准 | `APFSDS_SPREAD` / `HE_SPREAD`（0 = 无散布） |
+| 伤害/弹速/存活 | `HEShellProjectile.RECOMMENDED_*`、`APFSDSShellProjectile.RECOMMENDED_*` |
+| 下坠补偿开关 | `EntityTurret.COMPENSATE_HE_DROP` |
+| 烟的大小/前冲 | `MUZZLE_SMOKE_SCALE` / `MUZZLE_SMOKE_FORWARD` / `MUZZLE_SMOKE_RANGE` |
+| 每发耗电 | `POWER_PER_SHOT`（设 0 就是"只要有电就能一直打"，因为基类 `canFire()` 要求能量 > 0） |
+
+> **升级卡**：普通炮塔目前**没有专属升级效果**（升级卡对它无作用）。
+> 若以后要给它加（例如像 BMPT 那样用 `hasUpgrade()` 开提前量计算），
+> 只需在 `tryFire` 里加一个 `hasUpgrade()` 分支，并补 §13 的说明与语言键。
 
 
