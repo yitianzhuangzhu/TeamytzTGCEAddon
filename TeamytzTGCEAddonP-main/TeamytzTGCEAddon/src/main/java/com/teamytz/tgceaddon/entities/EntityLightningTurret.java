@@ -1,24 +1,59 @@
 package com.teamytz.tgceaddon.entities;
 
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import techguns.TGItems;
+import techguns.TGSounds;
+import techguns.entities.projectiles.EnumBulletFirePos;
+import techguns.entities.projectiles.TeslaProjectile;
 
 /**
  * 闪电炮塔（资产目录 models/Turret/lightningturret，贴图 lightning_turret.png，128x128）。
  *
- * 当前阶段：只完成模型 / 贴图 / 卡片接入——**无索敌与开火逻辑**。
- * 待办同 {@link EntityTurret}：索敌 AI、开火 AI（闪电/连锁伤害待定）、俯仰组。
- * 卡片类型 "lightning_turret"。
+ * 武器 = **科技枪特斯拉闪电**（{@link TeslaProjectile}，特效/贴图/渲染全部复用科技枪）：
+ * - 从模型**中间的发射口**射出闪电
+ * - **连续伤害（连锁跳跃）机制一并继承**（原封不动地生成科技枪的弹丸，其自身逻辑即产生连锁）：
+ *   {@code TeslaProjectile.onHit} 命中后在其 {@code CHAIN_RANGE=8} 格内寻找下一个目标，
+ *   命中后继续连锁，最多 {@code CHAIN_TARGETS=4} 个目标，每跳伤害 ×{@code CHAIN_DAMAGE_FACTOR=0.75}
+ *   伤害源为 {@code TGDamageSource.causeLightningDamage}（伤害类型 LIGHTNING）
+ * - 伤害 9 / 弹速 80 / 光束存活 10 tick / 冷却 8 tick —— 取自科技枪 teslagun 的定义
+ *   （{@code TGuns.teslagun}: damage 9.0 / setBulletSpeed(80.0) / minFiretime 8；TTL 见
+ *    {@code TeslaProjectile.TTL}）
+ * - 弹药 = **能量单元**，每 10 发消耗 1 个（科技枪 teslagun 的弹药同为能量单元；
+ *   消耗速率由本模组设定，需要调整改 {@link #AMMO_SHOTS_PER_CELL} 一个常量即可）
+ *
+ * 炮口位置（bbmodel 分析）：发射口环面 z=-30、X[-4,4]、Y[7,15]，环心 bb=(0, 11, -30)
+ * → Java 模型空间 = A(0, 11, -30) = (0, 13, -30)
  */
 public class EntityLightningTurret extends EntityBaseTurret {
 
     /** 炮塔类型标识（对应卡片 NBT turretType） */
     public static final String TYPE = "lightning_turret";
 
-    /** 索敌/开火射程（格）——占位值，武器确定后按设计调整 */
+    /** 索敌/开火射程（格） */
     public static final double ATTACK_RANGE = 80.0D;
+
+    // ===== 武器参数（取自科技枪 teslagun）=====
+    private static final float DAMAGE = 9.0f;
+    private static final float SPEED = 80.0f;
+    private static final int FIRE_COOLDOWN = 8;
+    private static final float DROP_START = 80.0f;
+    private static final float DROP_END = 160.0f;
+    private static final float DMG_MIN = DAMAGE;
+    /** 连锁目标数（科技枪 TeslaProjectile.CHAIN_TARGETS = 4） */
+    private static final int CHAIN_TARGETS = TeslaProjectile.CHAIN_TARGETS;
+
+    /** 每消耗一个能量单元可射击的发数 */
+    public static final int AMMO_SHOTS_PER_CELL = 10;
+
+    /** 炮口（Java 模型空间像素坐标） */
+    private static final float[] MUZZLE_PX = {0.0F, 13.0F, -30.0F};
+    /** 俯仰旋转中心（主体组 main 的 origin；俯仰动画待实现） */
+    private static final float[] PIVOT_PX = {0.0F, 17.0F, 0.0F};
 
     public EntityLightningTurret(World world) {
         super(world, TYPE);
@@ -37,7 +72,35 @@ public class EntityLightningTurret extends EntityBaseTurret {
     }
 
     @Override
-    protected void initEntityAI() {
-        // 暂无 AI，见类注释
+    protected double getAttackRange() {
+        return ATTACK_RANGE;
+    }
+
+    @Override
+    protected int getFireCooldown() {
+        return FIRE_COOLDOWN;
+    }
+
+    @Override
+    protected boolean tryFire(EntityLivingBase target) {
+        if (!consumeAmmoEvery(AMMO_SHOTS_PER_CELL, TGItems.ENERGY_CELL)) {
+            return false;
+        }
+        float aimYaw = this.turretYaw;
+        float aimPitch = this.turretPitch;
+        double[] muzzle = muzzlePos(MUZZLE_PX, PIVOT_PX);
+
+        // 闪电弹同样是"构造即命中 + 立即连锁"，起始点必须在构造前摆正
+        double ox = this.posX, oy = this.posY, oz = this.posZ;
+        alignToMuzzleForSpawn(muzzle, aimYaw, aimPitch);
+        TeslaProjectile bolt = new TeslaProjectile(this.world, this,
+                DAMAGE, SPEED, TeslaProjectile.TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
+                false, EnumBulletFirePos.CENTER, CHAIN_TARGETS);
+        restoreFromMuzzle(ox, oy, oz);
+        this.world.spawnEntity(bolt);
+
+        this.world.playSound(null, this.posX, this.posY, this.posZ,
+                TGSounds.TESLA_FIRE, SoundCategory.BLOCKS, 3.0F, 1.0F);
+        return true;
     }
 }

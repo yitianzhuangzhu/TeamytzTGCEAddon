@@ -18,6 +18,7 @@ import com.teamytz.tgceaddon.client.render.item.RenderChainsword;
 import com.teamytz.tgceaddon.client.render.item.RenderThunderHammer;
 import com.teamytz.tgceaddon.client.render.item.RenderPowerSword;
 import com.teamytz.tgceaddon.client.render.item.RenderStormShield;
+import com.teamytz.tgceaddon.entities.EntityBaseTurret;
 import com.teamytz.tgceaddon.entities.EntityBMPTTurret;
 import com.teamytz.tgceaddon.entities.EntityLaserTurret;
 import com.teamytz.tgceaddon.entities.EntityLaserTurretMark1;
@@ -111,16 +112,16 @@ public class ClientProxy extends CommonProxy
 
         // ===== 0.21.0 新炮塔渲染器 =====
         // 通用渲染器 RenderBaseTurret:传入模型 + 贴图 + 模型上移像素数。
-        // 上移像素 = 模型最高点(px) + 1 = 25,与 BMPT 相同 —— 配合实体锚点 +17/16,
-        // 模型底部落在 master 上方 1.125 格(基座上表面)。四条新模型的最高点都是 24,故均为 25。
+        // 上移像素取 EntityBaseTurret.RENDER_TRANSLATE_PX(=25)，与实体的炮口坐标换算共用同一常量，
+        // 避免两处各写一个数字而失配（配合实体锚点 +17/16，模型底部落在 master 上方 1.125 格）。
         RenderingRegistry.registerEntityRenderingHandler(EntityTurret.class,
-                rm -> new RenderBaseTurret<>(rm, new ModelTurret(), tex("turret"), 25.0F));
+                rm -> new RenderBaseTurret<>(rm, new ModelTurret(), tex("turret"), EntityBaseTurret.RENDER_TRANSLATE_PX));
         RenderingRegistry.registerEntityRenderingHandler(EntityLaserTurret.class,
-                rm -> new RenderBaseTurret<>(rm, new ModelLaserTurret(), tex("laser_turret"), 25.0F));
+                rm -> new RenderBaseTurret<>(rm, new ModelLaserTurret(), tex("laser_turret"), EntityBaseTurret.RENDER_TRANSLATE_PX));
         RenderingRegistry.registerEntityRenderingHandler(EntityLaserTurretMark1.class,
-                rm -> new RenderBaseTurret<>(rm, new ModelLaserTurretMark1(), tex("laser_turret_mark1"), 25.0F));
+                rm -> new RenderBaseTurret<>(rm, new ModelLaserTurretMark1(), tex("laser_turret_mark1"), EntityBaseTurret.RENDER_TRANSLATE_PX));
         RenderingRegistry.registerEntityRenderingHandler(EntityLightningTurret.class,
-                rm -> new RenderBaseTurret<>(rm, new ModelLightningTurret(), tex("lightning_turret"), 25.0F));
+                rm -> new RenderBaseTurret<>(rm, new ModelLightningTurret(), tex("lightning_turret"), EntityBaseTurret.RENDER_TRANSLATE_PX));
 
         TGCEAddon.getLogger().info("实体渲染器注册完成");
     }

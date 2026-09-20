@@ -1,5 +1,6 @@
 package com.teamytz.tgceaddon.entities;
 
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
@@ -8,22 +9,22 @@ import net.minecraft.world.World;
 /**
  * 基础炮塔（资产目录 models/Turret/turret，贴图 turret.png，256x256）。
  *
- * 当前阶段：只完成模型 / 贴图 / 卡片接入——**无索敌与开火逻辑**，
- * 生成后朝向结构方向静静立在基座上（外观验收用）。
+ * **武器按用户要求暂不实现**：本塔只完成模型 / 贴图 / 卡片接入，
+ * 生成后朝向结构方向静静立在基座上，不索敌、不开火。
  *
- * 待办（武器效果与俯仰确定后实现，见 TURRET_GUIDE.md）：
- * - initEntityAI()：索敌（TurretEntityAINearestAttackableTarget 或自研扫描）
- * - 开火 AI：能量/弹药检查（master.consumeTurretPower/hasXxxAmmo）、炮口对准容差
- * - 俯仰：模型里确定俯仰组后，在渲染器/模型里加 renderTurret(...)
- * - 卡片类型 "turret"，与 TurretRegistry 注册的工厂一致
+ * 恢复/实现时要做的事：
+ * 1. 把 {@link #getAttackRange()} 改成真实射程，并删掉 {@link #initEntityAI()} 的空覆写
+ *    （基类会注册索敌 + 开火 AI）
+ * 2. 实现 {@link #tryFire}（选弹药、定炮口；炮口像素坐标按 TURRET_GUIDE.md 的方法从 bbmodel 求）
+ * 3. 若需要俯仰，先确定模型里的俯仰分组，再在模型类里加 renderTurret(...)
  */
 public class EntityTurret extends EntityBaseTurret {
 
     /** 炮塔类型标识（对应卡片 NBT turretType） */
     public static final String TYPE = "turret";
 
-    /** 索敌/开火射程（格）——占位值，武器确定后按设计调整 */
-    public static final double ATTACK_RANGE = 48.0D;
+    /** 索敌射程（格）——武器未定，先设 0：不索敌（保持"不动"状态） */
+    public static final double ATTACK_RANGE = 0.0D;
 
     public EntityTurret(World world) {
         super(world, TYPE);
@@ -37,15 +38,28 @@ public class EntityTurret extends EntityBaseTurret {
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
         this.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(100.0D);
-        // 炮塔不动
         this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.0D);
         this.getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(ATTACK_RANGE);
     }
 
+    /** 武器未定：不索敌（覆盖基类，保持本塔完全静止） */
     @Override
     protected void initEntityAI() {
-        // 暂无 AI：模型/贴图/卡片验收阶段不需要索敌与开火。
-        // 实现武器逻辑时在此注册 targetTasks（索敌）与 tasks（开火），
-        // 开火 AI 记得 setMutexBits(0)，否则会被其他 mod 注入的常驻任务互斥拦截（历史问题）。
+        // 刻意留空：武器与转向方案确定后再交给基类（删除本覆写即可启用索敌/开火）
+    }
+
+    @Override
+    protected double getAttackRange() {
+        return ATTACK_RANGE;
+    }
+
+    @Override
+    protected int getFireCooldown() {
+        return 20;
+    }
+
+    @Override
+    protected boolean tryFire(EntityLivingBase target) {
+        return false;   // 武器待实现
     }
 }

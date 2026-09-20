@@ -2,6 +2,16 @@ package com.teamytz.tgceaddon.entities;
 
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.IEntityOwnable;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.ai.EntityAIBase;
+import net.minecraft.entity.monster.IMob;
+import net.minecraft.entity.passive.EntityHorse;
+import net.minecraft.entity.passive.EntityTameable;
+import net.minecraft.entity.passive.IAnimals;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
@@ -11,39 +21,50 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import techguns.entities.ai.TurretEntityAINearestAttackableTarget;
+import techguns.factions.TGNpcFactions;
+
+import java.util.UUID;
 
 /**
- * 炮塔实体抽象基类（0.21.0 新增，供「一批新炮塔」共用）。
+ * 炮塔实体抽象基类（0.21.0 新增，供「一批新炮塔」共用；0.22.0 加入战斗框架）。
  *
- * 只负责与基座耦合的公共部分，**不含任何武器逻辑**：
+ * 基类负责与基座耦合的公共部分 + 通用战斗框架，**具体武器由子类实现**：
  * - 每 tick 跟随所属基座 master 的位置与结构朝向，master 失效即自毁
  * - 卡片类型标识（{@link ITurretEntity#getTurretType()}）与基座派发对接
- * - 同步参数 FACING / TURRET_PITCH，以及渲染器帧级补间用的公开字段
- * - 不可摧毁、不自然消失、NBT 持久化
+ * - 索敌（沿科技枪 {@code TurretEntityAINearestAttackableTarget} 的范式，过滤链与 BMPT 一致）
+ * - 水平转向（限速逼近目标；无目标回正到结构方向）
+ * - 开火节流、瞄准对准检查、视线检查、弹药按发数扣除、能量/红石门控
+ * - 炮口世界坐标换算（复刻渲染器变换，含镜像；见 {@link #muzzlePos}）
  *
- * 与既有炮塔的关系：BMPT / 罗兰是各自独立实现的（历史遗留，行为已标定），
- * 本类只服务新炮塔；后续若要统一，可让它们也继承本类（需回归验证，勿顺手改）。
+ * 子类只需实现：{@link #getAttackRange()}、{@link #getFireCooldown()}、{@link #tryFire}，
+ * 以及各自的炮口常量。
  *
- * 新炮塔需要自己提供：
- * - {@code applyEntityAttributes()}（血量/射程等静态常量）
- * - {@code initEntityAI()}（索敌 + 开火 AI，待武器效果确定后实现）
- * - 模型里的俯仰组与炮口坐标（参考 TURRET_GUIDE.md 第 3、4 节）
+ * 与既有炮塔的关系：BMPT / 罗兰是各自独立实现的（行为已标定），本类只服务新炮塔。
  */
 public abstract class EntityBaseTurret extends EntityCreature implements ITurretEntity {
+
+    /**
+     * 渲染器上移像素数。**必须与 ClientProxy 注册的渲染器传入值一致**。
+     * 25 = 模型最高点(24) + 1：配合实体锚点 +17/16，模型底部落在 master 上方 1.125 格。
+     */
+    public static final float RENDER_TRANSLATE_PX = 25.0F;
 
     private static final DataParameter<Integer> FACING =
             EntityDataManager.createKey(EntityBaseTurret.class, DataSerializers.VARINT);
 
     /**
-     * 俯仰角同步参数。
-     * living 实体的 rotationPitch 由 SPacketEntityLook 同步，而 EntityTrackerEntry 对 living
-     * 是「HeadLook(仅 yawHead) / Look(含 pitch) 交替」发送——转向中 yawHead 每 2 tick 都在变，
-     * 永远走 HeadLook 分支，pitch 包几乎不发，客户端 pitch 严重滞后。
-     * 用 dataManager 每 tick 同步 float（无量化），渲染器改读该值。
+     * 俯仰角同步参数。living 实体的 rotationPitch 由 SPacketEntityLook 同步，而 EntityTrackerEntry
+     * 对 living 是「HeadLook / Look 交替」发送，转向中 head 每 2 tick 都在变 → pitch 包几乎不发。
+     * 用 dataManager 每 tick 同步 float，渲染器读该值。
      */
     private static final DataParameter<Float> TURRET_PITCH =
             EntityDataManager.createKey(EntityBaseTurret.class, DataSerializers.FLOAT);
+
+    /** 开火前水平对准容差（度）：转向是限速的，转动过程中不开火，避免光束扫出去 */
+    public static final float YAW_ALIGN_TOLERANCE = 5.0F;
 
     /** 所属炮塔控制器(master)的位置 */
     protected BlockPos masterPos = null;
@@ -55,12 +76,12 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     /** 服务端累积水平角（度）。同理不能直接用 rotationYawHead 做跨 tick 累积 */
     protected float turretYaw = 0.0F;
 
+    /** 距上次"扣除一个弹药"以来已射击的发数（配合子类的每 N 发消耗一个） */
+    protected int ammoShotCounter = 0;
+
     // ===== 客户端帧级补间状态（状态放实体上，渲染器实例按实体类共享，多座炮塔会串味）=====
-    /** 渲染用平滑 yawHead（Float.NaN=尚未初始化，渲染器首帧直接对准同步值） */
     public float renderYawHead = Float.NaN;
-    /** 渲染用平滑 pitch（Float.NaN=尚未初始化） */
     public float renderPitch = Float.NaN;
-    /** 上一次渲染帧的时间戳（Minecraft.getSystemTime() 毫秒，-1=尚无） */
     public long renderLastTime = -1L;
 
     protected EntityBaseTurret(World world, String turretType) {
@@ -79,23 +100,63 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         this.setPosition(masterPos.getX() + 0.5D, masterPos.getY() + getAnchorHeight(), masterPos.getZ() + 0.5D);
         this.rotationYaw = yawForFacing(facing);
         this.rotationYawHead = this.rotationYaw;
+        this.turretYaw = this.rotationYaw;
     }
 
-    @Override
-    protected void entityInit() {
-        super.entityInit();
-        this.dataManager.register(FACING, EnumFacing.SOUTH.getIndex());
-        this.dataManager.register(TURRET_PITCH, 0.0F);
-    }
+    // ==================================================================
+    // 子类必须/可覆写
+    // ==================================================================
+
+    /** 索敌与开火距离（格） */
+    protected abstract double getAttackRange();
+
+    /** 开火间隔（tick） */
+    protected abstract int getFireCooldown();
 
     /**
-     * 实体在 master 上方的高度偏移（格）。
-     * 1.0625 = 17/16，与 BMPT 相同：配合渲染器上移 25px 使模型底部落在 master 上方 1.125 格
-     * （基座结构的上表面）。改这个值必须同时改渲染器的 translate 像素数，见 TURRET_GUIDE.md 第 2 节。
+     * 实际开火。返回 true 表示本次射击成功（会进入冷却）。
+     * 子类在此检查/扣除弹药并生成弹丸，不要在这里做转向或目标判定。
      */
+    protected abstract boolean tryFire(EntityLivingBase target);
+
+    /** 实体在 master 上方的高度偏移（格）。1.0625 = 17/16，与 BMPT 相同 */
     protected double getAnchorHeight() {
         return 1.0625D;
     }
+
+    /** 水平转向速度（度/tick） */
+    protected float getYawTurnSpeed() {
+        return 6.0F;
+    }
+
+    /** 俯仰转向速度（度/tick） */
+    protected float getPitchTurnSpeed() {
+        return 8.0F;
+    }
+
+    @Override
+    protected void initEntityAI() {
+        // ===== 索敌（与 BMPT 同范式）=====
+        // 注意：TurretEntityAINearestAttackableTarget 末参是 yOffset，不是索敌半径；
+        // 索敌半径来自基类 getTargetDistance()（默认 16，1.12.2 无 setter），必须覆写。
+        TurretEntityAINearestAttackableTarget<EntityLivingBase> targetAI =
+                new TurretEntityAINearestAttackableTarget<EntityLivingBase>(
+                        this, EntityLivingBase.class, 0, true, false,
+                        e -> isSuitableTarget((EntityLivingBase) e), 20.0D) {
+                    @Override
+                    protected double getTargetDistance() {
+                        return EntityBaseTurret.this.getAttackRange();
+                    }
+                };
+        this.targetTasks.addTask(2, targetAI);
+
+        // ===== 开火（mutex=0：其他 mod 注入的常驻任务会互斥掉带互斥位的 AI）=====
+        this.tasks.addTask(1, new TurretAttackAI());
+    }
+
+    // ==================================================================
+    // 生命周期
+    // ==================================================================
 
     @Override
     public void onUpdate() {
@@ -103,7 +164,6 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         if (this.world.isRemote) {
             return;
         }
-        // ===== 服务端：跟随 master =====
         TurretBaseTileEntMaster master = getMasterTile();
         if (master == null || !master.isFormed()) {
             this.setDead();
@@ -115,15 +175,272 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         if (this.dataManager.get(FACING) != dir.getIndex()) {
             this.dataManager.set(FACING, dir.getIndex());
         }
-        // 无 AI 阶段：朝向固定为结构方向。
-        // 后续接入索敌后，这里改为「有目标则限速逼近目标方向，无目标回正到结构方向」，
-        // 并写回 rotationYawHead / dataManager 的 TURRET_PITCH（参考 EntityBMPTTurret.onUpdate）。
-        this.turretYaw = yawForFacing(dir);
-        this.turretPitch = 0.0F;
-        this.rotationYaw = this.turretYaw;
+
+        // ===== 转向：有目标且可开火时限速逼近瞄准方向，否则回正到结构方向 =====
+        // 放在 onUpdate 而不是 AI 里：AI 的 shouldExecute 在能量不足时会返回 false，
+        // 若把转向放进去，炮塔会僵在原地（BMPT 踩过的坑）。
+        EntityLivingBase target = this.getAttackTarget();
+        if (target != null && canFire()) {
+            float aimYaw = aimYawTo(target);
+            this.turretYaw = approachAngle(this.turretYaw, aimYaw, getYawTurnSpeed());
+            float aimPitch = aimPitchTo(aimPointOf(target));
+            this.turretPitch = MathHelper.clamp(
+                    approachAngle(this.turretPitch, aimPitch, getPitchTurnSpeed()), -90.0F, 90.0F);
+        } else {
+            this.turretYaw = lerpAngle(this.turretYaw, yawForFacing(dir), 0.15F);
+            this.turretPitch = lerpFloat(this.turretPitch, 0.0F, 0.15F);
+        }
+        this.rotationYaw = yawForFacing(dir);
         this.rotationYawHead = this.turretYaw;
         this.rotationPitch = this.turretPitch;
         this.dataManager.set(TURRET_PITCH, this.turretPitch);
+    }
+
+    /** 是否满足开火前置条件：红石需求满足 + 基座有能量（与 BMPT/罗兰 同口径，不额外扣能量） */
+    protected boolean canFire() {
+        TurretBaseTileEntMaster master = getMasterTile();
+        return master != null && master.isFormed()
+                && master.getEnergyStorage().getEnergyStored() > 0
+                && isRedstoneAllowed();
+    }
+
+    // ==================================================================
+    // 索敌过滤（与 BMPT 同口径）
+    // ==================================================================
+
+    protected boolean isSuitableTarget(EntityLivingBase entity) {
+        if (entity == null || !entity.isEntityAlive()) {
+            return false;
+        }
+        // 不攻击其他炮塔
+        if (entity instanceof ITurretEntity) {
+            return false;
+        }
+        if (!isRedstoneAllowed()) {
+            return false;
+        }
+        double range = getAttackRange();
+        if (entity.getDistanceSq(this) > range * range) {
+            return false;
+        }
+        if (entity instanceof IMob) {
+            return true;
+        }
+        TurretBaseTileEntMaster master = getMasterTile();
+        if (master == null) {
+            return false;
+        }
+        // 玩家：自然结构/模组生成的炮塔视为敌对建筑打一切玩家；玩家放置的按 PVP 设置与所有者
+        if (entity instanceof EntityPlayer) {
+            UUID plyId = ((EntityPlayer) entity).getGameProfile().getId();
+            if (plyId == null) {
+                return false;
+            }
+            if (!master.isPlayerPlaced()) {
+                return true;
+            }
+            UUID owner = master.getOwner();
+            if (owner == null) {
+                return true;
+            }
+            byte pvp = master.getPvpSetting();
+            if (pvp == 0) {
+                return false;
+            }
+            return !owner.equals(plyId) && TGNpcFactions.shouldAttack(owner, plyId, pvp);
+        }
+        // 动物：按 GUI 的"攻击动物"开关
+        if (master.attackAnimals && entity instanceof IAnimals) {
+            if (entity instanceof EntityTameable) {
+                return !((EntityTameable) entity).isTamed();
+            }
+            if (entity instanceof EntityHorse) {
+                return !((EntityHorse) entity).isTame();
+            }
+            if (entity instanceof IEntityOwnable) {
+                return ((IEntityOwnable) entity).getOwner() == null;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // ==================================================================
+    // 瞄准与炮口
+    // ==================================================================
+
+    /** 目标瞄准点（中心 + 半眼高，与科技枪弹道取向一致） */
+    protected Vec3d aimPointOf(EntityLivingBase target) {
+        return new Vec3d(target.posX, target.posY + target.getEyeHeight() * 0.5D, target.posZ);
+    }
+
+    /** 瞄准给定点所需的水平角（度，MC yaw 语义） */
+    protected float aimYawTo(Vec3d aim) {
+        return (float) (MathHelper.atan2(aim.z - this.posZ, aim.x - this.posX) * 180.0D / Math.PI) - 90.0F;
+    }
+
+    protected float aimYawTo(EntityLivingBase target) {
+        return aimYawTo(aimPointOf(target));
+    }
+
+    /** 瞄准给定点所需的俯仰角（度，负=抬头、正=低头；与 EntityLookHelper.updateLook 同式） */
+    protected float aimPitchTo(Vec3d aim) {
+        double dx = aim.x - this.posX;
+        double dz = aim.z - this.posZ;
+        double dy = aim.y - (this.posY + this.getEyeHeight());
+        double dist = MathHelper.sqrt(dx * dx + dz * dz);
+        return (float) (-(MathHelper.atan2(dy, dist) * 180.0D / Math.PI));
+    }
+
+    /**
+     * 模型像素坐标 → 世界坐标。**必须复刻渲染器的变换**，否则光束不会从模型炮口出来：
+     * 渲染器 = translate(实体) → translate(0, RENDER_TRANSLATE_PX/16, 0) → scale(-1,-1,1) → rotate(yaw-180)
+     * 与 EntityRolandTurret.getMuzzlePos 同式（该实现是权威参照）。
+     *
+     * @param muzzlePx 炮口在 **Java 模型空间**的像素坐标（= bbmodel 坐标经 A(x,y,z)=(-x,24-y,z) 变换）
+     * @param pivotPx  俯仰旋转中心（同为 Java 模型空间像素；俯仰角为 0 时不影响结果）
+     */
+    protected double[] muzzlePos(float[] muzzlePx, float[] pivotPx) {
+        float p = (float) Math.toRadians(this.turretPitch);
+        float cosP = MathHelper.cos(p);
+        float sinP = MathHelper.sin(p);
+        float lx = pivotPx[0], ly = pivotPx[1], lz = pivotPx[2];
+        float mx = muzzlePx[0], my = muzzlePx[1], mz = muzzlePx[2];
+        float dy = my - ly;
+        float dz = mz - lz;
+        float y3 = ly + (dy * cosP - dz * sinP);
+        float z3 = lz + (dy * sinP + dz * cosP);
+
+        float angle = (float) Math.toRadians(this.turretYaw - 180.0F);
+        float cos = MathHelper.cos(angle);
+        float sin = MathHelper.sin(angle);
+        double wx = -((mx / 16.0D) * cos + (z3 / 16.0D) * sin);
+        double wz = -((mx / 16.0D) * sin - (z3 / 16.0D) * cos);
+        double wy = (RENDER_TRANSLATE_PX - y3) / 16.0D;
+        return new double[]{this.posX + wx, this.posY + wy, this.posZ + wz};
+    }
+
+    /**
+     * 把实体临时摆到指定世界点并同步朝向，供"以射手为基准"的科技枪弹丸构造器使用
+     * （科技枪激光/特斯拉弹**在构造时就 raycast 完伤害**，起始点事后无法修正）。
+     *
+     * 科技枪起始点 = (shooter.x, shooter.y + eyeHeight - 0.1, shooter.z)，故补偿量 = -eyeHeight + 0.1。
+     * 用完必须调用 {@link #restoreFromMuzzle} 复位，否则实体本 tick 的位置会错。
+     */
+    protected void alignToMuzzleForSpawn(double[] muzzle, float aimYaw, float aimPitch) {
+        this.setPosition(muzzle[0], muzzle[1] - this.getEyeHeight() + 0.1D, muzzle[2]);
+        this.rotationYawHead = aimYaw;
+        this.rotationPitch = aimPitch;
+    }
+
+    /** 与 {@link #alignToMuzzleForSpawn} 配对的位置复位 */
+    protected void restoreFromMuzzle(double x, double y, double z) {
+        this.setPosition(x, y, z);
+    }
+
+    // ==================================================================
+    // 弹药（按发数扣除：每 N 发消耗一个）
+    // ==================================================================
+
+    /**
+     * 每 shotsPerItem 发消耗一个指定弹药。
+     *
+     * @return false 表示"该扣弹药但槽里没有" → 本次不开火；true 表示可以开火
+     */
+    protected boolean consumeAmmoEvery(int shotsPerItem, ItemStack template) {
+        TurretBaseTileEntMaster master = getMasterTile();
+        if (master == null) {
+            return false;
+        }
+        if (this.ammoShotCounter + 1 >= shotsPerItem) {
+            if (!master.hasAmmo(template)) {
+                return false;
+            }
+            if (!master.consumeAmmo(template)) {
+                return false;
+            }
+            this.ammoShotCounter = 0;
+            return true;
+        }
+        this.ammoShotCounter++;
+        return true;
+    }
+
+    // ==================================================================
+    // 开火 AI
+    // ==================================================================
+
+    /** 通用开火 AI：节流 + 对准检查 + 视线检查，实际弹丸生成交给 {@link #tryFire} */
+    protected class TurretAttackAI extends EntityAIBase {
+
+        private int cooldown = 0;
+
+        public TurretAttackAI() {
+            // mutex=0：整合包里其他 mod 会往 tasks 注入最高优先级常驻任务，
+            // 带互斥位的 AI 会被 canUse 永久拦截、永远不开火（历史问题，勿改）
+            this.setMutexBits(0);
+        }
+
+        @Override
+        public boolean shouldExecute() {
+            EntityLivingBase target = getAttackTarget();
+            if (target == null || !canFire()) {
+                return false;
+            }
+            double range = getAttackRange();
+            return target.getDistanceSq(EntityBaseTurret.this) <= range * range;
+        }
+
+        @Override
+        public void resetTask() {
+            this.cooldown = 0;
+        }
+
+        @Override
+        public void updateTask() {
+            EntityLivingBase target = getAttackTarget();
+            if (target == null) {
+                return;
+            }
+            if (this.cooldown > 0) {
+                --this.cooldown;
+                return;
+            }
+            // 水平对准检查：转动过程中不开火（否则光束随炮塔扫出去）
+            float aimYaw = aimYawTo(target);
+            if (Math.abs(MathHelper.wrapDegrees(turretYaw - aimYaw)) > YAW_ALIGN_TOLERANCE) {
+                return;
+            }
+            if (!canEntityBeSeen(target)) {
+                return;
+            }
+            // 目标跑出射程就丢弃（换更近的目标），避免空转跟随
+            double range = getAttackRange();
+            if (target.getDistanceSq(EntityBaseTurret.this) > range * range) {
+                setAttackTarget(null);
+                return;
+            }
+            if (tryFire(target)) {
+                this.cooldown = getFireCooldown();
+            }
+        }
+    }
+
+    // ==================================================================
+    // 基础覆写
+    // ==================================================================
+
+    @Override
+    protected void entityInit() {
+        super.entityInit();
+        this.dataManager.register(FACING, EnumFacing.SOUTH.getIndex());
+        this.dataManager.register(TURRET_PITCH, 0.0F);
+    }
+
+    @Override
+    protected void applyEntityAttributes() {
+        super.applyEntityAttributes();
+        this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.0D);
     }
 
     @Override
@@ -145,7 +462,9 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         this.setRotation(yaw, pitch);
     }
 
-    // ===== ITurretEntity =====
+    // ==================================================================
+    // ITurretEntity
+    // ==================================================================
 
     @Override
     public TurretBaseTileEntMaster getMasterTile() {
@@ -167,7 +486,9 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         return this.turretType;
     }
 
-    // ===== 工具方法 =====
+    // ==================================================================
+    // 工具方法
+    // ==================================================================
 
     public EnumFacing getTurretFacing() {
         return EnumFacing.getFront(this.dataManager.get(FACING));
@@ -211,7 +532,9 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         return MathHelper.wrapDegrees(current + (diff > 0.0F ? maxDelta : -maxDelta));
     }
 
-    // ===== NBT 持久化 =====
+    // ==================================================================
+    // NBT 持久化
+    // ==================================================================
 
     @Override
     public void writeEntityToNBT(NBTTagCompound compound) {
@@ -235,6 +558,6 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         if (compound.hasKey("facing")) {
             this.dataManager.set(FACING, compound.getInteger("facing"));
         }
-        // turretType 是 final 且由构造器给定（写进 NBT 只为可读性/排障），不再从 NBT 覆盖
+        // turretType 是 final 且由构造器给定（写进 NBT 只为排障），不再从 NBT 覆盖
     }
 }

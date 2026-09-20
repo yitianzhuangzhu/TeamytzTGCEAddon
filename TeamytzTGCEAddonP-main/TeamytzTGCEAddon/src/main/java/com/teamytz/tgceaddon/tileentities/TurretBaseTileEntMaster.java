@@ -357,6 +357,24 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
     }
 
     /**
+     * 弹药输入槽中是否有指定弹药（通用版，按 ItemStack 模板匹配）
+     * 注意:InventoryUtil.canConsumeItem 返回 0 表示"找到足够弹药",>0 表示不足
+     */
+    public boolean hasAmmo(ItemStack template) {
+        return InventoryUtil.canConsumeItem(this.inventory, template,
+                SLOT_INPUT1, SLOT_INPUT1 + INPUTS_SIZE) <= 0;
+    }
+
+    /**
+     * 消耗一发指定弹药（通用版，从弹药输入槽扣）
+     * 新弹药类型用这一对即可，不必再写 hasXxxAmmo/consumeXxxAmmo
+     */
+    public boolean consumeAmmo(ItemStack template) {
+        return InventoryUtil.consumeAmmo(this.inventory, template,
+                SLOT_INPUT1, SLOT_INPUT1 + INPUTS_SIZE);
+    }
+
+    /**
      * 弹药输入槽中是否有火箭弹(返回 0 = 足够,见 hasCannonAmmo 注释)
      */
     public boolean hasRocketAmmo() {
