@@ -275,13 +275,17 @@ $node = 'C:\Users\admin\AppData\Local\Programs\DeepSeek Harness\resources\runtim
 | 旋转角符号 | `rx → -rx`、`ry → -ry`、`rz → +rz`（`D=diag(-1,-1,1)` 共轭） |
 | 数字格式 | `toFixed(4)`（Blockbench 实测对 18.578949 输出 18.5789） |
 | `render()` | 渲染**所有**顶层组（只渲染第一个会丢几何：罗兰有 5 个顶层组） |
-| **组旋转** | 单轴 180° **烘焙进元素坐标**；其余退回组渲染器 `setRotationAngle` 并告警（见下） |
+| **组旋转** | **照抄**为组渲染器 `setRotationAngle`（与 Blockbench 一致），见下 |
 | **俯仰** | `--pitch <组名>` → 实现 `ITurretModel` 并输出 `renderTurret(..., pitchDeg)` |
 
-**组旋转为什么要烘焙（0.23.0 教训）**：MC 的 `ModelRenderer` 按 `Rz*Ry*Rx` 复合，组自身的 `Ry`
-会排在我们设置的俯仰 `Rx` **之前** → 该炮塔俯仰方向与其它炮塔相反，且炮口/俯仰中心换算都要另算。
-把"绕单轴 180°"的组旋转烘进元素坐标后渲染结果不变，但四塔约定统一。
-（90°/270° 会交换轴、多轴无法轴对齐化，故只烘焙 180°；这两种情况会打印警告。）
+**组旋转绝不能"烘焙进元素坐标"（0.23.0 → 0.24.0 的教训）**：MC 的 `ModelBox` 用固定的 6 面 UV 布局、
+只有一对 `(u,v)`；把盒子坐标镜像后几何翻转了但 UV 布局没跟着走 → **贴图会错位**（已实测）。
+所以必须保留组旋转，让几何与贴图一起被旋转。
+
+代价（必须处理）：MC 的 `ModelRenderer` 按 `Rz*Ry*Rx` 复合，俯仰分组自身的 `Ry`
+会排在我们设置的俯仰 `Rx` **之前** → 该塔俯仰方向反掉。处理办法：实体覆写
+`getModelPitchSign()` 返回 `-1`（默认 `+1`），该符号同时作用于**模型动画**与**炮口换算**。
+脚本会自动检测并在生成文件头部提示是否需要 -1（判据：俯仰分组的组旋转把局部 X 轴翻向 -X）。
 
 **回归基准（改了转换器必须重跑）**：BMPT 应零结构差异；罗兰只应有 1 处标识符差异
 （Blockbench 生成非法 Java 名 `1`，本脚本重命名为 `_1`）+ 因 bbmodel 比旧导出文件新而产生的方块漂移。
@@ -319,12 +323,17 @@ $node = 'C:\Users\admin\AppData\Local\Programs\DeepSeek Harness\resources\runtim
 
 ### 三座炮塔的武器一览
 
-| 炮塔 | 弹丸（科技枪） | 伤害/弹速/存活/冷却 | 发射 | 弹药 | 参数来源 |
+| 炮塔 | 弹丸（科技枪） | 伤害/弹速/存活/冷却 | 发射 | 消耗（0.24.0 起） | 参数来源 |
 |---|---|---|---|---|---|
-| 激光炮塔 | `LaserProjectile` | 16 / 100 / 7 tick / 5 tick | 中间单束 | 能量单元 ×1 / **20 发** | `TGuns.lasergun` |
-| 激光 Mk.1 | `LaserProjectile` | 16 / 100 / 7 tick / 5 tick | 左右各一束（共 2） | 能量单元 ×1 / **10 发** | `TGuns.lasergun` |
-| 闪电炮塔 | `TeslaProjectile` | 9 / 80 / 10 tick / 8 tick | 中间单束 | 能量单元 ×1 / 10 发 | `TGuns.teslagun` |
+| 激光炮塔 | `LaserProjectile` | 16 / 100 / 7 tick / 5 tick | 中间单束 | **RF 50/发** | `TGuns.lasergun` |
+| 激光 Mk.1 | `LaserProjectile` | 16 / 100 / 7 tick / 5 tick | 左右各一束（共 2） | **RF 100/发** | `TGuns.lasergun` |
+| 闪电炮塔 | `TeslaProjectile` | 9 / 80 / 10 tick / 8 tick | 中间单束 | **RF 60/发** | `TGuns.teslagun` |
 | 普通炮塔 | —— | —— | —— | —— | 未实现（保持静止） |
+
+**不再需要弹药**：0.24.0 按需求移除了"每 N 发一个能量单元"，
+改为 `tryFire` 里先 `master.consumeTurretPower(cost)`，成功才生成弹丸（能量不足则不开火、不扣能量）。
+RF 数值是本模组设定，均为 `public static final int POWER_PER_SHOT`，随时可调。
+（基座的通用 `hasAmmo/consumeAmmo` 与基类 `consumeAmmoEvery` 都保留着，将来要弹药的塔直接用。）
 
 **贴图 / 特效 / 渲染全部复用科技枪**：科技枪已注册 `LaserProjectile` / `TeslaProjectile` 两个实体
 （`TGEntities` 第 90-91 行）并挂了渲染器（`techguns.client.ClientProxy` 第 1073-1074 行），
@@ -366,16 +375,38 @@ world.spawnEntity(beam);
   方块射线从炮口向外，也不受影响
 - `EnumBulletFirePos.CENTER` 不产生侧向偏移（只有 RIGHT/LEFT/ZOOMED 有）
 
-### 弹药与门控
+### 弹药与门控（0.24.0 起：三塔只吃 RF，不需要弹药）
 
-- 基座新增通用接口：`hasAmmo(ItemStack)` / `consumeAmmo(ItemStack)`（按 ItemStack 模板匹配，
-  与既有 `hasRocketAmmo` 等同族）。**新弹药直接用这一对，不要再加一对 has/consume**
-- 基类提供 `consumeAmmoEvery(shotsPerItem, template)`：每 N 发扣一个；该扣而槽里没有则本次不开火
-  （所以"20 发 1 个"的实际表现是：先打 19 发，第 20 发时扣 1 个）
-- 开火前置：`canFire()` = 基座已成形 + 有能量(`energyStored > 0`) + 红石需求满足。
-  **目前只门控不扣能量**（用户未指定 RF 消耗）；要加的话在 `tryFire` 里调 `master.consumeTurretPower(n)` 即可
+- **三座武器塔改为每发消耗 RF**：激光 50 / Mk.1 100 / 闪电 60（各塔 `POWER_PER_SHOT` 常量，可调）
+- `tryFire` 里**先 `master.consumeTurretPower(cost)` 成功再生成弹丸**；失败直接返回 false（不开火、不扣能量）。
+  顺序很关键：先扣再查会导致"没能量照样扣光 → 卡死"（罗兰早期踩过）
+- 开火前置 `canFire()` = 已成形 + `energyStored > 0` + 红石允许
+- 基础弹药接口**保留备用**（将来要弹药的塔直接用，不要再加一对 has/consume）：
+  基座 `hasAmmo(ItemStack)` / `consumeAmmo(ItemStack)`（按 ItemStack 模板匹配）、
+  基类 `consumeAmmoEvery(shotsPerItem, template)`（每 N 发扣一个，该扣而没有则不开火）
 - 伤害衰减参数：`distance <= damageDropStart` 为满伤，超过后到 `damageDropEnd` 线性衰减到 `damageMin`；
   **两个值不能相等**（会除零产生 NaN），现有取值均远大于射程以保证射程内满伤
+
+### 排查：炮塔不索敌 / 不开火
+
+**转向与开火的门控是分开的**：转向只要锁定目标就跟随（不受能量/红石影响）→ 没电也应该看得见转头；
+开火才由 `canFire()` + 对准/视线/射程检查 + 每发 RF 门控。
+
+`EntityBaseTurret.DEBUG_TURRET = true`（默认开）时每 400 tick(≈20 秒) 输出一行心跳：
+
+```
+[debug][炮塔] <type> tick=… 目标=… 能量=… 已成形=… 红石允许=… canFire=… 射程=…
+```
+
+| 现象 | 结论 |
+|---|---|
+| 完全没有心跳行 | 实体没在服务端 tick（master 失效被 setDead / 实体没生成） |
+| `目标=无` 但附近有敌对生物 | 索敌被过滤：红石不允许 / 超出射程 / 俯仰够不着（超出该塔限幅即被剔除） |
+| `红石允许=false` | 基座红石模式要求信号，给信号或在 GUI 切红石模式 |
+| `canFire=false` | 基座 RF 为 0，需要供电 |
+
+目标锁定/丢失时还会各打一行（含同样的状态字段），可确认索敌是否在工作。
+稳定后把 `DEBUG_TURRET` 改回 `false` 关闭。
 
 ---
 
