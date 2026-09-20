@@ -232,3 +232,75 @@ static {
 - `ItemTurretUpgrade` 目前只有 `lead_computing`（运算卡片）一种；新炮塔若要专属升级卡，在此扩展 `TYPE_*` 常量 + `hasUpgrade` 分支。
 - 弹药目前写死三种（炮弹/火箭/核火箭）；若新炮塔要用自己的弹药，建议在 `TurretBaseTileEntMaster` 里加
   「按 ItemStack 模板匹配」的通用方法，而不是每种弹药再加一对 `has/consume`。
+
+---
+
+## 10. 已有炮塔清单（含 0.21.0 新增的四座）
+
+| 卡片类型 | 实体类 | 模型类 | 贴图 | 尺寸 | 状态 |
+|---|---|---|---|---|---|
+| `bmpt` | EntityBMPTTurret | ModelBMPT | bmpt.png | 256² | 完整（机炮+火箭巢+俯仰） |
+| `roland` | EntityRolandTurret | ModelRoland | roland.png | 256² | 完整（雷达+俯仰+导弹） |
+| `turret` | EntityTurret | ModelTurret | turret.png | 256² | 仅模型/贴图/卡片 |
+| `laser_turret` | EntityLaserTurret | ModelLaserTurret | laser_turret.png | 128² | 仅模型/贴图/卡片 |
+| `laser_turret_mk1` | EntityLaserTurretMark1 | ModelLaserTurretMark1 | laser_turret_mark1.png | 256² | 仅模型/贴图/卡片 |
+| `lightning_turret` | EntityLightningTurret | ModelLightningTurret | lightning_turret.png | 128² | 仅模型/贴图/卡片 |
+
+后四座走**新路径**，与 BMPT/罗兰各自独立实现不同：
+
+- `entities/EntityBaseTurret`（抽象基类）：跟随后 master、结构朝向、`ITurretEntity` 对接、
+  NBT、不可摧毁/不自然消失。**不含任何武器逻辑**；子类只需 `applyEntityAttributes()` + `initEntityAI()`。
+- `client/render/entities/RenderBaseTurret<T>`（通用渲染器）：构造参数 = 模型 + 贴图 + 上移像素。
+  变换顺序与既有渲染器逐字一致（translate → 上移 → `scale(-1,-1,1)` → `rotate(yaw-180)` → render）。
+- **BMPT / 罗兰未被改动**：它们的行为与视觉已标定，除非专门回归验证，不要顺手改成新基类。
+
+### 新模型从哪来：bbmodel → Java 模型类
+
+新炮塔只提供 `.bbmodel`（Blockbench 工程文件），本机跑不了 Blockbench，故用
+`​.tools/bbmodel2java.js`（工作区根 `.tools/`）转换：
+
+```powershell
+$node = 'C:\Users\admin\AppData\Local\Programs\DeepSeek Harness\resources\runtime\win32-x64\node.exe'
+& $node .tools\bbmodel2java.js models\Turret\xxx\xxx.bbmodel ModelXxxFoo com.teamytz.tgceaddon.client.models.machines
+```
+
+导出的规则（由 `models/blocks/` 下既有的 BMPT / 罗兰导出文件反推 + 回归验证，详见脚本头注释）：
+
+| 项 | 规则 |
+|---|---|
+| 绝对变换 | `A(x,y,z) = (-x, 24-y, z)`（对应 bbmodel 的 `modded_entity_flip_y = true`） |
+| 组渲染点 | `A(组origin) − A(父组origin)`，顶层父组视作原点 |
+| 方块最小角 | `A(元素 to 的 x/y、from 的 z) − 参照点`，尺寸 = `|to−from|`；参照点：普通元素用组原点，旋转元素用 `A(元素origin)` |
+| 旋转元素 | 单独成 `<元素名>_r<N>` 子渲染器（同名元素全局计数）；**rotation+origin 相同者合并**到一个渲染器；outliner 子节点**逆序**处理 |
+| 旋转角符号 | `rx → -rx`、`ry → -ry`、`rz → +rz`（`D=diag(-1,-1,1)` 共轭） |
+| 数字格式 | `toFixed(4)`（Blockbench 实测对 18.578949 输出 18.5789） |
+| `render()` | 渲染**所有**顶层组（只渲染第一个会丢几何：罗兰有 5 个顶层组） |
+
+**回归基准（改了转换器必须重跑）**：BMPT 应零结构差异；罗兰只应有 1 处标识符差异
+（Blockbench 生成非法 Java 名 `1`，本脚本重命名为 `_1`）+ 因 bbmodel 比旧导出文件新而产生的方块漂移。
+
+### 锚点配对（新模型必须重算这一对常量）
+
+```
+渲染上移像素 N = 模型最高点(px) + 1        模型最高点 = 24 − 模型内最小 from_y
+实体 y        = master.y + 17/16
+=> 模型底部 = master.y + 1.125 格（基座上表面），与 BMPT 完全一致
+```
+
+实测：六座炮塔的模型最高点都是 24 → **N = 25、实体 +17/16**。
+（罗兰历史上用的是 N=33 + 实体 +9/16，同样落在 1.125 格 —— 两者等价，说明这条不变式成立。）
+改动模型尺寸/删减几何后必须重算 N，否则炮塔会悬空或陷进基座。
+
+### 下一轮要做的事（武器效果与转动）
+
+对四座新炮塔，逐个确定后按既有模式补：
+
+1. `initEntityAI()`：索敌（近程用 `TurretEntityAINearestAttackableTarget` 并覆写 `getTargetDistance()`；
+   远程/高速目标仿罗兰的 `AIRolandTargetSearch`），开火 AI（`setMutexBits(0)`）
+2. `onUpdate()` 里把「朝向固定为结构方向」换成「有目标则 `approachAngle` 限速逼近 + 写回
+   `rotationYawHead` / `dataManager(TURRET_PITCH)`；无目标回正」
+3. 俯仰：在各自模型类里加 `renderTurret(entity, ..., pitch)`，设模型分组（如 `gun`/`turret`）的
+   `rotateAngleX`，渲完复位；然后 `RenderBaseTurret` 改为调用它
+4. 炮口位置：模型像素坐标 → 世界坐标，**必须复刻渲染器变换**（含镜像），见 `EntityRolandTurret.getMuzzlePos()`
+5. 弹药/能量消耗：优先复用 `master.consumeTurretPower` / `hasRocketAmmo` 等；新弹药类型按 §9 的建议加通用匹配
+
