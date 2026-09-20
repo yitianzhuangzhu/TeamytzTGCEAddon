@@ -6,10 +6,12 @@ import com.teamytz.tgceaddon.entities.projectiles.HEShellProjectile;
 import com.teamytz.tgceaddon.init.ModItems;
 import com.teamytz.tgceaddon.init.ModSounds;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
+import com.teamytz.tgceaddon.util.ModParticles;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -49,6 +51,9 @@ public class EntityTurret extends EntityBaseTurret {
     /** 射击间隔（tick）：**4 秒一发**（20 tps × 4s） */
     public static final int FIRE_COOLDOWN = 80;
 
+    /** 开火前要求"瞄准保持"的 tick 数：对准并可见连续这么久才开炮（去掉甩狙观感） */
+    public static final int AIM_SETTLE_TICKS = 5;
+
     /** 每次射击消耗的 RF（与 BMPT 机炮同口径；基座没电则不开火） */
     public static final int POWER_PER_SHOT = 10;
 
@@ -72,11 +77,19 @@ public class EntityTurret extends EntityBaseTurret {
 
     /** 炮口烟：科技枪手炮的开火烟特效（fxlist.txt 里的 HandCannonMuzzleSmoke） */
     private static final String MUZZLE_SMOKE_FX = "HandCannonMuzzleSmoke";
-    /** 炮口烟沿炮口方向的前冲速度与整体尺寸 */
+    /** 炮口烟沿炮口方向的前冲速度与整体尺寸（科技枪 FX 用） */
     private static final double MUZZLE_SMOKE_FORWARD = 0.8D;
     private static final float MUZZLE_SMOKE_SCALE = 1.4F;
-    /** 炮口烟发给周围多少格内的玩家 */
+    /** 炮口烟发给周围多少格内的玩家（科技枪 FX 用） */
     private static final float MUZZLE_SMOKE_RANGE = 64.0F;
+
+    /** 炮口烟（原版粒子）颗粒数：大烟 / 小烟 / 白点 / 前进的烟串 */
+    private static final int MUZZLE_SMOKE_LARGE = 3;
+    private static final int MUZZLE_SMOKE_NORMAL = 10;
+    private static final int MUZZLE_FLASH_JET = 4;
+    private static final int MUZZLE_JET = 6;
+    /** 前进烟串的长度（格） */
+    private static final double MUZZLE_JET_LENGTH = 1.6D;
 
     /** "不开火"日志的最小间隔（tick）：5 秒最多一条，避免刷屏 */
     private static final int NO_FIRE_LOG_INTERVAL = 100;
@@ -109,6 +122,16 @@ public class EntityTurret extends EntityBaseTurret {
     @Override
     protected int getFireCooldown() {
         return FIRE_COOLDOWN;
+    }
+
+    /**
+     * 开火前要求瞄准保持 {@link #AIM_SETTLE_TICKS} tick（5 tick = 0.25 秒）：
+     * 转向是限速的，刚进对准容差时炮口还在动，立刻开火看着像"甩狙"；
+     * 蓄满 5 tick 再打，观感是"停稳后开炮"。（其它炮塔默认 0 = 不改变原有手感）
+     */
+    @Override
+    protected int getAimSettleTicks() {
+        return AIM_SETTLE_TICKS;
     }
 
     /** 俯仰限幅（用户给定）：俯角 25°、仰角 50°；俯仰分组 = gun（模型已按 --pitch gun 生成） */
@@ -217,9 +240,11 @@ public class EntityTurret extends EntityBaseTurret {
     }
 
     /**
-     * 炮口烟：把科技枪的 HandCannonMuzzleSmoke 特效发给周围玩家，并沿炮口方向喷出。
-     * 用科技枪的粒子包（本模组爆炸特效也是这套）而不是原版 spawnParticle：
-     * 服务端调用一次、所有附近客户端都会看到，表现是科技枪自家美术，风格统一。
+     * 炮口烟：**两套一起上**
+     * 1. 原版粒子（主，保证看得见）：SMOKE_LARGE + SMOKE_NORMAL + EXPLOSION_NORMAL，
+     *    沿炮口方向喷出——服务端走 {@link ModParticles}，一次广播 512 格内所有玩家；
+     * 2. 科技枪 FX（装饰）：HandCannonMuzzleSmoke，整合包里有科技枪美术时更好看，
+     *    缺了也不影响"看得见烟"。
      */
     private void spawnMuzzleSmoke(double[] muzzle, float[] ang) {
         double yawRad = Math.toRadians(ang[0]);
@@ -229,6 +254,21 @@ public class EntityTurret extends EntityBaseTurret {
         double fy = -Math.sin(pitchRad);
         double fz = Math.cos(yawRad) * Math.cos(pitchRad);
 
+        // ===== 1. 原版粒子（可见性由它保证）=====
+        // 起点略往前挪一点，别糊在炮管上
+        double ox = muzzle[0] + fx * 0.3D;
+        double oy = muzzle[1] + fy * 0.3D;
+        double oz = muzzle[2] + fz * 0.3D;
+        ModParticles.burst(this.world, EnumParticleTypes.SMOKE_LARGE, ox, oy, oz,
+                MUZZLE_SMOKE_LARGE, 0.25D, 0.02D);
+        ModParticles.burst(this.world, EnumParticleTypes.SMOKE_NORMAL, ox, oy, oz,
+                MUZZLE_SMOKE_NORMAL, 0.35D, 0.04D);
+        ModParticles.jet(this.world, EnumParticleTypes.EXPLOSION_NORMAL,
+                ox, oy, oz, fx, fy, fz, MUZZLE_FLASH_JET, 1.2D, 0.12D, 0.02D);
+        ModParticles.jet(this.world, EnumParticleTypes.SMOKE_NORMAL,
+                ox, oy, oz, fx, fy, fz, MUZZLE_JET, MUZZLE_JET_LENGTH, 0.2D, 0.03D);
+
+        // ===== 2. 科技枪 FX（装饰，可有可无）=====
         TGPackets.wrapper.sendToAllAround(
                 new PacketSpawnParticle(MUZZLE_SMOKE_FX, muzzle[0], muzzle[1], muzzle[2],
                         fx * MUZZLE_SMOKE_FORWARD, fy * MUZZLE_SMOKE_FORWARD + 0.08D, fz * MUZZLE_SMOKE_FORWARD,

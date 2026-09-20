@@ -612,7 +612,10 @@ tgceaddon:lightning_turret
 - 爆炸伤害走**科技枪的 `TGExplosion`**（不是原版 `Explosion`）：
   `new TGExplosion(world, shooter, this, x, y, z, 主伤, 次伤, 主半径, 次半径, 破方块系数)`，
   它对每个候选生物做**视线检测**（躲在墙后不受伤），并且正好表达"小半径满伤 + 大半径递减"。
-  粒子/音效仍用科技枪那套（`MiningChargeBlockExplosion` 粒子包 + 客户端光脉冲）。
+- **爆炸视觉（0.28.2 起）**：`EXPLOSION_HUGE ×1` + `EXPLOSION_LARGE ×3` + `SMOKE_LARGE ×12`
+  + `SMOKE_NORMAL ×20` + `EXPLOSION_NORMAL ×8`，走 `util/ModParticles`（服务端广播 512 格）。
+  科技枪的 `MiningChargeBlockExplosion` 粒子包保留作装饰——实测它在本整合包里不一定显示，
+  所以**可见性靠原版粒子**（详见 §15 的粒子说明）。
 
 ### APFSDS 的关键参数（`APFSDSShellProjectile`）
 
@@ -683,6 +686,7 @@ tgceaddon:lightning_turret
 |---|---|---|
 | `ATTACK_RANGE` | 64 格 | 索敌/开火射程 |
 | `FIRE_COOLDOWN` | **80 tick = 4 秒** | 射击间隔（基类开火 AI 用它做冷却） |
+| `AIM_SETTLE_TICKS` | **5 tick** | **开火前"瞄准保持"时间**（0.28.2）：对准+可见+通视连续满足 5 tick 才开炮，去掉"甩狙"观感。实现是基类的 `getAimSettleTicks()`（默认 0，只本塔覆写 → 不影响其它炮塔射速） |
 | `POWER_PER_SHOT` | 10 RF | 每发耗电（与 BMPT 机炮同口径；基座没电不开火） |
 | `MUZZLE_PX` | (0, 14, −58) | 炮口（Java 模型空间像素） |
 | `PIVOT_PX` | (0, 15, 0) | 俯仰分组 `gun` 的旋转点 |
@@ -715,14 +719,31 @@ boolean useApfsds = hasApfsds;            // 两种都有 → 优先穿甲弹
 5. `shell.setPosition(炮口)`（构造器给的起点是"射手眼睛"，必须改成炮口）+ `world.spawnEntity`；
 6. 炮口烟 + 炮响。
 
-### 炮口烟 / 音效
+### 炮口烟 / 音效（0.28.2 起改用原版粒子，可见性优先）
 
-- 烟：`TGPackets.wrapper.sendToAllAround(new PacketSpawnParticle("HandCannonMuzzleSmoke", ...))`
-  —— 用**科技枪自家的手炮炮口烟特效**（`assets/techguns/particles/fxlist.txt` 里的定义），
-  服务端发一次、附近玩家都看得到，美术风格与整合包一致；
-  粒子给了一个沿炮口方向的前冲速度（`MUZZLE_SMOKE_FORWARD`），所以烟是"往外喷"的。
-  只用 `PacketSpawnParticle`，**不用原版 `world.spawnParticle`**（原版那个在服务端不一定广播，
-  本模组的爆炸特效也一直是走科技枪粒子包）。
+> **教训**：开火烟与 HE 爆炸一开始都走科技枪的 FX 包
+> （`PacketSpawnParticle("HandCannonMuzzleSmoke" / "MiningChargeBlockExplosion")`），
+> 名字在 techguns 的 `fxlist.txt` 里**确实存在**，但实测在本整合包里**发了看不到**。
+> 现在**可见性由原版粒子保证**，科技枪 FX 只留作装饰（有则更好看）。
+
+统一走 `util/ModParticles`：
+
+| 方法 | 作用 |
+|---|---|
+| `burst(world, type, x, y, z, count, spread, speed)` | 撒一团粒子 |
+| `jet(world, type, x, y, z, dx, dy, dz, count, length, spread, speed)` | 沿方向喷一串（炮口烟用） |
+
+关键点：**服务端也会广播原版粒子**，但 `World` 的 `spawnParticle` 只发 32 格内，
+`WorldServer` 的重载多一个 `longDistance` 参数（发 512 格内）——`ModParticles` 里
+`world instanceof WorldServer` 走的就是这个重载。炮塔射程 64 格，用 32 格版本
+远距离命中就什么都看不见。
+
+- 炮口烟：`SMOKE_LARGE ×3` + `SMOKE_NORMAL ×10` + `EXPLOSION_NORMAL ×4`（白点闪光）
+  + 沿炮口方向 1.6 格的 `SMOKE_NORMAL` 烟串（`jet`），参数全是 `MUZZLE_*` 常量；
+  再叠一层科技枪 `HandCannonMuzzleSmoke`（装饰）。
+- HE 爆炸：`EXPLOSION_HUGE ×1` + `EXPLOSION_LARGE ×3` + `SMOKE_LARGE ×12` +
+  `SMOKE_NORMAL ×20` + `EXPLOSION_NORMAL ×8`（`HEShellProjectile.FX_*` 常量），
+  再叠科技枪 `MiningChargeBlockExplosion`。
 - 声：`ModSounds.CANNON_FIRE`（BMPT 机炮同款，音量 5、音调 0.9~1.1 随机）。
 
 ### 想调手感改哪里
@@ -730,10 +751,12 @@ boolean useApfsds = hasApfsds;            // 两种都有 → 优先穿甲弹
 | 想要的效果 | 改什么 |
 |---|---|
 | 射速快/慢 | `EntityTurret.FIRE_COOLDOWN`（tick） |
+| **开炮前"停稳"多久** | `EntityTurret.AIM_SETTLE_TICKS`（默认 5 tick；0 = 回到"进容差就打"） |
 | 打得准不准 | `APFSDS_SPREAD` / `HE_SPREAD`（0 = 无散布） |
 | 伤害/弹速/存活 | `HEShellProjectile.RECOMMENDED_*`、`APFSDSShellProjectile.RECOMMENDED_*` |
 | 下坠补偿开关 | `EntityTurret.COMPENSATE_HE_DROP` |
-| 烟的大小/前冲 | `MUZZLE_SMOKE_SCALE` / `MUZZLE_SMOKE_FORWARD` / `MUZZLE_SMOKE_RANGE` |
+| 炮口烟大小/长度 | `EntityTurret.MUZZLE_SMOKE_LARGE` / `MUZZLE_SMOKE_NORMAL` / `MUZZLE_JET` / `MUZZLE_JET_LENGTH` |
+| HE 爆炸观感 | `HEShellProjectile.FX_LARGE` / `FX_SMOKE_LARGE` / `FX_SMOKE_NORMAL` / `FX_FLASH` |
 | 每发耗电 | `POWER_PER_SHOT`（设 0 就是"只要有电就能一直打"，因为基类 `canFire()` 要求能量 > 0） |
 
 > **升级卡**：普通炮塔目前**没有专属升级效果**（升级卡对它无作用）。

@@ -1,6 +1,7 @@
 package com.teamytz.tgceaddon.entities.projectiles;
 
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -12,6 +13,7 @@ import techguns.deatheffects.EntityDeathUtils.DeathType;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.GenericProjectile;
 import techguns.packets.PacketSpawnParticle;
+import com.teamytz.tgceaddon.util.ModParticles;
 
 /**
  * HE（高爆弹）—— 普通炮塔的两种弹药之一。
@@ -54,6 +56,16 @@ public class HEShellProjectile extends GenericProjectile {
     public static final float RECOMMENDED_DAMAGE = 30.0F;
     public static final float RECOMMENDED_SPEED = 4.0F;
     public static final int RECOMMENDED_TTL = 60;
+
+    // ===== 爆炸视觉（原版粒子）颗粒数：调这几个数就改爆炸的"大小感" =====
+    /** EXPLOSION_LARGE（中号爆团）数量 */
+    private static final int FX_LARGE = 3;
+    /** SMOKE_LARGE（大烟）数量 */
+    private static final int FX_SMOKE_LARGE = 12;
+    /** SMOKE_NORMAL（小烟）数量 */
+    private static final int FX_SMOKE_NORMAL = 20;
+    /** EXPLOSION_NORMAL（白点闪光）数量 */
+    private static final int FX_FLASH = 8;
 
     public HEShellProjectile(World worldIn) {
         super(worldIn);
@@ -108,9 +120,20 @@ public class HEShellProjectile extends GenericProjectile {
 
     protected void explodeAt(double x, double y, double z) {
         if (!this.world.isRemote) {
+            // ===== 1. 爆炸视觉（原版粒子，主要的"看得见"来源）=====
+            // 服务端广播 512 格（ModParticles 走 WorldServer 的 longDistance 重载），
+            // 炮塔射程 64 格，远距离命中时玩家离爆点几十格也照样看得见。
+            ModParticles.burst(this.world, EnumParticleTypes.EXPLOSION_HUGE, x, y, z, 1, 0.0D, 0.0D);
+            ModParticles.burst(this.world, EnumParticleTypes.EXPLOSION_LARGE, x, y, z, FX_LARGE, 0.9D, 0.0D);
+            ModParticles.burst(this.world, EnumParticleTypes.SMOKE_LARGE, x, y, z, FX_SMOKE_LARGE, 1.1D, 0.02D);
+            ModParticles.burst(this.world, EnumParticleTypes.SMOKE_NORMAL, x, y, z, FX_SMOKE_NORMAL, 1.8D, 0.04D);
+            ModParticles.burst(this.world, EnumParticleTypes.EXPLOSION_NORMAL, x, y, z, FX_FLASH, 0.6D, 0.05D);
+
+            // ===== 2. 科技枪 FX（装饰；实测本整合包里不一定显示，缺了不影响可见性）=====
             TGPackets.wrapper.sendToAllAround(new PacketSpawnParticle("MiningChargeBlockExplosion", x, y, z),
                     TGPackets.targetPointAroundEnt(this, 100.0F));
 
+            // ===== 3. 伤害：科技枪 TGExplosion（小半径满伤 + 大半径递减杀伤，不破方块）=====
             TGExplosion blast = new TGExplosion(this.world, this.shooter, this, x, y, z,
                     PRIMARY_DAMAGE, SECONDARY_DAMAGE, PRIMARY_RADIUS, SECONDARY_RADIUS, BLOCK_DAMAGE_FACTOR);
             blast.setDmgSrc(this.getProjectileDamageSource());

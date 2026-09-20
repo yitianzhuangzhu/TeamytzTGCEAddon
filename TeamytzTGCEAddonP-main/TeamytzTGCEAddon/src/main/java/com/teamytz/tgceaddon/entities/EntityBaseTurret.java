@@ -657,6 +657,8 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         private int cooldown = 0;
         /** 当前目标弹道被方块持续遮挡的 tick 数（超过阈值就放弃该目标） */
         private int blockedTicks = 0;
+        /** 已经"对准并可见"连续保持的 tick 数：满 {@link #getAimSettleTicks()} 才开火 */
+        private int aimSettleTicks = 0;
 
         public TurretAttackAI() {
             // mutex=0：整合包里其他 mod 会往 tasks 注入最高优先级常驻任务，
@@ -678,6 +680,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         @Override
         public void resetTask() {
             this.cooldown = 0;
+            this.aimSettleTicks = 0;
         }
 
         @Override
@@ -685,29 +688,35 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             EntityLivingBase target = turretTarget;
             if (target == null) {
                 this.blockedTicks = 0;
+                this.aimSettleTicks = 0;
                 return;
             }
             if (this.cooldown > 0) {
                 --this.cooldown;
+                this.aimSettleTicks = 0;
                 return;
             }
             // 水平对准检查：转动过程中不开火（否则光束随炮塔扫出去）
             float aimYaw = aimYawTo(target);
             if (Math.abs(MathHelper.wrapDegrees(turretYaw - aimYaw)) > YAW_ALIGN_TOLERANCE) {
+                this.aimSettleTicks = 0;
                 return;
             }
             // 俯仰对准检查：俯仰也在限速转动，未对准就开火会让光束脱离炮口指向
             float aimPitch = aimPitchTo(aimPointOf(target));
             float wantPitch = MathHelper.clamp(aimPitch, -getPitchMaxUp(), getPitchMaxDown());
             if (Math.abs(MathHelper.wrapDegrees(turretPitch - wantPitch)) > PITCH_ALIGN_TOLERANCE) {
+                this.aimSettleTicks = 0;
                 return;
             }
             if (!canEntityBeSeen(target)) {
+                this.aimSettleTicks = 0;
                 return;
             }
             // 弹道通视检查：炮口到瞄准点的直线上若有方块，光速弹丸会打在方块上（实测日志里"弹道 < 炮口→目标"）。
             // 挡住就停火；持续被挡 BLOCKED_GIVEUP_TICKS 则**放弃该目标**，让扫描去找看得见打得着的目标。
             if (isShotBlocked(target)) {
+                this.aimSettleTicks = 0;
                 if (++this.blockedTicks > BLOCKED_GIVEUP_TICKS) {
                     this.blockedTicks = 0;
                     EntityBaseTurret.this.turretTarget = null;
@@ -719,14 +728,32 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             // 目标跑出射程就丢弃（换更近的目标），避免空转跟随
             double range = getAttackRange();
             if (target.getDistanceSq(EntityBaseTurret.this) > range * range) {
+                this.aimSettleTicks = 0;
                 EntityBaseTurret.this.turretTarget = null;
                 setAttackTarget(null);
                 return;
             }
+            // 对准并保持：要求连续这么多 tick 都满足对准/可见/通视才开火。
+            // 目的：转向是限速的，刚进容差时炮口其实还在动，立刻开火看起来像"甩狙"；
+            // 蓄够 tick 再打，视觉上就是"稳稳瞄住了再开炮"。0 = 老行为（进容差即开火）。
+            int settle = getAimSettleTicks();
+            if (settle > 0 && ++this.aimSettleTicks < settle) {
+                return;
+            }
             if (tryFire(target)) {
+                this.aimSettleTicks = 0;
                 this.cooldown = getFireCooldown();
             }
         }
+    }
+
+    /**
+     * 开火前要求"瞄准保持"多少 tick（默认 0 = 进对准容差即可开火）。
+     * 普通炮塔覆写为 5：炮口停稳再打，避免看起来像甩狙。
+     * 注意这会把实际射速拉长（冷却 + 保持时间），短冷却炮塔不要随手打开。
+     */
+    protected int getAimSettleTicks() {
+        return 0;
     }
 
     /**
