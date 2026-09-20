@@ -80,71 +80,28 @@ function build(nodes, parent) {
 }
 roots.push(...build(model.outliner || [], null));
 
-// ---------- 组旋转烘焙 ----------
-// 背景：Blockbench 里给组加旋转（例如"方向反了"→ 整组绕 Y 转 180°）后，若照抄成组渲染器上的
-// setRotationAngle，会有两个问题：
-//   1) MC 的 ModelRenderer 按 Rz*Ry*Rx 复合，组自身的 Ry 会排在我后面设置的 Rx（俯仰）之前，
-//      导致该炮塔的俯仰方向与其它炮塔相反；
-//   2) 炮口坐标换算、俯仰旋转中心都要额外考虑组旋转，容易出错。
-// 因此把"绕单一轴 180°"的组旋转**直接烘焙进元素坐标**（渲染结果完全不变），
-// 这样所有炮塔的俯仰符号、炮口约定保持统一。90°/270°/多轴旋转无法烘焙成轴对齐方块，
-// 退回"在组渲染器上 setRotationAngle"并给出警告。
-function bakeInfo(rot) {
-  if (!rot) return null;
-  const nz = rot.map(v => (v || 0) % 360);
-  const nonZero = nz.map((v, i) => [i, v]).filter(([, v]) => v !== 0);
-  if (nonZero.length !== 1) return null;              // 多轴 -> 不可烘焙
-  const [axis, angle] = nonZero[0];
-  if (Math.abs(angle) !== 180) return null;           // 只烘焙 180°（90°/270° 会交换轴）
-  return { axis };
-}
-// 180° 变换: 绕 X -> (x, 2oy-y, 2oz-z) 等
-function bakePoint(p, axis, o) {
-  const [x, y, z] = p;
-  if (axis === 0) return [x, 2 * o[1] - y, 2 * o[2] - z];
-  if (axis === 1) return [2 * o[0] - x, y, 2 * o[2] - z];
-  return [2 * o[0] - x, 2 * o[1] - y, z];
-}
-// 元素/子组旋转角的共轭规则
-function bakeAngles(rot, axis) {
-  const r = [rot[0] || 0, rot[1] || 0, rot[2] || 0];
-  if (axis === 1) return [-r[0], r[1], -r[2]];   // 绕 Y 180°: Rx,Rz 反号
-  return [-r[0], -r[1], -r[2]];                  // 绕 X/Z 180°: 三者全反号
-}
-function bakeGroupInto(node, axis, o) {
-  for (const c of node.children) {
-    if (c.kind === 'element') {
-      const el = c.el;
-      const a = bakePoint(el.from, axis, o), b = bakePoint(el.to, axis, o);
-      el.from = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])];
-      el.to = [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];
-      if (el.uv_offset) { /* uv 不变 */ }
-      if (el.origin) el.origin = bakePoint(el.origin, axis, o);
-      if (el.rotation) el.rotation = bakeAngles(el.rotation, axis);
-    } else {
-      const g2 = c.g;
-      g2.origin = bakePoint(g2.origin || [0, 0, 0], axis, o);
-      if (g2.rotation) g2.rotation = bakeAngles(g2.rotation, axis);
-      bakeGroupInto(c, axis, o);   // 子组元素同样在本次烘焙范围内
-    }
-  }
-}
+// ---------- 组旋转 ----------
+// 组旋转**照抄**成组渲染器上的 setRotationAngle（与 Blockbench 导出行为一致）。
+//
+// 为什么不能"烘焙进元素坐标"（0.23.0 踩过的坑）：MC 的 ModelBox 用固定的 6 面 UV 布局，
+// 只有一对 (u,v)；把盒子坐标镜像后，几何翻转了但 UV 布局没跟着走 →
+// 左右/前后的贴图会被贴到错误的面上，表现为"贴图错位"。
+// 因此必须保留组旋转，让几何与贴图一起被旋转。
+//
+// 副作用（务必注意）：MC 的 ModelRenderer 按 Rz*Ry*Rx 复合，
+// 组自身的 Ry 会排在我们对同一分组设置的俯仰 Rx **之前** →
+// 若俯仰分组带 180° 组旋转，该炮塔的俯仰方向会与其它炮塔相反，
+// 需要在实体侧用 EntityBaseTurret.getModelPitchSign() 返回 -1 修正（脚本会提示）。
 const bakedNotes = [];
-function applyGroupRotations(node) {
+function noteGroupRotations(node) {
   if (node.kind !== 'group') return;
   const grp = node.g;
-  const info = bakeInfo(grp.rotation);
-  if (info) {
-    bakeGroupInto(node, info.axis, grp.origin || [0, 0, 0]);
-    bakedNotes.push(`组 ${grp.name} 的旋转 ${JSON.stringify(grp.rotation)} 已烘焙进元素坐标`);
-    grp.rotation = [0, 0, 0];
-  } else if (grp.rotation && grp.rotation.some(v => v !== 0)) {
-    console.error(`警告: 组 ${grp.name} 的旋转 ${JSON.stringify(grp.rotation)} 无法烘焙(非单轴 180°)，`
-      + `将作为组旋转输出 —— 该炮塔的俯仰符号可能与其它炮塔相反，炮口坐标需另行校准`);
+  if (grp.rotation && grp.rotation.some(v => v !== 0)) {
+    bakedNotes.push(`组 ${grp.name} 带组旋转 ${JSON.stringify(grp.rotation)}（已照抄为 setRotationAngle）`);
   }
-  for (const c of node.children) if (c.kind === 'group') applyGroupRotations(c);
+  for (const c of node.children) if (c.kind === 'group') noteGroupRotations(c);
 }
-for (const r of roots) applyGroupRotations(r);
+for (const r of roots) noteGroupRotations(r);
 
 // ---------- 收集输出 ----------
 const fields = [];        // {name}
@@ -162,6 +119,7 @@ function uniqueName(base) {
 
 let nonBoxUv = 0;
 const renderRoots = [];   // 顶层渲染器的名字（render() 里逐个渲染，多顶层组时才不会丢几何）
+const nameToGroup = {};   // 渲染器名 -> 组定义（用于俯仰符号自检）
 
 function emitRenderer(node, parentRenderer, parentOriginAbs) {
   const g = node.g;
@@ -170,6 +128,7 @@ function emitRenderer(node, parentRenderer, parentOriginAbs) {
   const rel = sub(originAbs, parentOriginAbs);
 
   fields.push(name);
+  nameToGroup[name] = g;
   body.push(`${name} = new ModelRenderer(this);`);
   body.push(`${name}.setRotationPoint(${f(rel[0])}, ${f(rel[1])}, ${f(rel[2])});`);
   if (parentRenderer) body.push(`${parentRenderer}.addChild(${name});`);
@@ -270,6 +229,18 @@ if (pitchName && !usedNames.has(pitchName)) {
 const L = [];
 L.push(`// Made with Blockbench (由 bbmodel2java.js 生成，规则与 Blockbench 1.12 导出一致)`);
 for (const n of bakedNotes) L.push(`// ${n}`);
+// 俯仰符号自检：俯仰分组若带组旋转，且该旋转把局部 X 轴翻向 -X，
+// 则 MC 的 Rz*Ry*Rx 复合会让俯仰方向反掉，实体侧必须让 getModelPitchSign() 返回 -1
+if (pitchName) {
+  const pg = nameToGroup[pitchName];
+  const gr = pg.rotation || [0, 0, 0];
+  const ex = -(gr[0] || 0), ey = -(gr[1] || 0), ez = (gr[2] || 0);   // 转换后的角度
+  const xSign = Math.cos(ez * Math.PI / 180) * Math.cos(ey * Math.PI / 180);
+  if (xSign < 0) {
+    L.push(`// 注意: 俯仰分组 ${pitchName} 带组旋转 ${JSON.stringify(gr)}（局部 X 轴被翻向 -X）`);
+    L.push(`//       => 该炮塔必须在实体里覆写 EntityBaseTurret.getModelPitchSign() 返回 -1.0F`);
+  }
+}
 L.push('');
 if (pkg) L.push(`package ${pkg};`);
 if (pkg) L.push('');

@@ -6,10 +6,10 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
-import techguns.TGItems;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.TeslaProjectile;
+import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 
 /**
  * 闪电炮塔（资产目录 models/Turret/lightningturret，贴图 lightning_turret.png，128x128）。
@@ -23,8 +23,7 @@ import techguns.entities.projectiles.TeslaProjectile;
  * - 伤害 9 / 弹速 80 / 光束存活 10 tick / 冷却 8 tick —— 取自科技枪 teslagun 的定义
  *   （{@code TGuns.teslagun}: damage 9.0 / setBulletSpeed(80.0) / minFiretime 8；TTL 见
  *    {@code TeslaProjectile.TTL}）
- * - 弹药 = **能量单元**，每 10 发消耗 1 个（科技枪 teslagun 的弹药同为能量单元；
- *   消耗速率由本模组设定，需要调整改 {@link #AMMO_SHOTS_PER_CELL} 一个常量即可）
+ * - **不需要弹药**（0.24.0 起）：每次射击消耗 {@link #POWER_PER_SHOT} RF，能量不足则不开火
  *
  * 炮口位置（bbmodel 分析）：发射口环面 z=-30、X[-4,4]、Y[7,15]，环心 bb=(0, 11, -30)
  * → Java 模型空间 = A(0, 11, -30) = (0, 13, -30)
@@ -47,8 +46,8 @@ public class EntityLightningTurret extends EntityBaseTurret {
     /** 连锁目标数（科技枪 TeslaProjectile.CHAIN_TARGETS = 4） */
     private static final int CHAIN_TARGETS = TeslaProjectile.CHAIN_TARGETS;
 
-    /** 每消耗一个能量单元可射击的发数 */
-    public static final int AMMO_SHOTS_PER_CELL = 10;
+    /** 每次射击消耗的 RF（0.24.0 起由"能量单元弹药"改为消耗机器 RF；连锁伤害故略高于激光塔） */
+    public static final int POWER_PER_SHOT = 60;
 
     /** 炮口（Java 模型空间像素坐标） */
     private static final float[] MUZZLE_PX = {0.0F, 13.0F, -30.0F};
@@ -94,7 +93,9 @@ public class EntityLightningTurret extends EntityBaseTurret {
 
     @Override
     protected boolean tryFire(EntityLivingBase target) {
-        if (!consumeAmmoEvery(AMMO_SHOTS_PER_CELL, TGItems.ENERGY_CELL)) {
+        TurretBaseTileEntMaster master = getMasterTile();
+        // 只消耗 RF：能量不足则本次不开火（不生成弹丸、不扣能量）
+        if (master == null || !master.consumeTurretPower(POWER_PER_SHOT)) {
             return false;
         }
         float aimYaw = this.turretYaw;

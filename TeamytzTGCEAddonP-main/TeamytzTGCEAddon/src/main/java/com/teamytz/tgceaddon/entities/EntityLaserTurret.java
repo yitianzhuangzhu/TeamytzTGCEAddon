@@ -6,10 +6,10 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
-import techguns.TGItems;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.LaserProjectile;
+import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 
 /**
  * 激光炮塔（资产目录 models/Turret/laserturret，贴图 laser_turret.png，128x128）。
@@ -20,11 +20,12 @@ import techguns.entities.projectiles.LaserProjectile;
  * - 伤害 16、弹速 100、光束存活 7 tick、冷却 5 tick —— 全部取自科技枪 lasergun 的定义
  *   （{@code TGuns.lasergun}: damage 16.0 / setBulletSpeed(100.0) / minFiretime 5；
  *    TTL 7 见 {@code LaserProjectile.Factory}）
- * - 弹药 = **能量单元**（{@code TGItems.ENERGY_CELL}），每 20 发消耗 1 个
+ * - **不需要弹药**（0.24.0 起）：每次射击消耗 {@link #POWER_PER_SHOT} RF，
+ *   能量不足则不开火（原先的"每 20 发一个能量单元"已按要求移除）
  *
  * 炮口位置（由 bbmodel 分析得出，见 TURRET_GUIDE.md）：
- * 发射口环面 z=-12、X[-3,3]、Y[7,12]，环心 bb=(0, 9.5, -12)
- * → Java 模型空间 = A(0, 9.5, -12) = (0, 14.5, -12)
+ * 模型方向修正后发射端面为 bb z=-18、X[-2,2]、Y[9,13]，端面心 bb=(0, 11, -18)
+ * → Java 模型空间 = A(0, 11, -18) = (0, 13, -18)
  */
 public class EntityLaserTurret extends EntityBaseTurret {
 
@@ -44,8 +45,8 @@ public class EntityLaserTurret extends EntityBaseTurret {
     private static final float DROP_END = 128.0f;
     private static final float DMG_MIN = DAMAGE;
 
-    /** 每消耗一个能量单元可射击的发数 */
-    public static final int AMMO_SHOTS_PER_CELL = 20;
+    /** 每次射击消耗的 RF（0.24.0 起由"能量单元弹药"改为消耗机器 RF；数值可按需调整） */
+    public static final int POWER_PER_SHOT = 50;
 
     /** 炮口（Java 模型空间像素坐标）
      *  2026-09-20 模型方向修正后重算：原来炮管朝 +Z，作者把 base/connection 两组各绕 Y 转 -180°，
@@ -64,6 +65,12 @@ public class EntityLaserTurret extends EntityBaseTurret {
     @Override
     protected float getPitchMaxUp() {
         return 17.0F;
+    }
+
+    /** 俯仰分组 connection 带 180° 组旋转（模型方向修正留下），俯仰符号需取反 */
+    @Override
+    public float getModelPitchSign() {
+        return -1.0F;
     }
 
     public EntityLaserTurret(World world) {
@@ -94,7 +101,9 @@ public class EntityLaserTurret extends EntityBaseTurret {
 
     @Override
     protected boolean tryFire(EntityLivingBase target) {
-        if (!consumeAmmoEvery(AMMO_SHOTS_PER_CELL, TGItems.ENERGY_CELL)) {
+        TurretBaseTileEntMaster master = getMasterTile();
+        // 只消耗 RF：能量不足则本次不开火（不生成弹丸、不扣能量）
+        if (master == null || !master.consumeTurretPower(POWER_PER_SHOT)) {
             return false;
         }
         float aimYaw = this.turretYaw;

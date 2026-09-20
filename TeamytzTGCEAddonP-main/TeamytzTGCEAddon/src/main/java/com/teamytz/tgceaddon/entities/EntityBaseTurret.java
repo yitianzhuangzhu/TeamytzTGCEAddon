@@ -1,5 +1,6 @@
 package com.teamytz.tgceaddon.entities;
 
+import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityLivingBase;
@@ -68,6 +69,12 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
 
     /** 开火前俯仰对准容差（度） */
     public static final float PITCH_ALIGN_TOLERANCE = 5.0F;
+
+    /**
+     * 炮塔调试日志开关：true = 每 400 tick(≈20 秒) 打一行状态（目标/能量/红石/canFire）。
+     * 排查"炮塔不索敌/不开火"时保持 true，稳定后可改 false。
+     */
+    public static final boolean DEBUG_TURRET = true;
 
     /** 所属炮塔控制器(master)的位置 */
     protected BlockPos masterPos = null;
@@ -150,6 +157,22 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         return 90.0F;
     }
 
+    /**
+     * 模型俯仰符号（默认 +1）。
+     *
+     * 当俯仰分组自身带 180° 组旋转时（例如模型方向建反了、作者把整组绕 Y 转 180° 修正），
+     * MC 的 `Rz*Ry*Rx` 复合会让该分组的俯仰方向反掉：此时必须返回 **-1**。
+     * `bbmodel2java.js` 会在生成的模型类头部提示是否需要返回 -1
+     * （判据：俯仰分组的组旋转把局部 X 轴翻向 -X）。
+     *
+     * 该符号同时用于模型动画（RenderBaseTurret 传入的俯仰角）与炮口坐标换算（muzzlePos），
+     * 两者必须一致，否则炮口会与模型倾斜方向脱节。
+     * 渲染器在另一个包，故为 public。
+     */
+    public float getModelPitchSign() {
+        return 1.0F;
+    }
+
     @Override
     protected void initEntityAI() {
         // ===== 索敌（与 BMPT 同范式）=====
@@ -196,7 +219,11 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         // 放在 onUpdate 而不是 AI 里：AI 的 shouldExecute 在能量不足时会返回 false，
         // 若把转向放进去，炮塔会僵在原地（BMPT 踩过的坑）。
         EntityLivingBase target = this.getAttackTarget();
-        if (target != null && canFire()) {
+        // 转向：只要锁定了目标就持续跟随（不受能量/红石门控影响，保证"索敌看得见"）；
+        // 开火仍由 AI 的 canFire() 门控。有目标时按限速逼近，无目标回正到结构方向。
+        // 放在 onUpdate 而不是 AI 里：AI 的 shouldExecute 在能量不足时会返回 false，
+        // 若把转向放进去，炮塔会僵在原地（BMPT 踩过的坑）。
+        if (target != null) {
             float aimYaw = aimYawTo(target);
             this.turretYaw = approachAngle(this.turretYaw, aimYaw, getYawTurnSpeed());
             float aimPitch = aimPitchTo(aimPointOf(target));
@@ -212,14 +239,56 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         this.rotationYawHead = this.turretYaw;
         this.rotationPitch = this.turretPitch;
         this.dataManager.set(TURRET_PITCH, this.turretPitch);
+
+        // 心跳日志（每 400 tick ≈ 20 秒一行）：确认实体在跑、有没有索敌、
+        // 以及是否被能量/红石门控挡住。不工作时把这一行发出来即可定位。
+        if (DEBUG_TURRET && this.ticksExisted % 400 == 0) {
+            TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType
+                    + " tick=" + this.ticksExisted
+                    + " 目标=" + (target != null ? target.getName() : "无")
+                    + " 能量=" + master.getEnergyStorage().getEnergyStored()
+                    + " 已成形=" + master.isFormed()
+                    + " 红石允许=" + isRedstoneAllowed()
+                    + " canFire=" + canFire()
+                    + " 射程=" + getAttackRange());
+        }
     }
 
-    /** 是否满足开火前置条件：红石需求满足 + 基座有能量（与 BMPT/罗兰 同口径，不额外扣能量） */
+    /**
+     * 是否满足开火前置条件：红石需求满足 + 基座有能量（与 BMPT/罗兰 同口径）。
+     * 具体每次射击扣多少 RF 由子类的 tryFire 用 {@code master.consumeTurretPower(n)} 负责。
+     */
     protected boolean canFire() {
         TurretBaseTileEntMaster master = getMasterTile();
         return master != null && master.isFormed()
                 && master.getEnergyStorage().getEnergyStored() > 0
                 && isRedstoneAllowed();
+    }
+
+    /**
+     * 索敌状态变化时打一条日志（便于确认"炮塔到底有没有在索敌"）。
+     * 只在目标变化时输出，不刷屏；附带开火前置条件的状态，一次测试即可定位是
+     * 没索敌、还是被能量/红石门控挡住。
+     */
+    @Override
+    public void setAttackTarget(EntityLivingBase target) {
+        EntityLivingBase old = this.getAttackTarget();
+        super.setAttackTarget(target);
+        if (!this.world.isRemote && old != target) {
+            TurretBaseTileEntMaster master = getMasterTile();
+            if (target == null) {
+                TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType + " 失去目标 (master@"
+                        + this.masterPos + ")");
+            } else {
+                TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType + " 锁定目标 "
+                        + target.getName() + " 距离="
+                        + String.format("%.1f", MathHelper.sqrt(target.getDistanceSq(this)))
+                        + " 能量=" + (master != null ? master.getEnergyStorage().getEnergyStored() : -1)
+                        + " 已成形=" + (master != null && master.isFormed())
+                        + " 红石允许=" + isRedstoneAllowed()
+                        + " canFire=" + canFire());
+            }
+        }
     }
 
     // ==================================================================
@@ -324,7 +393,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
      * @param pivotPx  俯仰旋转中心（同为 Java 模型空间像素；俯仰角为 0 时不影响结果）
      */
     protected double[] muzzlePos(float[] muzzlePx, float[] pivotPx) {
-        float p = (float) Math.toRadians(this.turretPitch);
+        float p = (float) Math.toRadians(this.turretPitch * getModelPitchSign());
         float cosP = MathHelper.cos(p);
         float sinP = MathHelper.sin(p);
         float lx = pivotPx[0], ly = pivotPx[1], lz = pivotPx[2];
@@ -366,7 +435,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     // ==================================================================
 
     /**
-     * 每 shotsPerItem 发消耗一个指定弹药。
+     * 每 shotsPerItem 发消耗一个指定弹药（当前无炮塔使用；新炮塔若要弹药可直接调用）。
      *
      * @return false 表示"该扣弹药但槽里没有" → 本次不开火；true 表示可以开火
      */
