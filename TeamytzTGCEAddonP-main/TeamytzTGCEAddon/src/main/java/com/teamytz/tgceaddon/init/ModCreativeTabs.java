@@ -70,6 +70,13 @@ public class ModCreativeTabs
             items.add(createTurretCard("laser_turret"));
             items.add(createTurretCard("laser_turret_mk1"));
             items.add(createTurretCard("lightning_turret"));
+            // ===== 0.26.0 炮塔专属升级卡 =====
+            // 多重光束卡:激光炮塔一次射出多道光束
+            items.add(ItemTurretUpgrade.createUpgrade(ItemTurretUpgrade.TYPE_MULTI_BEAM));
+            // 连锁增幅卡:闪电炮塔连锁目标数增加
+            items.add(ItemTurretUpgrade.createUpgrade(ItemTurretUpgrade.TYPE_CHAIN_BOOST));
+            // 过载卡:激光炮塔 Mk.1 射击间隔增大、爆炸更强、破坏徒手可挖的软方块
+            items.add(ItemTurretUpgrade.createUpgrade(ItemTurretUpgrade.TYPE_OVERLOAD));
         }
 
         /** 生成带 turretType NBT 的炮塔卡片（卡片槽放入后生成对应炮塔实体）

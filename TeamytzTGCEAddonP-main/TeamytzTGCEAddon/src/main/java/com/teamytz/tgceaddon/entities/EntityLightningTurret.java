@@ -10,6 +10,7 @@ import net.minecraft.world.World;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.TeslaProjectile;
+import com.teamytz.tgceaddon.item.ItemTurretUpgrade;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 
 /**
@@ -46,6 +47,8 @@ public class EntityLightningTurret extends EntityBaseTurret {
     private static final float DMG_MIN = DAMAGE;
     /** 连锁目标数（科技枪 TeslaProjectile.CHAIN_TARGETS = 4） */
     private static final int CHAIN_TARGETS = TeslaProjectile.CHAIN_TARGETS;
+    /** 装了"连锁增幅卡"后的连锁目标数（闪电能跳到更多敌人身上） */
+    public static final int CHAIN_TARGETS_UPGRADED = 8;
 
     /** 每次射击消耗的 RF（0.24.0 起由"能量单元弹药"改为消耗机器 RF；连锁伤害故略高于激光塔） */
     public static final int POWER_PER_SHOT = 60;
@@ -104,12 +107,15 @@ public class EntityLightningTurret extends EntityBaseTurret {
         double[] muzzle = muzzlePos(MUZZLE_PX, PIVOT_PX);
         float[] ang = aimAnglesFrom(muzzle[0], muzzle[1], muzzle[2], aim);
 
+        // 升级卡"连锁增幅卡"：提高连锁目标数（闪电能连续跳到更多敌人身上，机制仍由科技枪弹丸自身实现）
+        int chain = hasUpgrade(ItemTurretUpgrade.TYPE_CHAIN_BOOST) ? CHAIN_TARGETS_UPGRADED : CHAIN_TARGETS;
+
         // 闪电弹同样是"构造即命中 + 立即连锁"，起始点必须在构造前摆正
         double ox = this.posX, oy = this.posY, oz = this.posZ;
         alignToMuzzleForSpawn(muzzle, ang[0], ang[1]);
         TeslaProjectile bolt = new TeslaProjectile(this.world, this,
                 DAMAGE, SPEED, TeslaProjectile.TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
-                false, EnumBulletFirePos.CENTER, CHAIN_TARGETS);
+                false, EnumBulletFirePos.CENTER, chain);
         restoreFromMuzzle(ox, oy, oz);
         this.world.spawnEntity(bolt);
         logShot(target, aim, muzzle, bolt.distance);

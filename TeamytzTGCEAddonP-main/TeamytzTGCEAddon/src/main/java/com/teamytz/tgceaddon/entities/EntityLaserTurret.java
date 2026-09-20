@@ -10,6 +10,7 @@ import net.minecraft.world.World;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.LaserProjectile;
+import com.teamytz.tgceaddon.item.ItemTurretUpgrade;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 
 /**
@@ -48,6 +49,11 @@ public class EntityLaserTurret extends EntityBaseTurret {
 
     /** 每次射击消耗的 RF（0.24.0 起由"能量单元弹药"改为消耗机器 RF；数值可按需调整） */
     public static final int POWER_PER_SHOT = 50;
+
+    /** 装了"多重光束卡"后一次射出的光束数（多道光束） */
+    public static final int MULTI_BEAM_COUNT = 3;
+    /** 多光束之间的横向间距（格）：各束从略微错开的起点**各自瞄准目标**，所以都会命中，只是看起来是多道光束 */
+    public static final double MULTI_BEAM_SPACING = 0.22D;
 
     /** 炮口（Java 模型空间像素坐标）
      *  2026-09-20 模型方向修正后重算：原来炮管朝 +Z，作者把 base/connection 两组各绕 Y 转 -180°，
@@ -107,25 +113,43 @@ public class EntityLaserTurret extends EntityBaseTurret {
         if (master == null || !master.consumeTurretPower(POWER_PER_SHOT)) {
             return false;
         }
-        // 弹道方向：从**本塔自己的炮口**指向目标瞄准点（不要用炮塔朝向 turretYaw/turretPitch——
-        // 朝向允许 5° 对准误差，用它当弹道会整体偏出目标，这是命中率低的根因）
+        // 升级卡"多重光束卡"：一次射出多道光束（各束从略微错开的起点**各自瞄准目标**，
+        // 所以都会命中，视觉上是多道光束而不是散弹打偏）
+        int beams = hasUpgrade(ItemTurretUpgrade.TYPE_MULTI_BEAM) ? MULTI_BEAM_COUNT : 1;
         Vec3d aim = aimPointOf(target);
         double[] muzzle = muzzlePos(MUZZLE_PX, PIVOT_PX);
-        float[] ang = aimAnglesFrom(muzzle[0], muzzle[1], muzzle[2], aim);
 
-        // 科技枪激光弹在构造时就 raycast 完伤害（hitscan），起始点与朝向事后无法修正：
-        // 先把炮塔临时摆到炮口（补偿 eyeHeight 与 -0.1），构造完立刻复位。
         double ox = this.posX, oy = this.posY, oz = this.posZ;
-        alignToMuzzleForSpawn(muzzle, ang[0], ang[1]);
-        LaserProjectile beam = new LaserProjectile(this.world, this,
-                DAMAGE, SPEED, TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
-                false, EnumBulletFirePos.CENTER);
+        if (beams <= 1) {
+            this.spawnBeam(muzzle, aim, target);
+        } else {
+            // 以瞄准方向的水平垂直向量错开起点：-1,0,+1 三束
+            double dx = aim.x - muzzle[0];
+            double dz = aim.z - muzzle[2];
+            double len = Math.sqrt(dx * dx + dz * dz);
+            double px = len > 1.0E-4D ? dz / len : 1.0D;
+            double pz = len > 1.0E-4D ? -dx / len : 0.0D;
+            for (int i = 0; i < beams; i++) {
+                double off = (i - (beams - 1) / 2.0D) * MULTI_BEAM_SPACING;
+                double[] m = {muzzle[0] + px * off, muzzle[1], muzzle[2] + pz * off};
+                this.spawnBeam(m, aim, target);
+            }
+        }
         restoreFromMuzzle(ox, oy, oz);
-        this.world.spawnEntity(beam);
-        logShot(target, aim, muzzle, beam.distance);
 
         this.world.playSound(null, this.posX, this.posY, this.posZ,
                 TGSounds.LASERGUN_FIRE, SoundCategory.BLOCKS, 3.0F, 1.0F);
         return true;
+    }
+
+    /** 从指定起点朝目标瞄准点射出一束激光（科技枪激光弹构造即命中，起点必须在构造前摆正） */
+    private void spawnBeam(double[] muzzle, Vec3d aim, EntityLivingBase target) {
+        float[] ang = aimAnglesFrom(muzzle[0], muzzle[1], muzzle[2], aim);
+        alignToMuzzleForSpawn(muzzle, ang[0], ang[1]);
+        LaserProjectile beam = new LaserProjectile(this.world, this,
+                DAMAGE, SPEED, TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
+                false, EnumBulletFirePos.CENTER);
+        this.world.spawnEntity(beam);
+        logShot(target, aim, muzzle, beam.distance);
     }
 }

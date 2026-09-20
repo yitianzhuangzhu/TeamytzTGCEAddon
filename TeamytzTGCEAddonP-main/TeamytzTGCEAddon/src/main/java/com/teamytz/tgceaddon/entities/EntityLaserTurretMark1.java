@@ -10,6 +10,8 @@ import net.minecraft.world.World;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.TurretOverloadLaserBeamProjectile;
+import com.teamytz.tgceaddon.item.ItemTurretUpgrade;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 
 /**
@@ -38,6 +40,8 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
     private static final float SPEED = 100.0f;
     private static final int TTL = 7;
     private static final int FIRE_COOLDOWN = 5;
+    /** 装了"过载卡"后的射击间隔（tick）：间隔增大（射得更慢），换取更强爆炸与破坏软方块的能力 */
+    public static final int FIRE_COOLDOWN_OVERLOAD = 20;
     private static final float DROP_START = 96.0f;
     private static final float DROP_END = 160.0f;
     private static final float DMG_MIN = DAMAGE;
@@ -86,7 +90,8 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
 
     @Override
     protected int getFireCooldown() {
-        return FIRE_COOLDOWN;
+        // 升级卡"过载卡"：射击间隔增大（更慢），换取更强的爆炸与破坏软方块的能力
+        return hasUpgrade(ItemTurretUpgrade.TYPE_OVERLOAD) ? FIRE_COOLDOWN_OVERLOAD : FIRE_COOLDOWN;
     }
 
     @Override
@@ -96,6 +101,8 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
         if (master == null || !master.consumeTurretPower(POWER_PER_SHOT)) {
             return false;
         }
+        // 升级卡"过载卡"：本次射击使用过载弹（爆炸更强 + 破坏徒手可挖的软方块）
+        boolean overload = hasUpgrade(ItemTurretUpgrade.TYPE_OVERLOAD);
         // 弹道方向：**两束必须保持平行**（本塔的设计），但整组以"两炮口中点 → 目标"的方向为准，
         // 这样平行光束对正对目标中心，而不是各打各的（两门相距约 1.9 格）
         Vec3d aim = aimPointOf(target);
@@ -106,8 +113,8 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
 
         // 激光是命中即判定的光束：每束都要在构造前把炮塔摆到对应炮口，构造完复位
         double ox = this.posX, oy = this.posY, oz = this.posZ;
-        this.spawnBeamAt(left, ang, aim, target);
-        this.spawnBeamAt(right, ang, aim, target);
+        this.spawnBeamAt(left, ang, aim, target, overload);
+        this.spawnBeamAt(right, ang, aim, target, overload);
         restoreFromMuzzle(ox, oy, oz);
 
         this.world.playSound(null, this.posX, this.posY, this.posZ,
@@ -115,13 +122,20 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
         return true;
     }
 
-    /** 从指定炮口射出一束激光；两束共用同一方向 ang（保持平行）。
-     *  使用 {@link TurretLaserBeamProjectile}：命中方块或实体时额外产生一个小型爆炸（不破坏方块）。 */
-    private void spawnBeamAt(double[] muzzle, float[] ang, Vec3d aim, EntityLivingBase target) {
+    /**
+     * 从指定炮口射出一束激光；两束共用同一方向 ang（保持平行）。
+     * 普通弹 = {@link TurretLaserBeamProjectile}（小型爆炸、不破坏方块）；
+     * 过载弹 = {@link TurretOverloadLaserBeamProjectile}（爆炸更强，并破坏徒手可挖的软方块）。
+     */
+    private void spawnBeamAt(double[] muzzle, float[] ang, Vec3d aim, EntityLivingBase target, boolean overload) {
         alignToMuzzleForSpawn(muzzle, ang[0], ang[1]);
-        TurretLaserBeamProjectile beam = new TurretLaserBeamProjectile(this.world, this,
-                DAMAGE, SPEED, TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
-                false, EnumBulletFirePos.CENTER);
+        TurretLaserBeamProjectile beam = overload
+                ? new TurretOverloadLaserBeamProjectile(this.world, this,
+                        DAMAGE, SPEED, TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
+                        false, EnumBulletFirePos.CENTER)
+                : new TurretLaserBeamProjectile(this.world, this,
+                        DAMAGE, SPEED, TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
+                        false, EnumBulletFirePos.CENTER);
         this.world.spawnEntity(beam);
         logShot(target, aim, muzzle, beam.distance);
     }

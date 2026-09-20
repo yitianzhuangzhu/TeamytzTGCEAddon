@@ -35,6 +35,7 @@ import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectileNuke;
 import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.TurretOverloadLaserBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectileNuke;
 import com.teamytz.tgceaddon.init.ModItems;
 import com.teamytz.tgceaddon.item.ItemStormShield;
@@ -126,6 +127,8 @@ public class ClientProxy extends CommonProxy
 
         // 激光炮塔 Mk.1 的光束弹丸：复用科技枪的激光光束渲染器（子类是 LaserProjectile，渲染器泛型兼容）
         RenderingRegistry.registerEntityRenderingHandler(TurretLaserBeamProjectile.class,
+                techguns.client.render.entities.projectiles.RenderLaserProjectile::new);
+        RenderingRegistry.registerEntityRenderingHandler(TurretOverloadLaserBeamProjectile.class,
                 techguns.client.render.entities.projectiles.RenderLaserProjectile::new);
 
         TGCEAddon.getLogger().info("实体渲染器注册完成");

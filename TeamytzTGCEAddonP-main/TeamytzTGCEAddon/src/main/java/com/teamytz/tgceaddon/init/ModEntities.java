@@ -18,6 +18,7 @@ import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectileNuke;
 import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.TurretOverloadLaserBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectileNuke;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.registry.EntityRegistry;
@@ -278,5 +279,19 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("turret_laser_beam 实体注册完成");
+
+        // 过载激光光束（Mk.1 装"过载卡"后使用：爆炸更强 + 破坏徒手可挖的软方块）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "turret_overload_laser_beam"),
+            TurretOverloadLaserBeamProjectile.class,
+            "turret_overload_laser_beam",
+            3019,  // ID
+            TGCEAddon.MODID,
+            128,
+            1,
+            true
+        );
+
+        TGCEAddon.getLogger().info("turret_overload_laser_beam 实体注册完成");
     }
 }

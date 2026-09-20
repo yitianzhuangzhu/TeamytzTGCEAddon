@@ -1,6 +1,8 @@
 package com.teamytz.tgceaddon.entities.projectiles;
 
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -27,6 +29,9 @@ public class TurretLaserBeamProjectile extends LaserProjectile {
     /** 命中爆炸强度（原版语义：半径约 2×strength 格的小爆炸；不破坏方块） */
     public static final float HIT_EXPLOSION_STRENGTH = 1.5F;
 
+    /** 破坏方块时的最大硬度阈值：只破坏"徒手就能挖"的软方块（泥土 0.5 / 沙子 0.5 / 树叶 0.2 / 玻璃 0.3 …） */
+    public static final float SMASH_MAX_HARDNESS = 1.0F;
+
     public TurretLaserBeamProjectile(World worldIn) {
         super(worldIn);
     }
@@ -36,6 +41,16 @@ public class TurretLaserBeamProjectile extends LaserProjectile {
                                      float penetration, boolean blockdamage, EnumBulletFirePos firePos) {
         super(world, shooter, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd, dmgMin, penetration,
                 blockdamage, firePos);
+    }
+
+    /** 命中爆炸强度（子类覆写返回常量；构造期调用安全） */
+    protected float getHitExplosionStrength() {
+        return HIT_EXPLOSION_STRENGTH;
+    }
+
+    /** 命中爆炸是否破坏软方块（子类覆写返回常量；构造期调用安全） */
+    protected boolean shouldSmashBlocks() {
+        return false;
     }
 
     @Override
@@ -49,6 +64,38 @@ public class TurretLaserBeamProjectile extends LaserProjectile {
         Vec3d hit = result.hitVec != null
                 ? result.hitVec
                 : new Vec3d(this.posX, this.posY, this.posZ);
-        this.world.newExplosion(this.shooter, hit.x, hit.y, hit.z, HIT_EXPLOSION_STRENGTH, false, false);
+        float strength = getHitExplosionStrength();
+        // 原版爆炸：不点火；是否破坏方块由本类按硬度自行筛选（isSmashing 传 false）
+        this.world.newExplosion(this.shooter, hit.x, hit.y, hit.z, strength, false, false);
+        if (shouldSmashBlocks()) {
+            smashSoftBlocks(hit, strength);
+        }
+    }
+
+    /**
+     * 破坏命中点附近"徒手可挖"的软方块（硬度 ≤ {@link #SMASH_MAX_HARDNESS}）。
+     * 不用原版 isSmashing=true 的原因：那会按爆炸抗性破坏石头等硬方块，无法限制成"只破软方块"。
+     * 破坏不掉落物品（与爆炸一致，避免被当成刷资源手段）。
+     */
+    protected void smashSoftBlocks(Vec3d hit, float strength) {
+        int r = Math.max(1, (int) Math.ceil(strength));
+        BlockPos center = new BlockPos(hit.x, hit.y, hit.z);
+        for (BlockPos pos : BlockPos.getAllInBoxMutable(center.add(-r, -r, -r), center.add(r, r, r))) {
+            double dx = pos.getX() + 0.5D - hit.x;
+            double dy = pos.getY() + 0.5D - hit.y;
+            double dz = pos.getZ() + 0.5D - hit.z;
+            if (dx * dx + dy * dy + dz * dz > (double) r * r) {
+                continue;
+            }
+            IBlockState state = this.world.getBlockState(pos);
+            float hardness = state.getBlockHardness(this.world, pos);
+            if (hardness < 0.0F || hardness > SMASH_MAX_HARDNESS) {
+                continue;                 // 不可破坏 或 太硬（石头 1.5 / 原木 2.0 …）→ 跳过
+            }
+            if (state.getMaterial().isLiquid()) {
+                continue;
+            }
+            this.world.destroyBlock(pos, false);
+        }
     }
 }
