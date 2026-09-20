@@ -208,15 +208,23 @@ function angleLines(rendererName, el) {
 
 for (const r of roots) {
   if (r.kind === 'group') renderRoots.push(emitRenderer(r, null, [0, 0, 0]));
-  else {
-    // 顶层裸元素：挂到一个隐式组
-    const name = uniqueName('main');
-    fields.push(name);
-    body.push(`${name} = new ModelRenderer(this);`);
-    body.push(`${name}.setRotationPoint(0.0F, 0.0F, 0.0F);`);
-    body.push(...boxLines(name, r.el, [0, 0, 0]));
-    renderRoots.push(name);
-  }
+}
+// 顶层裸元素（模型没有 groups，outliner 直接列元素）：全部收进**一个**隐式组。
+//
+// 必须走 emitRenderer 而不是直接 boxLines：直接写会**丢掉元素自身的 rotation**
+// （0.26.1 的 APFSDS 尾翼就是这样被压成零厚度平板、且没有旋转角的——
+//  作者在 Blockbench 里就是用「零厚度平面 + 绕 X 旋转 ±45°」做的尾翼）。
+// 隐式组原点取 [0,0,0]：未旋转元素的绝对坐标与旧行为完全一致（A([0,0,0]) = [0,24,0]，
+// 旋转点与盒子的偏移互相抵消），只是多了个渲染点，不影响几何。
+const bareElems = roots.filter(r => r.kind !== 'group');
+if (bareElems.length > 0) {
+  const implicit = {
+    kind: 'group',
+    g: { name: 'main', origin: [0, 0, 0] },
+    parent: null,
+    children: bareElems,
+  };
+  renderRoots.push(emitRenderer(implicit, null, [0, 0, 0]));
 }
 
 // ---------- 输出 ----------

@@ -16,6 +16,11 @@
 | `jdk8u504-b01/` | Temurin（Adoptium）OpenJDK 8u504-b01，Windows x64，约 190 MB，解压即用，不动系统环境变量 |
 | `download-jdk8.js` | JDK 下载脚本（先清华 Adoptium 镜像，失败回退 Adoptium API） |
 | `fetch.js` | 通用 HTTPS 下载小工具 |
+| `bbmodel2java.js` | Blockbench `.bbmodel` → Java `ModelBase` 转换器（`node bbmodel2java.js <in.bbmodel> <类名> [包名] [--pitch 组名]`，结果打到 stdout） |
+| `make_ammo_icons.ps1` | 从炮塔弹药模型的 32×32 UV 图集里拼出 16×16 物品图标（`powershell -NoProfile -ExecutionPolicy Bypass -File .tools\make_ammo_icons.ps1`） |
+
+> `make_ammo_icons.ps1` 依赖 PowerShell 的 System.Drawing；本机执行策略禁止直接跑脚本，
+> 必须带 `-ExecutionPolicy Bypass`。生成结果直接写进 `src/main/resources/assets/...`。
 
 重新获取 JDK（例如误删了 `jdk8u504-b01/`）：
 

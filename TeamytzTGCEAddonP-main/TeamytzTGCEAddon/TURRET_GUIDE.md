@@ -241,6 +241,12 @@ static {
 - `ItemTurretUpgrade` 是**单一通用升级卡**（无子类型）：装上即解锁当场炮塔的专属强化，详见 **§13**。
 - 弹药目前写死三种（炮弹/火箭/核火箭）；若新炮塔要用自己的弹药，建议在 `TurretBaseTileEntMaster` 里加
   「按 ItemStack 模板匹配」的通用方法，而不是每种弹药再加一对 `has/consume`。
+- **普通炮塔（`EntityTurret`）本体还没实现武器**：它的两种弹药（HE / APFSDS）已经做好
+  （物品 + 弹丸实体 + 渲染器 + 复制机蓝图，见 **§14**），但炮塔侧的开火逻辑还没接
+  （`ATTACK_RANGE = 0`、`initEntityAI()` 是空的）。接的时候直接用
+  `HEShellProjectile.RECOMMENDED_*` / `APFSDSShellProjectile.RECOMMENDED_*` 这组常量。
+- 炮塔接弹药消耗时的现成接口：`TurretBaseTileEntMaster.hasAmmo(ItemStack)` /
+  `consumeAmmo(ItemStack)`（已支持任意物品，不用再给每种弹药写一对方法）。
 
 ---
 
@@ -561,5 +567,103 @@ tgceaddon:lightning_turret
 - **0.26.0 的旧卡依旧有效**：判定是 `instanceof`，旧卡上的 `upgradeType` NBT 被忽略；
 - 升级卡判定完全不涉及弹药：**弹药槽（0–17）四座新炮塔都不消耗**，只吃 RF
   （`POWER_PER_SHOT`：激光 50 / Mk.1 100 / 闪电 60），能量不足一律不开火。
+  （例外：**普通炮塔**用的就是弹药槽里的 HE / APFSDS，见 §14。）
+
+---
+
+## 14. 普通炮塔的弹药：HE 与 APFSDS（0.27.0）
+
+### 清单
+
+| 项目 | HE 高爆弹 | APFSDS 穿甲弹 |
+|---|---|---|
+| 物品注册名 | `he_shell` | `apfsds_shell` |
+| 物品类 | `ItemTurretShell`（一个类带两种弹药） | 同左 |
+| 弹丸实体 | `HEShellProjectile`（id **3020**） | `APFSDSShellProjectile`（id **3021**） |
+| 渲染器 | `RenderHEShellProjectile` | `RenderAPFSDSShellProjectile` |
+| 模型类 | `client/models/projectiles/ModelHEShell` | `.../ModelAPFSDSShell` |
+| 贴图 | `textures/entities/he_shell.png`（32²，模型 UV 图集） | `textures/entities/apfsds_shell.png` |
+| 物品贴图 | `textures/items/he_shell.png`（16²，斜置炮弹图标） | `textures/items/apfsds_shell.png` |
+| 蓝图 | 通用复制机可生产（创造栏已给蓝图） | 同左 |
+
+模型源文件在工作区 `models/ammo/HE/`、`models/ammo/APFSDS/`（Blockbench `.bbmodel` + 32×32 贴图）。
+
+### 行为差异（这就是"两种弹药"的全部意义）
+
+| | HE | APFSDS |
+|---|---|---|
+| 命中 | **就地爆炸** | **不爆炸** |
+| 对单体 | 直击伤害 + 主半径满伤 | 单体伤害很高 + **护甲穿透拉满** |
+| 对群体 | **实体杀伤半径很大**（6 格内递减） | 沿弹道**穿透多个生物**（默认 4 个） |
+| 方块 | 不破坏（`BLOCK_DAMAGE_FACTOR = 0`） | **击穿普通方块**（硬度 ≤ 3，默认最多 6 个，**不掉落**） |
+| 弹道 | **有下坠**（抛物线） | 几乎平直 |
+
+### HE 的关键参数（`HEShellProjectile`）
+
+- `PRIMARY_RADIUS = 2.0`、`PRIMARY_DAMAGE = 40`：主半径内满伤
+- `SECONDARY_RADIUS = 6.0`、`SECONDARY_DAMAGE = 6`：次级半径内**线性递减**——"实体杀伤范围很大"就是这个值
+- `BLOCK_DAMAGE_FACTOR = 0`：0 = 只炸生物不破方块；想炸出弹坑调到 0.05~0.15
+- `GRAVITY = 0.01`：**下坠量 ≈ GRAVITY × t² / 2**（t = 飞行 tick）；0.01 时 20 tick（≈100 格）掉约 2 格
+- 爆炸伤害走**科技枪的 `TGExplosion`**（不是原版 `Explosion`）：
+  `new TGExplosion(world, shooter, this, x, y, z, 主伤, 次伤, 主半径, 次半径, 破方块系数)`，
+  它对每个候选生物做**视线检测**（躲在墙后不受伤），并且正好表达"小半径满伤 + 大半径递减"。
+  粒子/音效仍用科技枪那套（`MiningChargeBlockExplosion` 粒子包 + 客户端光脉冲）。
+
+### APFSDS 的关键参数（`APFSDSShellProjectile`）
+
+- `MAX_BLOCK_HARDNESS = 3.0`：石头 1.5 / 圆石 2.0 / 木板 2.0 穿得过；铁块 5.0 / 黑曜石 50 打不穿
+- `MAX_BLOCKS_BROKEN = 6`、`MAX_ENTITIES_PIERCED = 4`：每发的穿透上限（防止一发打穿整座山/一条街的怪）
+- `ARMOR_PENETRATION = 1.0`：完全无视护甲（`TGDamageSource.armorPenetration`）
+- `DROP_BROKEN_BLOCKS = false`：击穿的方块**不掉落**（否则会被当成刷矿手段）
+- `GRAVITY = 0.0`：直线弹道；想让它也下坠就改这个值
+
+**两个"必须重写父类"的地方**（不能只覆盖小钩子）：
+
+1. `onHit`：父类 **打中什么都会 `setDead()`**，这正是"穿透"的反面；本类重写为
+   打中生物只结算伤害并继续飞、打中方块能穿就破坏继续飞。
+2. `findEntityOnPath`：父类永远返回**最近**的生物，已穿透的目标会一直挡在弹道上；
+   本类重写并**跳过 `piercedEntityIds` 里的实体 id**。
+
+客户端在这两类里**什么都不做**（`onHit` 开头 `if (world.isRemote) return;`）：世界修改只由服务端做。
+
+### 渲染：模型来自 Blockbench，有两个坑
+
+`RenderTurretShellProjectile`（通用基类）+ 两个子类。要点：
+
+1. **yaw 用 `+90`，不是科技枪的 `−90`**：`.bbmodel` 经 `bbmodel2java.js` 转换时
+   `A(x,y,z) = (−x, 24−y, z)` 把 **X 轴翻了过来**，炮弹头部落在 Java 空间的 **−X**；
+   科技枪自己的模型头朝 +X，所以它用 −90。改这一行前先想清楚。
+2. **模型中心要平移到实体原点**：两种弹药都是在 Blockbench 地面上建模的，
+   转换后整体位于 y ≈ 21.5~24.5（中心 `MODEL_CENTER_Y_PX = 23`），不平移的话弹丸会飘在实体上方一格多。
+   顺序是**先平移（含居中）再旋转**，这样弹丸绕自己的中心摆头。
+3. `MODEL_SCALE = 0.9`（模型 15~16 单位 ≈ 0.85 格长），改大小只动这一个常量。
+
+> **工具修复（0.27.0）**：`bbmodel2java.js` 以前对**顶层裸元素**（模型没有 groups，
+> outliner 直接列元素）只做 `boxLines`，**丢掉了元素自身的旋转** —— APFSDS 的尾翼在
+> Blockbench 里是"零厚度平面 + 绕 X 转 ±45°"，结果被压成了没有角度的平板。
+> 现在顶层裸元素统一收进一个隐式组（origin `[0,0,0]`）走 `emitRenderer`，旋转会照抄成
+> `setRotationAngle`。已回归验证：带组的老模型（BMPT / 罗兰 / 普通炮塔）输出**零差异**。
+
+### 通用复制机怎么生产（`UniversalCopierTileEnt`）
+
+| 弹药 | RF/tick | 时长 | 每次产出 | 合计 |
+|---|---|---|---|---|
+| HE 高爆弹 | 120 | 40 t | **16 发** | 4800 RF |
+| APFSDS 穿甲弹 | 150 | 60 t | **8 发** | 9000 RF |
+
+- 三个参数在 `getNeededPower()` / `getOutputCount()` / `getCraftTime()` 里按物品分流，
+  判定方法是 `isHEShell()` / `isAPFSDSShell()`（比较 `stack.getItem() == ModItems.heShell / apfsdsShell`）。
+- 蓝图**不用做配方**：`ItemBlueprint.createBlueprint(new ItemStack(...))` 在创造栏里直接给，
+  玩家把蓝图放进复制机的蓝图槽、点"注册"就解锁了。
+
+### 再加一种弹药要动哪些地方（照抄这张表）
+
+1. `ItemTurretShell("xxx_shell")` 注册进 `ModItems`（物品 + 模型分流已经按注册名自动处理）；
+2. 弹丸类（继承 `GenericProjectile` 或复用上面两者之一）；
+3. `ModEntities` 下一个空闲 id（**3022**）+ `ClientProxy` 注册渲染器；
+4. 模型：`bbmodel2java.js → client/models/projectiles/`，贴图丢 `textures/entities/`，物品图标丢 `textures/items/`；
+5. `models/item/<name>.json`（`item/generated` + `layer0`）；
+6. `lang` 两种语言各写 `item.tgceaddon.<name>.name` + `.tip` ~ `.tip4`（tooltip 读的就是这几个键）；
+7. `ModCreativeTabs` 加一行蓝图 + `UniversalCopierTileEnt` 加三个参数分流。
 
 

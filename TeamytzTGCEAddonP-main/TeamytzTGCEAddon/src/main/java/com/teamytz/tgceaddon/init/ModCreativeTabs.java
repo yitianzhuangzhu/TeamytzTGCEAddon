@@ -50,6 +50,9 @@ public class ModCreativeTabs
             items.add(ItemBlueprint.createBlueprint(TGItems.ROCKET.copy()));
             // 机炮炮弹蓝图（通用复制机可复制机炮炮弹，BMPT 机炮弹药）
             items.add(ItemBlueprint.createBlueprint(new ItemStack(ModItems.cannonShell)));
+            // 普通炮塔两种弹药的蓝图（通用复制机生产 HE 高爆弹 / APFSDS 穿甲弹）
+            items.add(ItemBlueprint.createBlueprint(new ItemStack(ModItems.heShell)));
+            items.add(ItemBlueprint.createBlueprint(new ItemStack(ModItems.apfsdsShell)));
             // 热诱弹蓝图（通用复制机可复制热诱弹,1000RF 产出 16 个,热诱弹发射器弹药）
             items.add(ItemBlueprint.createBlueprint(new ItemStack(ModItems.flare)));
             // 带 bmpt NBT 的炮塔卡片（放入炮塔控制器卡片槽生成 BMPT 炮塔实体）

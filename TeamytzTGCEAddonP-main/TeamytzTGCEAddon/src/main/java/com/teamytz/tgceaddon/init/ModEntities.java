@@ -12,6 +12,8 @@ import com.teamytz.tgceaddon.entities.EntityTurret;
 import com.teamytz.tgceaddon.entities.projectiles.BMPTGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.BoltProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CannonShellProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.APFSDSShellProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.HEShellProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.OverloadGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
@@ -293,5 +295,32 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("turret_overload_laser_beam 实体注册完成");
+
+        // 普通炮塔的两种炮弹（HE 高爆弹 / APFSDS 穿甲弹）
+        // 参考科技枪注册弹丸实体的方式：独立 id + 独立渲染器（科技枪自己的弹丸也是这么注册的）
+        // update frequency 用 1：炮弹速度快（4~6 格/tick），低频同步会在视觉上"跳格"
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "he_shell_projectile"),
+            HEShellProjectile.class,
+            "he_shell_projectile",
+            3020,  // ID
+            TGCEAddon.MODID,
+            160,  // tracking range（普通炮塔射程较远）
+            1,  // update frequency
+            true  // 发送速度更新
+        );
+
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "apfsds_shell_projectile"),
+            APFSDSShellProjectile.class,
+            "apfsds_shell_projectile",
+            3021,  // ID
+            TGCEAddon.MODID,
+            160,
+            1,
+            true
+        );
+
+        TGCEAddon.getLogger().info("he_shell_projectile / apfsds_shell_projectile 实体注册完成");
     }
 }

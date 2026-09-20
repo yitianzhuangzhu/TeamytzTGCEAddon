@@ -10,6 +10,7 @@ import com.teamytz.tgceaddon.item.ItemPureMandate;
 import com.teamytz.tgceaddon.item.ItemStormShield;
 import com.teamytz.tgceaddon.item.ItemTurretCard;
 import com.teamytz.tgceaddon.item.ItemTurretUpgrade;
+import com.teamytz.tgceaddon.item.ItemTurretShell;
 import com.teamytz.tgceaddon.item.weapon.ItemTestPistol;
 import com.teamytz.tgceaddon.item.weapon.ItemChainsword;
 import com.teamytz.tgceaddon.item.weapon.ItemBolter;
@@ -67,6 +68,10 @@ public class ModItems
     public static Item turretCard;
     // 机炮炮弹 - BMPT 炮塔机炮弹药，在弹药输入槽被消耗
     public static Item cannonShell;
+    // HE 高爆弹 - 普通炮塔弹药之一(命中爆炸,实体杀伤半径大,有下坠)
+    public static Item heShell;
+    // APFSDS 尾翼稳定脱壳穿甲弹 - 普通炮塔弹药之一(穿透生物与普通方块,高单体伤害,不爆炸)
+    public static Item apfsdsShell;
     // 过载制导导弹发射器 - 发射受过载限制、可被躲避的制导导弹
     public static Item overloadMissileLauncher;
     // 鞘翅喷气背包 - 科技枪背部槽,提供鞘翅飞行+加速+热信号
@@ -107,6 +112,9 @@ public class ModItems
         turretCard = registerItem(new ItemTurretCard("turret_card"));
         // 注册机炮炮弹
         cannonShell = registerItem(new ItemCannonShell("cannon_shell"));
+        // 注册普通炮塔的两种炮弹（HE 高爆弹 / APFSDS 穿甲弹）
+        heShell = registerItem(new ItemTurretShell("he_shell"));
+        apfsdsShell = registerItem(new ItemTurretShell("apfsds_shell"));
         // 注册过载制导导弹发射器(锁定发射过载限制导弹)
         ChargedProjectileSelector<OverloadGuidedMissileProjectile> overloadSelector =
                 new ChargedProjectileSelector<>(ModAmmoTypes.ROCKET_OVERLOAD,
@@ -198,6 +206,12 @@ public class ModItems
             {
                 ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(TGCEAddon.MODID + ":cannon_shell", "inventory"));
+            }
+            else if (item instanceof ItemTurretShell)
+            {
+                // 普通炮塔弹药：模型名与注册名同名（he_shell / apfsds_shell）
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":" + item.getRegistryName().getResourcePath(), "inventory"));
             }
             else if (item instanceof ItemOverloadMissileLauncher)
             {

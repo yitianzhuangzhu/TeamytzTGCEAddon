@@ -41,6 +41,15 @@ item.tgceaddon.turret_upgrade.tip4=Laser Turret Mk.1: slower fire, stronger blas
 item.tgceaddon.turret_upgrade.tip5=BMPT / Roland: computes lead for moving targets
 item.tgceaddon.turret_upgrade.tip6=Roland: enables the nuclear missile variant when nuke ammo is loaded
 item.tgceaddon.turret_upgrade.tip7=Takes effect immediately when inserted or removed, no rebuild needed
+item.tgceaddon.he_shell.name=HE Shell
+item.tgceaddon.he_shell.tip=Turret ammo: explodes on impact
+item.tgceaddon.he_shell.tip2=Small blast, but a large anti-entity radius (falloff out to 6 blocks)
+item.tgceaddon.he_shell.tip3=Arcing trajectory: good against ground targets and cover
+item.tgceaddon.he_shell.tip4=Does not destroy blocks
+item.tgceaddon.apfsds_shell.name=APFSDS Shell
+item.tgceaddon.apfsds_shell.tip=Turret ammo: penetrates, no explosion
+item.tgceaddon.apfsds_shell.tip2=Punches through several mobs and through normal blocks (hardness <= 3)
+item.tgceaddon.apfsds_shell.tip3=Very high single-target damage, nearly flat trajectory
 item.tgceaddon.ir_missile_launcher.name=IR Missile Launcher
 tile.tgceaddon.heat_source.name=Heat Source Test Block
 item.tgceaddon.flare.name=Flare

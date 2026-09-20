@@ -12,6 +12,8 @@ import com.teamytz.tgceaddon.client.render.entities.RenderMuzzleLight;
 import com.teamytz.tgceaddon.client.render.entities.RenderRolandTurret;
 import com.teamytz.tgceaddon.client.render.entities.projectiles.RenderBoltProjectile;
 import com.teamytz.tgceaddon.client.render.entities.projectiles.RenderCannonShellProjectile;
+import com.teamytz.tgceaddon.client.render.entities.projectiles.RenderHEShellProjectile;
+import com.teamytz.tgceaddon.client.render.entities.projectiles.RenderAPFSDSShellProjectile;
 import com.teamytz.tgceaddon.client.render.entities.projectiles.RenderRolandNukeMissile;
 import com.teamytz.tgceaddon.client.render.item.RenderBolter;
 import com.teamytz.tgceaddon.client.render.item.RenderChainsword;
@@ -29,6 +31,8 @@ import com.teamytz.tgceaddon.entities.EntityTurret;
 import com.teamytz.tgceaddon.entities.projectiles.BMPTGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.BoltProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CannonShellProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.APFSDSShellProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.HEShellProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.OverloadGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
@@ -130,6 +134,10 @@ public class ClientProxy extends CommonProxy
                 techguns.client.render.entities.projectiles.RenderLaserProjectile::new);
         RenderingRegistry.registerEntityRenderingHandler(TurretOverloadLaserBeamProjectile.class,
                 techguns.client.render.entities.projectiles.RenderLaserProjectile::new);
+
+        // 普通炮塔的两种炮弹（0.27.0）：用实体模型画弹丸本身（科技枪画火箭弹的那套做法）
+        RenderingRegistry.registerEntityRenderingHandler(HEShellProjectile.class, RenderHEShellProjectile::new);
+        RenderingRegistry.registerEntityRenderingHandler(APFSDSShellProjectile.class, RenderAPFSDSShellProjectile::new);
 
         TGCEAddon.getLogger().info("实体渲染器注册完成");
     }

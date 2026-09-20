@@ -11,6 +11,7 @@
 .tools/*
 !.tools/README.md
 !.tools/*.js
+!.tools/*.ps1
 
 # --- Gradle / 构建产物（gradlew 可重建）---
 build/
