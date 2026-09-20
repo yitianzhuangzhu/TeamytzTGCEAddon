@@ -88,7 +88,8 @@
 5. **转向自己累积**（`turretYaw`/`turretPitch` 字段），每 tick `approachAngle` 限速逼近，
    再写回 `rotationYawHead`/`rotationPitch`。**不要依赖 `lookHelper`**：它每 tick 把这两个值清零。
 6. 索敌：
-   - 近程：上游 `TurretEntityAINearestAttackableTarget` + 覆写 `getTargetDistance()` 返回射程
+   - **索敌：一律用自研扫描 AI（`EntityBaseTurret.TurretTargetSearchAI`，`setMutexBits(0)`），
+  不要用原版 / 科技枪的 `EntityAINearestAttackableTarget` 系列** —— 见 §13（整合库里会被拦截）
      （基类默认 16，1.12.2 没有 setter；不覆写会出现"射程外目标被锁定、炮塔空转抖动"）。
    - 远程/高速目标：自研扫描 AI（罗兰 `AIRolandTargetSearch` 每 5 tick 一扫，避免高速目标穿过防区漏检）。
    - 过滤条件链：红石允许 → 距离内 → `IMob` / 玩家(PVP 设置+所有者) / 动物(`attackAnimals`) → 俯仰角够得着。
@@ -203,7 +204,10 @@ static {
    **这就是历史问题"炮塔作为自然结构生成时 AI 像是消失"的真相**：不是我们的实体逻辑问题，
    是整合包里别的 mod 往 `tasks` 里注入最高优先级常驻任务，把带互斥位的开火 AI 永久拦掉了；
    三处 AI（BMPT 开火、罗兰开火、罗兰雷达扫描）都已置 mutex=0。**改动这三个 AI 时不要动 mutex 设置。**
-10. 索敌 AI 必须覆写 `getTargetDistance()`，否则索敌半径恒为 16 格。
+10. **索敌必须用自研扫描 AI + `setMutexBits(0)`，不要用原版目标 AI**（0.25.0 实证）：
+    原版 `EntityAINearestAttackableTarget`（含科技枪的薄封装）走 `EntityPredicate` 且互斥位=1，
+    在装了 DynamicStealth 这类"往实体 `tasks` 注入最高优先级常驻任务"的整合包里会被永久拦截，
+    表现为**炮塔完全不索敌**。罗兰一直用自研扫描所以没事，BMPT 走原版路径则有此风险。
 11. **不要改渲染级的 `scale(-1,-1,1)` 镜像方案**：历史问题"导入模型时出现镜像"的最终解法就是
     "渲染级镜像 + 模型数据保持 Blockbench 原样"，并且炮口坐标计算（`wx` 取负）与罗兰雷达角度
     （正角补偿镜像反转的 Y 旋转）都依赖它。改镜像就要同步改这两处补偿。
@@ -220,7 +224,7 @@ static {
 | `techguns.client.models.npcs.ModelTurret` | 62 | 上游炮塔模型（简单版） |
 | `techguns.client.render.tileentities.RenderTurret` | 107 | 上游基座渲染 |
 | `techguns.gui.containers.TurretContainer` + `TurretGui` | 165 | 上游炮塔 GUI（含 `SlotTurretGun`/`SlotTurretArmor`） |
-| `techguns.entities.ai.TurretEntityAINearestAttackableTarget` | 27 | 本模组索敌直接复用 |
+| `techguns.entities.ai.TurretEntityAINearestAttackableTarget` | 27 | ⚠ **不要用**（同原版目标 AI，整合包里会被拦截，见 §13） |
 | `techguns.TGItems` | — | `ROCKET` / `ROCKET_NUKE` 弹药引用 |
 | `techguns.gui.ButtonConstants` | — | GUI 按钮 ID 基准（`BUTTON_ID_REDSTONE` 等） |
 
@@ -389,23 +393,33 @@ world.spawnEntity(beam);
 
 ### 排查：炮塔不索敌 / 不开火
 
+**0.25.0 的根因结论**：新炮塔原先照 BMPT 用科技枪 `TurretEntityAINearestAttackableTarget`
+（= 原版 `EntityAINearestAttackableTarget` 薄封装），走 `EntityPredicate` 且**互斥位=1**；
+整合包里 DynamicStealth 那类 mod 往实体 `tasks` 注入最高优先级常驻任务后，这种 AI 会被永久拦截 →
+**炮塔完全不索敌**。罗兰一直是自研扫描 AI（`setMutexBits(0)` + 自己 `getEntitiesWithinAABB`）所以正常。
+现新炮塔已统一为自研扫描（`EntityBaseTurret.TurretTargetSearchAI`）。
+
 **转向与开火的门控是分开的**：转向只要锁定目标就跟随（不受能量/红石影响）→ 没电也应该看得见转头；
 开火才由 `canFire()` + 对准/视线/射程检查 + 每发 RF 门控。
 
 `EntityBaseTurret.DEBUG_TURRET = true`（默认开）时每 400 tick(≈20 秒) 输出一行心跳：
 
 ```
-[debug][炮塔] <type> tick=… 目标=… 能量=… 已成形=… 红石允许=… canFire=… 射程=…
+[debug][炮塔] <type> tick=… AI已注册=… 目标=… 附近生物=… 通过筛选=… 能量=… 已成形=… 红石允许=… canFire=… 射程=…
 ```
 
 | 现象 | 结论 |
 |---|---|
 | 完全没有心跳行 | 实体没在服务端 tick（master 失效被 setDead / 实体没生成） |
-| `目标=无` 但附近有敌对生物 | 索敌被过滤：红石不允许 / 超出射程 / 俯仰够不着（超出该塔限幅即被剔除） |
+| `AI已注册=false` | `initEntityAI()` 没跑到这个实例上（只应在客户端实体上出现） |
+| `附近生物=0` | 扫描范围内根本没有生物（射程/位置问题） |
+| `附近生物>0 但 通过筛选=0` | 全被 `isSuitableTarget` 挡掉：红石、俯仰够不着、是炮塔、或 PVP/动物开关 |
+| `通过筛选>0 但 目标=无` | 扫描 AI 没在跑（检查是否被其它 mod 的 AI 任务挤掉） |
 | `红石允许=false` | 基座红石模式要求信号，给信号或在 GUI 切红石模式 |
 | `canFire=false` | 基座 RF 为 0，需要供电 |
+| `canFire=true 但不开火` | 多半是对准/视线没过：目标移动太快或视线被挡（开火 AI 要求水平 5°、俯仰 5° 容差 + 视线可见） |
 
-目标锁定/丢失时还会各打一行（含同样的状态字段），可确认索敌是否在工作。
+目标锁定/丢失时还会各打一行（含同样的状态字段）。
 稳定后把 `DEBUG_TURRET` 改回 `false` 关闭。
 
 ---
