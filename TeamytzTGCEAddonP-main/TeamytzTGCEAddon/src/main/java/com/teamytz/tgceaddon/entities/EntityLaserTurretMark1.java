@@ -5,6 +5,7 @@ import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
@@ -95,15 +96,18 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
         if (master == null || !master.consumeTurretPower(POWER_PER_SHOT)) {
             return false;
         }
-        float aimYaw = this.turretYaw;
-        float aimPitch = this.turretPitch;
+        // 弹道方向：**两束必须保持平行**（本塔的设计），但整组以"两炮口中点 → 目标"的方向为准，
+        // 这样平行光束对正对目标中心，而不是各打各的（两门相距约 1.9 格）
+        Vec3d aim = aimPointOf(target);
         double[] left = muzzlePos(MUZZLE_LEFT_PX, PIVOT_PX);
         double[] right = muzzlePos(MUZZLE_RIGHT_PX, PIVOT_PX);
+        float[] ang = aimAnglesFrom(
+                (left[0] + right[0]) * 0.5D, (left[1] + right[1]) * 0.5D, (left[2] + right[2]) * 0.5D, aim);
 
         // 激光是命中即判定的光束：每束都要在构造前把炮塔摆到对应炮口，构造完复位
         double ox = this.posX, oy = this.posY, oz = this.posZ;
-        this.spawnBeamAt(left, aimYaw, aimPitch);
-        this.spawnBeamAt(right, aimYaw, aimPitch);
+        this.spawnBeamAt(left, ang, aim, target);
+        this.spawnBeamAt(right, ang, aim, target);
         restoreFromMuzzle(ox, oy, oz);
 
         this.world.playSound(null, this.posX, this.posY, this.posZ,
@@ -111,11 +115,13 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
         return true;
     }
 
-    private void spawnBeamAt(double[] muzzle, float aimYaw, float aimPitch) {
-        alignToMuzzleForSpawn(muzzle, aimYaw, aimPitch);
+    /** 从指定炮口射出一束激光；两束共用同一方向 ang（保持平行） */
+    private void spawnBeamAt(double[] muzzle, float[] ang, Vec3d aim, EntityLivingBase target) {
+        alignToMuzzleForSpawn(muzzle, ang[0], ang[1]);
         LaserProjectile beam = new LaserProjectile(this.world, this,
                 DAMAGE, SPEED, TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
                 false, EnumBulletFirePos.CENTER);
         this.world.spawnEntity(beam);
+        logShot(target, aim, muzzle, beam.distance);
     }
 }

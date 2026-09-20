@@ -5,6 +5,7 @@ import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
@@ -98,18 +99,20 @@ public class EntityLightningTurret extends EntityBaseTurret {
         if (master == null || !master.consumeTurretPower(POWER_PER_SHOT)) {
             return false;
         }
-        float aimYaw = this.turretYaw;
-        float aimPitch = this.turretPitch;
+        // 弹道方向：从本塔炮口指向目标瞄准点（不要用炮塔朝向，朝向有 5° 对准误差 → 命中率低）
+        Vec3d aim = aimPointOf(target);
         double[] muzzle = muzzlePos(MUZZLE_PX, PIVOT_PX);
+        float[] ang = aimAnglesFrom(muzzle[0], muzzle[1], muzzle[2], aim);
 
         // 闪电弹同样是"构造即命中 + 立即连锁"，起始点必须在构造前摆正
         double ox = this.posX, oy = this.posY, oz = this.posZ;
-        alignToMuzzleForSpawn(muzzle, aimYaw, aimPitch);
+        alignToMuzzleForSpawn(muzzle, ang[0], ang[1]);
         TeslaProjectile bolt = new TeslaProjectile(this.world, this,
                 DAMAGE, SPEED, TeslaProjectile.TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
                 false, EnumBulletFirePos.CENTER, CHAIN_TARGETS);
         restoreFromMuzzle(ox, oy, oz);
         this.world.spawnEntity(bolt);
+        logShot(target, aim, muzzle, bolt.distance);
 
         this.world.playSound(null, this.posX, this.posY, this.posZ,
                 TGSounds.TESLA_FIRE, SoundCategory.BLOCKS, 3.0F, 1.0F);

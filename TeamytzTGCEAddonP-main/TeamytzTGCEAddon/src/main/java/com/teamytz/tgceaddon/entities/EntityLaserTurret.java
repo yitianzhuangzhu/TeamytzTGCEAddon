@@ -5,6 +5,7 @@ import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
@@ -106,19 +107,22 @@ public class EntityLaserTurret extends EntityBaseTurret {
         if (master == null || !master.consumeTurretPower(POWER_PER_SHOT)) {
             return false;
         }
-        float aimYaw = this.turretYaw;
-        float aimPitch = this.turretPitch;
+        // 弹道方向：从**本塔自己的炮口**指向目标瞄准点（不要用炮塔朝向 turretYaw/turretPitch——
+        // 朝向允许 5° 对准误差，用它当弹道会整体偏出目标，这是命中率低的根因）
+        Vec3d aim = aimPointOf(target);
         double[] muzzle = muzzlePos(MUZZLE_PX, PIVOT_PX);
+        float[] ang = aimAnglesFrom(muzzle[0], muzzle[1], muzzle[2], aim);
 
-        // 科技枪激光弹在构造时就 raycast 完伤害（hitscan），起始点事后无法修正：
+        // 科技枪激光弹在构造时就 raycast 完伤害（hitscan），起始点与朝向事后无法修正：
         // 先把炮塔临时摆到炮口（补偿 eyeHeight 与 -0.1），构造完立刻复位。
         double ox = this.posX, oy = this.posY, oz = this.posZ;
-        alignToMuzzleForSpawn(muzzle, aimYaw, aimPitch);
+        alignToMuzzleForSpawn(muzzle, ang[0], ang[1]);
         LaserProjectile beam = new LaserProjectile(this.world, this,
                 DAMAGE, SPEED, TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
                 false, EnumBulletFirePos.CENTER);
         restoreFromMuzzle(ox, oy, oz);
         this.world.spawnEntity(beam);
+        logShot(target, aim, muzzle, beam.distance);
 
         this.world.playSound(null, this.posX, this.posY, this.posZ,
                 TGSounds.LASERGUN_FIRE, SoundCategory.BLOCKS, 3.0F, 1.0F);

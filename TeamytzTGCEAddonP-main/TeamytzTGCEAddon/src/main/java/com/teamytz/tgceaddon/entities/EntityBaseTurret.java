@@ -236,6 +236,14 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
 
         @Override
         public void updateTask() {
+            // 没电/红石不允许时：不索敌、不开火，直接清空目标（转向会在 onUpdate 里回正）
+            if (!canFire()) {
+                if (EntityBaseTurret.this.turretTarget != null) {
+                    EntityBaseTurret.this.turretTarget = null;
+                    setAttackTarget(null);
+                }
+                return;
+            }
             if (this.scanTimer > 0) {
                 --this.scanTimer;
                 return;
@@ -308,11 +316,9 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         // 放在 onUpdate 而不是 AI 里：AI 的 shouldExecute 在能量不足时会返回 false，
         // 若把转向放进去，炮塔会僵在原地（BMPT 踩过的坑）。
         EntityLivingBase target = this.turretTarget;
-        // 转向：只要锁定了目标就持续跟随（不受能量/红石门控影响，保证"索敌看得见"）；
-        // 开火仍由 AI 的 canFire() 门控。有目标时按限速逼近，无目标回正到结构方向。
-        // 放在 onUpdate 而不是 AI 里：AI 的 shouldExecute 在能量不足时会返回 false，
-        // 若把转向放进去，炮塔会僵在原地（BMPT 踩过的坑）。
-        if (target != null) {
+        // 转向：**有目标且可开火**（能量>0 + 红石允许）时才跟随；否则回正到结构方向。
+        // 没电时炮塔完全静止、不索敌、不开火（用户要求：没电不执行攻击行为）。
+        if (target != null && canFire()) {
             float aimYaw = aimYawTo(target);
             this.turretYaw = approachAngle(this.turretYaw, aimYaw, getYawTurnSpeed());
             float aimPitch = aimPitchTo(aimPointOf(target));
@@ -486,6 +492,39 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         double dy = aim.y - (this.posY + this.getEyeHeight());
         double dist = MathHelper.sqrt(dx * dx + dz * dz);
         return (float) (-(MathHelper.atan2(dy, dist) * 180.0D / Math.PI));
+    }
+
+    /**
+     * 从**任意世界点**瞄准目标点所需的 {yaw, pitch}（度）。
+     *
+     * 开火必须用它逐炮口计算，不能用炮塔当前朝向（turretYaw/turretPitch）：
+     * 朝向允许 {@link #YAW_ALIGN_TOLERANCE} 度的对准误差，且多管炮塔的炮口相距 1~2 格，
+     * 若各管平行射出（都用同一个朝向），每根管子都会整体偏出目标 —— 表现为"命中率低"。
+     */
+    protected static float[] aimAnglesFrom(double fromX, double fromY, double fromZ, Vec3d aim) {
+        double dx = aim.x - fromX;
+        double dy = aim.y - fromY;
+        double dz = aim.z - fromZ;
+        float yaw = (float) (MathHelper.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+        float pitch = (float) (-(MathHelper.atan2(dy, MathHelper.sqrt(dx * dx + dz * dz)) * 180.0D / Math.PI));
+        return new float[]{yaw, pitch};
+    }
+
+    /** 开火诊断（受 DEBUG_TURRET 控制、每 10 tick 最多一行）：炮口→目标距离 vs 实际弹道距离，用于判断是否命中 */
+    protected void logShot(EntityLivingBase target, Vec3d aim, double[] muzzle, double beamDistance) {
+        if (!DEBUG_TURRET || this.ticksExisted % 10 != 0) {
+            return;
+        }
+        double dx = aim.x - muzzle[0];
+        double dy = aim.y - muzzle[1];
+        double dz = aim.z - muzzle[2];
+        double muzzleToTarget = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        boolean hit = beamDistance >= muzzleToTarget - 0.75D;   // 弹道长度接近"到目标"即为命中（否则是打在方块上）
+        TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType + " 开火 目标=" + target.getName()
+                + " 目标距离=" + String.format("%.1f", Math.sqrt(target.getDistanceSq(this)))
+                + " 炮口→目标=" + String.format("%.2f", muzzleToTarget)
+                + " 弹道=" + String.format("%.2f", beamDistance)
+                + " 命中=" + (hit ? "是" : "否"));
     }
 
     /**
