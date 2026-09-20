@@ -743,12 +743,16 @@ boolean useApfsds = hasApfsds;            // 两种都有 → 优先穿甲弹
 
 | 常量 | 值 | 说明 |
 |---|---|---|
-| `MUZZLE_PUFF_COUNT` | 14 | `EXPLOSION_NORMAL` 短命白爆烟（主力；BMPT 只有 4） |
-| `MUZZLE_SMOKE_LARGE` | 6 | `SMOKE_LARGE` 大烟团 |
-| `MUZZLE_SMOKE_NORMAL` | 4 | `SMOKE_NORMAL` 小烟点（寿命最长，所以少放） |
+| `MUZZLE_PUFF_COUNT` | 26 | `EXPLOSION_NORMAL` 短命白爆烟（主力；BMPT 只有 4） |
+| `MUZZLE_SMOKE_LARGE` | 10 | `SMOKE_LARGE` 大烟团 |
+| `MUZZLE_SMOKE_NORMAL` | 8 | `SMOKE_NORMAL` 小烟点（寿命最长，所以最少） |
 | `MUZZLE_FORWARD` | 1.6 | 沿炮管方向的前冲速度（格/tick）；BMPT 是 0.5 |
 | `MUZZLE_SPREAD` | 0.9 | 横向扩散速度（格/tick）；BMPT 是 0.3 |
+| `MUZZLE_JITTER` | 0.18 | 起点在炮口附近的抖动（格）：粒子多了要一起放开，否则糊成一坨 |
 | `TRAIL_COUNT` | 3 | 每 tick 在"上一 tick → 本 tick"线段上插几颗尾迹烟 |
+
+一发炮口烟 = 26 + 10 + 8 = **44 颗**（0.28.3 是 24 颗，BMPT 机炮是 5 颗）；
+4 秒才一发，客户端开销可忽略。想更浓就继续加 `MUZZLE_PUFF_COUNT`。
 
 > **"烟寿命更短"怎么实现的**：原版粒子寿命写死在粒子类里，`spawnParticle` 传不了。
 > 三类烟的平均寿命：`EXPLOSION_NORMAL`（约 4~40 tick）< `SMOKE_LARGE` ≈ `SMOKE_NORMAL`（约 8~40 tick）。

@@ -29,18 +29,19 @@ import techguns.entities.projectiles.GenericProjectile;
 public abstract class TurretShellProjectile extends GenericProjectile {
 
     // ===== 炮口烟（数量/扩散/前冲速度，按用户要求调过：更多、更大、更快）=====
+    // 0.28.5：粒子总数由 24 提到 44（一发一团浓烟；4 秒才一发，客户端开销可忽略）
     /** 短命白爆烟颗数（主力） */
-    private static final int MUZZLE_PUFF_COUNT = 14;
+    private static final int MUZZLE_PUFF_COUNT = 26;
     /** 大烟团颗数 */
-    private static final int MUZZLE_SMOKE_LARGE = 6;
-    /** 小烟点颗数（寿命最长，所以少放） */
-    private static final int MUZZLE_SMOKE_NORMAL = 4;
+    private static final int MUZZLE_SMOKE_LARGE = 10;
+    /** 小烟点颗数（寿命最长，所以最少） */
+    private static final int MUZZLE_SMOKE_NORMAL = 8;
     /** 沿炮管方向的前冲速度（格/tick）：BMPT 是 0.5，这里更快 */
     private static final double MUZZLE_FORWARD = 1.6D;
     /** 横向扩散速度（格/tick）：BMPT 是 0.3，这里范围更大 */
     private static final double MUZZLE_SPREAD = 0.9D;
-    /** 起点在炮口附近的抖动（格） */
-    private static final double MUZZLE_JITTER = 0.12D;
+    /** 起点在炮口附近的抖动（格）：粒子变多后也跟着放开一点，否则会糊成一坨 */
+    private static final double MUZZLE_JITTER = 0.18D;
 
     // ===== 弹道尾迹 =====
     /** 每 tick 在移动线段上补几颗尾迹烟 */
