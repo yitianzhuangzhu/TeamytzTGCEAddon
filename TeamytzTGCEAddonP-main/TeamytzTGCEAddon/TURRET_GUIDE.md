@@ -275,9 +275,17 @@ $node = 'C:\Users\admin\AppData\Local\Programs\DeepSeek Harness\resources\runtim
 | 旋转角符号 | `rx → -rx`、`ry → -ry`、`rz → +rz`（`D=diag(-1,-1,1)` 共轭） |
 | 数字格式 | `toFixed(4)`（Blockbench 实测对 18.578949 输出 18.5789） |
 | `render()` | 渲染**所有**顶层组（只渲染第一个会丢几何：罗兰有 5 个顶层组） |
+| **组旋转** | 单轴 180° **烘焙进元素坐标**；其余退回组渲染器 `setRotationAngle` 并告警（见下） |
+| **俯仰** | `--pitch <组名>` → 实现 `ITurretModel` 并输出 `renderTurret(..., pitchDeg)` |
+
+**组旋转为什么要烘焙（0.23.0 教训）**：MC 的 `ModelRenderer` 按 `Rz*Ry*Rx` 复合，组自身的 `Ry`
+会排在我们设置的俯仰 `Rx` **之前** → 该炮塔俯仰方向与其它炮塔相反，且炮口/俯仰中心换算都要另算。
+把"绕单轴 180°"的组旋转烘进元素坐标后渲染结果不变，但四塔约定统一。
+（90°/270° 会交换轴、多轴无法轴对齐化，故只烘焙 180°；这两种情况会打印警告。）
 
 **回归基准（改了转换器必须重跑）**：BMPT 应零结构差异；罗兰只应有 1 处标识符差异
 （Blockbench 生成非法 Java 名 `1`，本脚本重命名为 `_1`）+ 因 bbmodel 比旧导出文件新而产生的方块漂移。
+实测基准值：BMPT 差异 8 行、罗兰 68 行。
 
 ### 锚点配对（新模型必须重算这一对常量）
 
@@ -291,10 +299,10 @@ $node = 'C:\Users\admin\AppData\Local\Programs\DeepSeek Harness\resources\runtim
 （罗兰历史上用的是 N=33 + 实体 +9/16，同样落在 1.125 格 —— 两者等价，说明这条不变式成立。）
 改动模型尺寸/删减几何后必须重算 N，否则炮塔会悬空或陷进基座。
 
-### 下一轮要做的事（武器效果与转动）
+### 下一轮要做的事
 
-> **0.22.0 已完成的武器**见 §11；本节剩下的待办是：**俯仰**（等用户逐个给模型分组）、
-> **普通炮塔的武器**、以及**炮口像素坐标随俯仰分组校准**。
+> **0.22.0 完成了武器**（§11）、**0.23.0 完成了俯仰**（§12）。
+> 剩下的待办：**普通炮塔的武器**（俯仰数据已有：俯角 25° / 仰角 50° / 分组 `gun`）。
 
 对四座新炮塔，逐个确定后按既有模式补：
 
@@ -330,7 +338,7 @@ $node = 'C:\Users\admin\AppData\Local\Programs\DeepSeek Harness\resources\runtim
 
 | 炮塔 | bbmodel 炮口 | Java 模型空间 = A(x,y,z) |
 |---|---|---|
-| 激光炮塔 | (0, 9.5, −12)（发射口环心，环面 X[-3,3] Y[7,12]） | (0, 14.5, −12) |
+| 激光炮塔 | (0, 11, −18)（2026-09-20 方向修正后重算，见 §12） | (0, 13, −18) |
 | 激光 Mk.1 左/右 | (∓15.5, 14, −41)（两门炮前端面心，Y[7,21]） | (±15.5, 10, −41) |
 | 闪电炮塔 | (0, 11, −30)（发射口环心，环面 X[-4,4] Y[7,15]） | (0, 13, −30) |
 
@@ -368,5 +376,48 @@ world.spawnEntity(beam);
   **目前只门控不扣能量**（用户未指定 RF 消耗）；要加的话在 `tryFire` 里调 `master.consumeTurretPower(n)` 即可
 - 伤害衰减参数：`distance <= damageDropStart` 为满伤，超过后到 `damageDropEnd` 线性衰减到 `damageMin`；
   **两个值不能相等**（会除零产生 NaN），现有取值均远大于射程以保证射程内满伤
+
+---
+
+## 12. 俯仰角（0.23.0）
+
+### 各塔俯仰数据（由用户按模型给出）
+
+| 炮塔 | 俯角(向下) | 仰角(向上) | 俯仰分组 | 俯仰旋转中心（Java 模型空间） |
+|---|---|---|---|---|
+| 激光炮塔 | 22° | 17° | `connection` | (0, 17, −1) = 分组 origin |
+| 激光 Mk.1 | 40° | 不限（代码取 90°） | `turret` | (0, 10, 0) |
+| 闪电炮塔 | 25° | 60° | `main` | (0, 17, 0) |
+| 普通炮塔 | 25° | 50° | `gun` | (0, 15, 0) |
+| BMPT | 10° | 60° | `gun`+`pitchL/R` | 各自（历史实现，独立） |
+| 罗兰 | 20° | 90° | `tr` | `LAUNCH_*_CENTER` |
+
+**限制区间**：MC 语义 pitch 正=低头、负=抬头，故限制为 `[-仰角, +俯角]`
+（`EntityBaseTurret.onUpdate` 里 `MathHelper.clamp(approachAngle(...), -getPitchMaxUp(), getPitchMaxDown())`）。
+
+### 接线方式
+
+1. `bbmodel2java.js --pitch <组名>` 生成的模型类 `implements ITurretModel`，
+   并输出 `renderTurret(entity,...,pitchDeg)`：设该组 `rotateAngleX = radians(pitchDeg)` → 渲染所有顶层组 → **复位**
+2. `RenderBaseTurret` 检测到 `ITurretModel` 就调 `renderTurret`，俯仰角用**帧级补间后的 renderPitch**
+   （不是 20tps 的同步值）
+3. `EntityBaseTurret`：`getPitchMaxUp()/getPitchMaxDown()` 子类覆写；
+   开火 AI 增加俯仰对准容差 `PITCH_ALIGN_TOLERANCE = 5°`（未对准不开火，避免光束脱离炮口指向）；
+   索敌过滤增加"俯仰够不着不锁定"（同 BMPT，避免空转抖动）
+4. 炮口换算 `muzzlePos(muzzlePx, pivotPx)` 的俯仰项已与模型一致：
+   绕 X 轴按 `Rx(pitch)` 旋转，旋转中心 = 俯仰分组的 origin（与模型 `rotateAngleX` 的作用点相同）
+
+### 符号约定（推导过，别反了）
+
+渲染器有 `scale(-1,-1,1)` 镜像 → **Java 模型空间的 +Y 对应世界 −Y（下）**。
+四塔烘焙后炮管都指向 Java −Z，故 `rotateAngleX = +pitch`（正=低头）会让炮口在 Java 里抬高、
+在世界里降低 ✓ 与 BMPT 一致。**若某台模型又出现"组旋转"，符号会反过来**（见 §10 组旋转烘焙）。
+
+### 激光炮塔方向修正（0.23.0）
+
+原模型炮管朝 +Z（建反了），作者把 `base`/`connection` 两组各绕 Y 转 −180°；
+转换器把该旋转烘焙进元素坐标后：炮管朝 −Z（与其它塔一致），发射端面由 bb z=−12 移到 z=−18，
+炮口随之由 Java (0, 14.5, −12) 改为 **(0, 13, −18)**。
+若实测激光束出射端不对，改 `EntityLaserTurret.MUZZLE_PX` 一个常量即可。
 
 
