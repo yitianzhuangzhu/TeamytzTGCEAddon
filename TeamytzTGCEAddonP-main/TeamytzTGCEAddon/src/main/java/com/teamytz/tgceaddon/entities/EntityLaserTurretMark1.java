@@ -9,7 +9,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
-import techguns.entities.projectiles.LaserProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 
 /**
@@ -115,10 +115,11 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
         return true;
     }
 
-    /** 从指定炮口射出一束激光；两束共用同一方向 ang（保持平行） */
+    /** 从指定炮口射出一束激光；两束共用同一方向 ang（保持平行）。
+     *  使用 {@link TurretLaserBeamProjectile}：命中方块或实体时额外产生一个小型爆炸（不破坏方块）。 */
     private void spawnBeamAt(double[] muzzle, float[] ang, Vec3d aim, EntityLivingBase target) {
         alignToMuzzleForSpawn(muzzle, ang[0], ang[1]);
-        LaserProjectile beam = new LaserProjectile(this.world, this,
+        TurretLaserBeamProjectile beam = new TurretLaserBeamProjectile(this.world, this,
                 DAMAGE, SPEED, TTL, 0.0f, DROP_START, DROP_END, DMG_MIN, 0.0f,
                 false, EnumBulletFirePos.CENTER);
         this.world.spawnEntity(beam);

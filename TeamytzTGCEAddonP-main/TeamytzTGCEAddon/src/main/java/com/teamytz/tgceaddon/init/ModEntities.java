@@ -17,6 +17,7 @@ import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectileNuke;
+import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectileNuke;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.registry.EntityRegistry;
@@ -262,5 +263,20 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("新炮塔实体注册完成 (turret / laser_turret / laser_turret_mk1 / lightning_turret)");
+
+        // 激光炮塔 Mk.1 的光束弹丸（科技枪 LaserProjectile 子类：命中方块/实体时产生小型爆炸）
+        // 子类必须单独注册实体 id，否则生成时会因"实体未注册"报错
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "turret_laser_beam"),
+            TurretLaserBeamProjectile.class,
+            "turret_laser_beam",
+            3018,  // ID
+            TGCEAddon.MODID,
+            128,  // tracking range
+            1,  // update frequency（光束存活极短，需及时同步）
+            true  // 发送速度更新
+        );
+
+        TGCEAddon.getLogger().info("turret_laser_beam 实体注册完成");
     }
 }
