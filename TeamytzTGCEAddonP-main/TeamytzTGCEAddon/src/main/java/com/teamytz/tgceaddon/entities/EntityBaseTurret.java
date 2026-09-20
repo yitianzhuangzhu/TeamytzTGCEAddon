@@ -93,8 +93,28 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     /** 索敌扫描间隔（tick）：与罗兰一致，5 tick 一扫，快速捕捉高速目标 */
     public static final int SCAN_INTERVAL = 5;
 
-    /** initEntityAI() 是否已执行（诊断用：确认 AI 真的注册到了这个实例上） */
-    protected boolean aiReady = false;
+    /**
+     * 炮塔自己的目标引用（服务端，**权威来源**）。
+     *
+     * 为什么不直接用 {@code getAttackTarget()}：部分整合包 mod（实测 DynamicStealth）会在实体入世界时
+     * 注入自己的最高优先级 AI，并在其逻辑里调用 {@code clearAttackTargetAndCancelBadTasks()}，
+     * 把原版攻击目标清空（实测每 5~6 tick 清一次）——于是炮塔"锁定→丢失"反复横跳，
+     * 开火 AI 永远拿不到目标（现象就是完全不索敌不开火）。
+     *
+     * 炮塔是机器，不受那套潜行/威胁系统管辖，所以以本字段为准。
+     * {@code setAttackTarget(...)} 仍会同步调用，保证其它系统（HUD/仇恨/击杀归属）正常工作。
+     * 另一层保险：DynamicStealth 的配置里有 "Entity-Specific Full Bypass" 名单
+     * （BMPT/罗兰早已在名单内），新炮塔也应加入，见 TURRET_GUIDE.md §13。
+     */
+    protected EntityLivingBase turretTarget = null;
+
+    /**
+     * initEntityAI() 是否已执行（诊断用：确认 AI 真的注册到了这个实例上）。
+     * **不要给本字段写初始值**：initEntityAI() 是在 super() 期间（EntityLiving 构造函数末尾）被调用的，
+     * 而实例字段初始化器在 super() 之后才执行 —— 写 `= false` 会把 initEntityAI 里的赋值冲掉
+     * （0.25.0 实测日志里一直显示 AI已注册=false 就是这个原因）。
+     */
+    protected boolean aiReady;
 
     // ===== 客户端帧级补间状态（状态放实体上，渲染器实例按实体类共享，多座炮塔会串味）=====
     public float renderYawHead = Float.NaN;
@@ -222,8 +242,9 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             }
             this.scanTimer = SCAN_INTERVAL;
 
-            // 已有目标且仍然有效（在射程/俯仰范围内）→ 维持锁定
-            EntityLivingBase current = getAttackTarget();
+            // 已有目标且仍然有效（在射程/俯仰范围内）→ 维持锁定。
+            // 用本类自己的 turretTarget，不用 getAttackTarget()：后者可能被外部 mod 清空
+            EntityLivingBase current = EntityBaseTurret.this.turretTarget;
             if (current != null && !current.isDead && isSuitableTarget(current)) {
                 return;
             }
@@ -235,6 +256,10 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     protected void scanForTarget() {
         double range = getAttackRange();
         if (range <= 0.0D) {
+            if (this.turretTarget != null) {
+                this.turretTarget = null;
+                setAttackTarget(null);
+            }
             return;
         }
         AxisAlignedBB box = new AxisAlignedBB(
@@ -251,6 +276,8 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
                 best = e;
             }
         }
+        this.turretTarget = best;
+        // 同步给原版字段（HUD/仇恨/击杀归属等仍能看到目标）；变化时由 setAttackTarget 打日志
         setAttackTarget(best);
     }
 
@@ -266,6 +293,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         }
         TurretBaseTileEntMaster master = getMasterTile();
         if (master == null || !master.isFormed()) {
+            this.turretTarget = null;
             this.setDead();
             return;
         }
@@ -279,7 +307,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         // ===== 转向：有目标且可开火时限速逼近瞄准方向，否则回正到结构方向 =====
         // 放在 onUpdate 而不是 AI 里：AI 的 shouldExecute 在能量不足时会返回 false，
         // 若把转向放进去，炮塔会僵在原地（BMPT 踩过的坑）。
-        EntityLivingBase target = this.getAttackTarget();
+        EntityLivingBase target = this.turretTarget;
         // 转向：只要锁定了目标就持续跟随（不受能量/红石门控影响，保证"索敌看得见"）；
         // 开火仍由 AI 的 canFire() 门控。有目标时按限速逼近，无目标回正到结构方向。
         // 放在 onUpdate 而不是 AI 里：AI 的 shouldExecute 在能量不足时会返回 false，
@@ -303,8 +331,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
 
         // 心跳日志（每 400 tick ≈ 20 秒一行）：确认实体在跑、AI 是否注册、有没有索敌、
         // 以及是否被能量/红石门控挡住。不工作时把这一行发出来即可定位。
-        if (DEBUG_TURRET && this.ticksExisted % 400 == 0) {
-            double range = getAttackRange();
+        if (DEBUG_TURRET && this.ticksExisted % 400 == 0) {            double range = getAttackRange();
             int near = 0, pass = 0;
             if (range > 0.0D) {
                 AxisAlignedBB box = new AxisAlignedBB(
@@ -552,7 +579,8 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
 
         @Override
         public boolean shouldExecute() {
-            EntityLivingBase target = getAttackTarget();
+            // 用炮塔自己的目标字段（见 turretTarget 注释）：外部 mod 清空原版目标不影响开火
+            EntityLivingBase target = turretTarget;
             if (target == null || !canFire()) {
                 return false;
             }
@@ -567,7 +595,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
 
         @Override
         public void updateTask() {
-            EntityLivingBase target = getAttackTarget();
+            EntityLivingBase target = turretTarget;
             if (target == null) {
                 return;
             }
@@ -592,6 +620,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             // 目标跑出射程就丢弃（换更近的目标），避免空转跟随
             double range = getAttackRange();
             if (target.getDistanceSq(EntityBaseTurret.this) > range * range) {
+                EntityBaseTurret.this.turretTarget = null;
                 setAttackTarget(null);
                 return;
             }
