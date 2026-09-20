@@ -6,8 +6,9 @@ import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.model.ModelBox;
 import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.entity.Entity;
+import com.teamytz.tgceaddon.client.models.ITurretModel;
 
-public class ModelTurret extends ModelBase {
+public class ModelTurret extends ModelBase implements ITurretModel {
 	private final ModelRenderer main;
 	private final ModelRenderer base;
 	private final ModelRenderer gun;
@@ -66,6 +67,19 @@ public class ModelTurret extends ModelBase {
 	@Override
 	public void render(Entity entity, float f, float f1, float f2, float f3, float f4, float f5) {
 		main.render(f5);
+	}
+
+	/**
+	 * 渲染炮塔(带动画):俯仰组 gun 绕自身旋转点绕 X 轴旋转,其余分组不动。
+	 * 俯仰角语义与 BMPT 一致(MC 语义:正=低头、负=抬头);渲完必须复位,否则污染下一帧。
+	 */
+	@Override
+	public void renderTurret(Entity entity, float f, float f1, float f2, float f3, float f4, float f5,
+	                         float turretPitchDeg) {
+		float pitchRad = (float) Math.toRadians(turretPitchDeg);
+		gun.rotateAngleX = pitchRad;
+		main.render(f5);
+		gun.rotateAngleX = 0.0F;
 	}
 
 	public void setRotationAngle(ModelRenderer modelRenderer, float x, float y, float z) {

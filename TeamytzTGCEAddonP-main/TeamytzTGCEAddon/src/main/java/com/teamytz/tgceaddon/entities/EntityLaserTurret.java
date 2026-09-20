@@ -47,10 +47,24 @@ public class EntityLaserTurret extends EntityBaseTurret {
     /** 每消耗一个能量单元可射击的发数 */
     public static final int AMMO_SHOTS_PER_CELL = 20;
 
-    /** 炮口（Java 模型空间像素坐标） */
-    private static final float[] MUZZLE_PX = {0.0F, 14.5F, -12.0F};
-    /** 俯仰旋转中心（发射组 connection 的 origin；俯仰动画待实现，此处先按该组原点标定） */
+    /** 炮口（Java 模型空间像素坐标）
+     *  2026-09-20 模型方向修正后重算：原来炮管朝 +Z，作者把 base/connection 两组各绕 Y 转 -180°，
+     *  转换器已把该旋转烘焙进元素坐标 → 炮管现朝 -Z（与 BMPT 等一致），发射端面移到 bb z=-18。
+     *  端面 bb=(0, 11, -18)（X[-2,2] Y[9,13]）→ Java = A(0, 11, -18) = (0, 13, -18) */
+    private static final float[] MUZZLE_PX = {0.0F, 13.0F, -18.0F};
+    /** 俯仰旋转中心 = 俯仰分组 connection 的旋转点（bb origin (0,7,-1) → Java (0, 17, -1)） */
     private static final float[] PIVOT_PX = {0.0F, 17.0F, -1.0F};
+
+    /** 俯仰限幅（用户给定）：俯角 22°、仰角 17° */
+    @Override
+    protected float getPitchMaxDown() {
+        return 22.0F;
+    }
+
+    @Override
+    protected float getPitchMaxUp() {
+        return 17.0F;
+    }
 
     public EntityLaserTurret(World world) {
         super(world, TYPE);

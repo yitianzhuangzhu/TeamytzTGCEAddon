@@ -1,5 +1,6 @@
 package com.teamytz.tgceaddon.client.render.entities;
 
+import com.teamytz.tgceaddon.client.models.ITurretModel;
 import com.teamytz.tgceaddon.entities.EntityBaseTurret;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBase;
@@ -94,7 +95,13 @@ public class RenderBaseTurret<T extends EntityBaseTurret> extends Render<T> {
         GlStateManager.rotate(yawHead - 180.0F, 0.0F, 1.0F, 0.0F);
 
         this.bindEntityTexture(entity);
-        this.model.render(entity, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0625F);
+        // 实现了 ITurretModel 的模型(由 bbmodel2java.js --pitch 生成)支持俯仰动画：
+        // 俯仰角用帧级补间后的 renderPitch(已随目标连续变化)，而不是 20tps 的同步值
+        if (this.model instanceof ITurretModel) {
+            ((ITurretModel) this.model).renderTurret(entity, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0625F, turretPitch);
+        } else {
+            this.model.render(entity, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0625F);
+        }
 
         GlStateManager.enableCull();
         GlStateManager.popMatrix();

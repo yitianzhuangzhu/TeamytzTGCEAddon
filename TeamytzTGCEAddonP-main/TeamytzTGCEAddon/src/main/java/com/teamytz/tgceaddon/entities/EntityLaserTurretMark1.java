@@ -48,8 +48,19 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
     private static final float[] MUZZLE_LEFT_PX = {15.5F, 10.0F, -41.0F};
     /** 右门炮口 */
     private static final float[] MUZZLE_RIGHT_PX = {-15.5F, 10.0F, -41.0F};
-    /** 俯仰旋转中心（炮塔组 turret 的 origin；俯仰动画待实现） */
+    /** 俯仰旋转中心（俯仰分组 turret 的 origin：bb (0,14,0) → Java (0, 10, 0)） */
     private static final float[] PIVOT_PX = {0.0F, 10.0F, 0.0F};
+
+    /** 俯仰限幅（用户给定）：俯角 40°、仰角不设限制（取 90° 作为实际上限，避免越过垂直） */
+    @Override
+    protected float getPitchMaxDown() {
+        return 40.0F;
+    }
+
+    @Override
+    protected float getPitchMaxUp() {
+        return 90.0F;
+    }
 
     public EntityLaserTurretMark1(World world) {
         super(world, TYPE);

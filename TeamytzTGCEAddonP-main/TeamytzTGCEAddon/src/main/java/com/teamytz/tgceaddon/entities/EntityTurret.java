@@ -53,6 +53,17 @@ public class EntityTurret extends EntityBaseTurret {
         return ATTACK_RANGE;
     }
 
+    /** 俯仰限幅（用户给定）：俯角 25°、仰角 50°；俯仰分组 = gun（模型已按 --pitch gun 生成） */
+    @Override
+    protected float getPitchMaxDown() {
+        return 25.0F;
+    }
+
+    @Override
+    protected float getPitchMaxUp() {
+        return 50.0F;
+    }
+
     @Override
     protected int getFireCooldown() {
         return 20;

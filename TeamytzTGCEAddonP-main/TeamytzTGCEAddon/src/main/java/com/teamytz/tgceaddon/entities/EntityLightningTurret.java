@@ -52,8 +52,19 @@ public class EntityLightningTurret extends EntityBaseTurret {
 
     /** 炮口（Java 模型空间像素坐标） */
     private static final float[] MUZZLE_PX = {0.0F, 13.0F, -30.0F};
-    /** 俯仰旋转中心（主体组 main 的 origin；俯仰动画待实现） */
+    /** 俯仰旋转中心（俯仰分组 main 的 origin：bb (0,7,0) → Java (0, 17, 0)） */
     private static final float[] PIVOT_PX = {0.0F, 17.0F, 0.0F};
+
+    /** 俯仰限幅（用户给定）：俯角 25°、仰角 60° */
+    @Override
+    protected float getPitchMaxDown() {
+        return 25.0F;
+    }
+
+    @Override
+    protected float getPitchMaxUp() {
+        return 60.0F;
+    }
 
     public EntityLightningTurret(World world) {
         super(world, TYPE);

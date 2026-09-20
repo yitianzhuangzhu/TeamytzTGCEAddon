@@ -66,6 +66,9 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     /** 开火前水平对准容差（度）：转向是限速的，转动过程中不开火，避免光束扫出去 */
     public static final float YAW_ALIGN_TOLERANCE = 5.0F;
 
+    /** 开火前俯仰对准容差（度） */
+    public static final float PITCH_ALIGN_TOLERANCE = 5.0F;
+
     /** 所属炮塔控制器(master)的位置 */
     protected BlockPos masterPos = null;
     /** 炮塔类型（必须与 TurretRegistry 注册的卡片类型、ItemTurretCard 的 NBT 一致） */
@@ -134,6 +137,19 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         return 8.0F;
     }
 
+    /**
+     * 最大仰角（度，正值；MC 语义 pitch 为负表示抬头，故实际限制区间是 [-俯仰上限, +俯角上限]）。
+     * 由用户按模型给出的俯仰数据设定。想"不设限制"就返回 90。
+     */
+    protected float getPitchMaxUp() {
+        return 90.0F;
+    }
+
+    /** 最大俯角（度，正值） */
+    protected float getPitchMaxDown() {
+        return 90.0F;
+    }
+
     @Override
     protected void initEntityAI() {
         // ===== 索敌（与 BMPT 同范式）=====
@@ -184,8 +200,10 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             float aimYaw = aimYawTo(target);
             this.turretYaw = approachAngle(this.turretYaw, aimYaw, getYawTurnSpeed());
             float aimPitch = aimPitchTo(aimPointOf(target));
+            // 俯仰限幅：模型只能转到用户给的角度范围（仰角 -> 负 pitch，俯角 -> 正 pitch）
             this.turretPitch = MathHelper.clamp(
-                    approachAngle(this.turretPitch, aimPitch, getPitchTurnSpeed()), -90.0F, 90.0F);
+                    approachAngle(this.turretPitch, aimPitch, getPitchTurnSpeed()),
+                    -getPitchMaxUp(), getPitchMaxDown());
         } else {
             this.turretYaw = lerpAngle(this.turretYaw, yawForFacing(dir), 0.15F);
             this.turretPitch = lerpFloat(this.turretPitch, 0.0F, 0.15F);
@@ -221,6 +239,11 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         }
         double range = getAttackRange();
         if (entity.getDistanceSq(this) > range * range) {
+            return false;
+        }
+        // 俯仰够不着的目标不锁定：锁定只会让炮塔空转抖动（同 BMPT）
+        float reqPitch = aimPitchTo(aimPointOf(entity));
+        if (reqPitch < -getPitchMaxUp() || reqPitch > getPitchMaxDown()) {
             return false;
         }
         if (entity instanceof IMob) {
@@ -409,6 +432,12 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             // 水平对准检查：转动过程中不开火（否则光束随炮塔扫出去）
             float aimYaw = aimYawTo(target);
             if (Math.abs(MathHelper.wrapDegrees(turretYaw - aimYaw)) > YAW_ALIGN_TOLERANCE) {
+                return;
+            }
+            // 俯仰对准检查：俯仰也在限速转动，未对准就开火会让光束脱离炮口指向
+            float aimPitch = aimPitchTo(aimPointOf(target));
+            float wantPitch = MathHelper.clamp(aimPitch, -getPitchMaxUp(), getPitchMaxDown());
+            if (Math.abs(MathHelper.wrapDegrees(turretPitch - wantPitch)) > PITCH_ALIGN_TOLERANCE) {
                 return;
             }
             if (!canEntityBeSeen(target)) {
