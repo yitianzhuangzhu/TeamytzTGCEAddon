@@ -207,7 +207,7 @@ static {
 10. **索敌用自研扫描 AI + `setMutexBits(0)`**（`EntityBaseTurret.TurretTargetSearchAI`）。
     原版 `EntityAINearestAttackableTarget`（含科技枪薄封装）走 `EntityPredicate` 且互斥位=1，
     在整合包里容易被别的 mod 的任务挡住，新炮塔一律用自研扫描。
-    另见 §13：DynamicStealth 会接管实体的攻击目标，**新炮塔的实体注册名必须加进它的
+    另见 §11 的「排查：炮塔不索敌 / 不开火」小节：DynamicStealth 会接管实体的攻击目标，**新炮塔的实体注册名必须加进它的
     "Entity-Specific Full Bypass" 名单**（BMPT/罗兰早已在名单内），代码侧有 `turretTarget` 兜底。
 11. **抽象基类的实例字段初始化器会冲掉 `initEntityAI()` 里的赋值**：`initEntityAI()` 是在
     `super()` 期间（`EntityLiving` 构造函数末尾）被调用的，而字段初始化器在 `super()` 之后执行。
@@ -237,7 +237,7 @@ static {
 ## 9. 待办与线索
 
 - `lang` 里已有 `tile.tgceaddon.wall_turret.name`（墙面炮塔 / Wall Turret），**代码中不存在** → 预留的炮塔位。
-- `ItemTurretUpgrade` 目前只有 `lead_computing`（运算卡片）一种；新炮塔若要专属升级卡，在此扩展 `TYPE_*` 常量 + `hasUpgrade` 分支。
+- `ItemTurretUpgrade` 现有四种：`lead_computing`（运算）/ `multi_beam`（多光束）/ `chain_boost`（连锁强化）/ `overload`（过载），详见 **§13**。
 - 弹药目前写死三种（炮弹/火箭/核火箭）；若新炮塔要用自己的弹药，建议在 `TurretBaseTileEntMaster` 里加
   「按 ItemStack 模板匹配」的通用方法，而不是每种弹药再加一对 `has/consume`。
 
@@ -495,5 +495,62 @@ tgceaddon:lightning_turret
 转换器把该旋转烘焙进元素坐标后：炮管朝 −Z（与其它塔一致），发射端面由 bb z=−12 移到 z=−18，
 炮口随之由 Java (0, 14.5, −12) 改为 **(0, 13, −18)**。
 若实测激光束出射端不对，改 `EntityLaserTurret.MUZZLE_PX` 一个常量即可。
+
+---
+
+## 13. 炮塔升级卡（0.26.0）
+
+### 卡片清单（`ItemTurretUpgrade.TYPE_*`）
+
+| 常量 | 值 | 适用炮塔 | 效果 |
+|---|---|---|---|
+| `TYPE_LEAD_COMPUTING` | `lead_computing` | BMPT / 罗兰 | 旧有卡片：提前量计算；罗兰再叠"有核弹→核弹变体" |
+| `TYPE_MULTI_BEAM` | `multi_beam` | 激光炮塔 | 单发 1 束 → **3 束平行光束** |
+| `TYPE_CHAIN_BOOST` | `chain_boost` | 闪电炮塔 | 连锁目标 4 → **8** |
+| `TYPE_OVERLOAD` | `overload` | 激光 Mk.1 | 射击间隔 5t → **20t**、命中爆炸 1.5 → **3.0**、**摧毁软方块** |
+
+四张卡都是同一个物品类、用 NBT/子类型区分，物品注册名共用 `turret_upgrade`；
+tooltip 语言键 `item.tgceaddon.turret_upgrade.<type>.tip`（见 `lang/en_us.lang`、`lang/zh_cn.lang`）。
+
+### 卡片怎么生效（链路）
+
+1. GUI 里放进基座 **槽位 19 = `TurretBaseTileEntMaster.SLOT_UPGRADE`**（`SlotTurretUpgrade` 只接受本模组的升级卡）；
+2. 炮塔实体通过 `EntityBaseTurret.hasUpgrade(type)` → `master.hasUpgrade(type)` 查询，**每发实时判定**，
+   因此**插卡/拔卡立即生效，不需要拆塔重建、不需要重载**；
+3. 基座本身不认识具体类型，加新卡只要扩 `TYPE_*` 常量 + `hasUpgrade` 分支即可。
+
+### 各卡的实际改动点（改数值就改这些常量）
+
+| 炮塔 | 文件 | 常量 / 分支 |
+|---|---|---|
+| 激光炮塔（多光束） | `EntityLaserTurret` | `MULTI_BEAM_COUNT = 3`（束数）、`MULTI_BEAM_SPACING = 0.22`（相邻光束横向间距，格）；`fireWeapon` 里 `beams = hasUpgrade(TYPE_MULTI_BEAM) ? MULTI_BEAM_COUNT : 1`，偏移沿**水平垂线**，**每束各自重新对准目标**（不是平行光束） |
+| 闪电炮塔（连锁强化） | `EntityLightningTurret` | `CHAIN_TARGETS_UPGRADED = 8`；未升级时用 `CHAIN_TARGETS = TeslaProjectile.CHAIN_TARGETS`（上游 = 4），后续跳伤害沿用 techguns `CHAIN_DAMAGE_FACTOR = 0.75` |
+| 激光 Mk.1（过载） | `EntityLaserTurretMark1` | `FIRE_COOLDOWN_OVERLOAD = 20`（tick，覆盖 `getFireCooldown()`）；`POWER_PER_SHOT = 100` RF 不变；`fireWeapon` 里按 `overload` 选弹种 |
+
+### 弹种差异（命中效果）
+
+| 弹种（`entities/projectiles/`） | 爆炸强度 | 是否破坏方块 | 用在哪 |
+|---|---|---|---|
+| `TurretLaserBeamProjectile` | `HIT_EXPLOSION_STRENGTH = 1.5F` | 否（`isSmashing=false`、不点火） | 激光炮塔、激光 Mk.1 普通模式 |
+| `TurretOverloadLaserBeamProjectile` | `OVERLOAD_EXPLOSION_STRENGTH = 3.0F` | **是**：命中原点 3×3 内硬度 ≤ `SMASH_MAX_HARDNESS = 1.0F` 的非流体方块（徒手可挖：泥土/沙子/树叶/玻璃…） | 激光 Mk.1 + 过载卡 |
+
+- 爆炸一律用 `world.newExplosion(shooter, x, y, z, strength, /*flaming=*/false, /*smashing=*/false)`；
+  方块的破坏**单独由 `smashSoftBlocks()` 做**（`destroyBlock(pos, false)`，逐个判定硬度），
+  所以爆炸强度调大不会顺带炸掉石头/基岩，也不会点火。
+- `getHitExplosionStrength()` / `shouldSmashBlocks()` 是**虚方法且都是常量返回**，
+  可以安全地在 `LaserProjectile`（hitscan，构造函数里就 trace）**构造期间**被调用。
+- `smashSoftBlocks()` 扫的是**命中方块周围 3×3×3**（`pos.add(-1..1)`），`hardness < 0`（基岩等）
+  与流体直接跳过 —— 想扩大/缩小范围改那里面的循环半径。
+
+### 新增一张升级卡的清单
+
+1. `ItemTurretUpgrade` 加 `TYPE_*` 常量，并在 `createUpgrade` / 名称解析处挂上它；
+2. `lang/en_us.lang`、`lang/zh_cn.lang`：`item.tgceaddon.turret_upgrade.<type>.name` + `.tip`；
+3. `ModCreativeTabs` 里加一行 `items.add(ItemTurretUpgrade.createUpgrade(...))`；
+4. 目标炮塔实体在 `fireWeapon()` / `getFireCooldown()` 里加 `hasUpgrade(TYPE_*)` 分支；
+5. 基座、GUI、容器**都不用改**（槽位 19 与 `hasUpgrade` 是通用的）。
+
+> 兼容性：升级卡判定完全不涉及弹药，**弹药槽（0–17）现在四座新炮塔都不消耗**，
+> 只吃 RF（`POWER_PER_SHOT`：激光 50 / Mk.1 100 / 闪电 60），能量不足一律不开火。
 
 
