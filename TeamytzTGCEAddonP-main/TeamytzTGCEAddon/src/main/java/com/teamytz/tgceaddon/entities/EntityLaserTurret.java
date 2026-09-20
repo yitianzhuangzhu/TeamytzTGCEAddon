@@ -10,7 +10,6 @@ import net.minecraft.world.World;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.LaserProjectile;
-import com.teamytz.tgceaddon.item.ItemTurretUpgrade;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 
 /**
@@ -50,7 +49,7 @@ public class EntityLaserTurret extends EntityBaseTurret {
     /** 每次射击消耗的 RF（0.24.0 起由"能量单元弹药"改为消耗机器 RF；数值可按需调整） */
     public static final int POWER_PER_SHOT = 50;
 
-    /** 装了"多重光束卡"后一次射出的光束数（多道光束） */
+    /** 装了炮塔升级卡后一次射出的光束数（多道光束） */
     public static final int MULTI_BEAM_COUNT = 3;
     /** 多光束之间的横向间距（格）：各束从略微错开的起点**各自瞄准目标**，所以都会命中，只是看起来是多道光束 */
     public static final double MULTI_BEAM_SPACING = 0.22D;
@@ -113,9 +112,9 @@ public class EntityLaserTurret extends EntityBaseTurret {
         if (master == null || !master.consumeTurretPower(POWER_PER_SHOT)) {
             return false;
         }
-        // 升级卡"多重光束卡"：一次射出多道光束（各束从略微错开的起点**各自瞄准目标**，
+        // 炮塔升级卡：一次射出多道光束（各束从略微错开的起点**各自瞄准目标**，
         // 所以都会命中，视觉上是多道光束而不是散弹打偏）
-        int beams = hasUpgrade(ItemTurretUpgrade.TYPE_MULTI_BEAM) ? MULTI_BEAM_COUNT : 1;
+        int beams = hasUpgrade() ? MULTI_BEAM_COUNT : 1;
         Vec3d aim = aimPointOf(target);
         double[] muzzle = muzzlePos(MUZZLE_PX, PIVOT_PX);
 

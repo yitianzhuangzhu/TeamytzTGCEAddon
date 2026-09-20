@@ -2,7 +2,6 @@ package com.teamytz.tgceaddon.init;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.item.ItemBlueprint;
-import com.teamytz.tgceaddon.item.ItemTurretUpgrade;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -63,20 +62,12 @@ public class ModCreativeTabs
             rolandCard.setTagCompound(new NBTTagCompound());
             rolandCard.getTagCompound().setString("turretType", "roland");
             items.add(rolandCard);
-            // 运算卡片（放入炮塔升级槽,炮塔计算移动目标提前量）
-            items.add(ItemTurretUpgrade.createUpgrade(ItemTurretUpgrade.TYPE_LEAD_COMPUTING));
+            // 炮塔升级卡(turretUpgrade)是单一通用卡,已由 setCreativeTab 自动进入本物品栏,无需手动添加
             // ===== 0.21.0 新炮塔卡片（模型/贴图已接入；武器与俯仰待实现）=====
             items.add(createTurretCard("turret"));
             items.add(createTurretCard("laser_turret"));
             items.add(createTurretCard("laser_turret_mk1"));
             items.add(createTurretCard("lightning_turret"));
-            // ===== 0.26.0 炮塔专属升级卡 =====
-            // 多重光束卡:激光炮塔一次射出多道光束
-            items.add(ItemTurretUpgrade.createUpgrade(ItemTurretUpgrade.TYPE_MULTI_BEAM));
-            // 连锁增幅卡:闪电炮塔连锁目标数增加
-            items.add(ItemTurretUpgrade.createUpgrade(ItemTurretUpgrade.TYPE_CHAIN_BOOST));
-            // 过载卡:激光炮塔 Mk.1 射击间隔增大、爆炸更强、破坏徒手可挖的软方块
-            items.add(ItemTurretUpgrade.createUpgrade(ItemTurretUpgrade.TYPE_OVERLOAD));
         }
 
         /** 生成带 turretType NBT 的炮塔卡片（卡片槽放入后生成对应炮塔实体）

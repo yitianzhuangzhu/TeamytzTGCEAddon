@@ -5,7 +5,7 @@ import net.minecraft.world.World;
 import techguns.entities.projectiles.EnumBulletFirePos;
 
 /**
- * 过载激光光束（激光炮塔 Mk.1 装上"过载卡"后使用，0.26.0 新增）。
+ * 过载激光光束（激光炮塔 Mk.1 装上炮塔升级卡后使用）。
  *
  * 与 {@link TurretLaserBeamProjectile} 的唯一区别是爆炸参数（其余逻辑全部继承）：
  * - 爆炸强度 3.0（普通弹是 1.5）

@@ -784,12 +784,14 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     }
 
     /**
-     * 升级槽里是否装了指定类型的升级卡（见 {@code ItemTurretUpgrade.TYPE_*}）。
-     * 升级槽只有一个，因此三种专属卡与"运算卡片"互斥。
+     * 升级槽里是否装了炮塔升级卡。
+     *
+     * 升级卡是**单一通用卡**（0.26.1 起）：装了卡就由本实体自行解锁它的专属强化，
+     * 具体解锁什么由各子类的 {@code fireWeapon()/getFireCooldown()/getAimPoint()} 决定。
      */
-    protected boolean hasUpgrade(String type) {
+    protected boolean hasUpgrade() {
         TurretBaseTileEntMaster master = getMasterTile();
-        return master != null && master.hasUpgrade(type);
+        return master != null && master.hasUpgrade();
     }
 
     // ==================================================================

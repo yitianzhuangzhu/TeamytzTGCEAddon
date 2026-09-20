@@ -280,7 +280,7 @@ public class ModEntities
 
         TGCEAddon.getLogger().info("turret_laser_beam 实体注册完成");
 
-        // 过载激光光束（Mk.1 装"过载卡"后使用：爆炸更强 + 破坏徒手可挖的软方块）
+        // 过载激光光束（Mk.1 装炮塔升级卡后使用：爆炸更强 + 破坏徒手可挖的软方块）
         EntityRegistry.registerModEntity(
             new ResourceLocation(TGCEAddon.MODID, "turret_overload_laser_beam"),
             TurretOverloadLaserBeamProjectile.class,

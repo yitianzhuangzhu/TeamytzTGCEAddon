@@ -48,7 +48,8 @@
   - ⚠ `InventoryUtil.canConsumeItem(...)` **返回 0 表示"弹药足够"**，所以判定写 `<= 0`（历史上写反过一次）。
 - 索敌开关：`attackAnimals`（GUI 按钮）、`getPvpSetting()`（0=不打玩家 / 4=打其他玩家）、
   `isPlayerPlaced()`（false=自然结构/模组放置，视为敌对建筑打所有玩家）、`getOwner()`。
-- 升级：`hasUpgrade(ItemTurretUpgrade.TYPE_LEAD_COMPUTING)`（运算卡片，门控提前量计算与核弹变体）。
+- 升级：`hasUpgrade()`（升级槽里有没有炮塔升级卡）。**升级卡不区分类型**（0.26.1 起为单一通用卡），
+  插上后由各炮塔自己解锁专属强化，详见 §13。
 - 基座渲染：`RenderTurretBase` + `models/block/turretbase_model.json` + `textures/blocks/turretbase_texture.png`
   —— 走 `BlockbenchJsonModel`（JSON 路线，与炮塔本体的 Java 模型路线不同）。
 
@@ -237,7 +238,7 @@ static {
 ## 9. 待办与线索
 
 - `lang` 里已有 `tile.tgceaddon.wall_turret.name`（墙面炮塔 / Wall Turret），**代码中不存在** → 预留的炮塔位。
-- `ItemTurretUpgrade` 现有四种：`lead_computing`（运算）/ `multi_beam`（多光束）/ `chain_boost`（连锁强化）/ `overload`（过载），详见 **§13**。
+- `ItemTurretUpgrade` 是**单一通用升级卡**（无子类型）：装上即解锁当场炮塔的专属强化，详见 **§13**。
 - 弹药目前写死三种（炮弹/火箭/核火箭）；若新炮塔要用自己的弹药，建议在 `TurretBaseTileEntMaster` 里加
   「按 ItemStack 模板匹配」的通用方法，而不是每种弹药再加一对 `has/consume`。
 
@@ -498,41 +499,46 @@ tgceaddon:lightning_turret
 
 ---
 
-## 13. 炮塔升级卡（0.26.0）
+## 13. 炮塔升级卡（0.26.1：单一通用卡）
 
-### 卡片清单（`ItemTurretUpgrade.TYPE_*`）
+### 设计：一张卡，谁装谁解锁
 
-| 常量 | 值 | 适用炮塔 | 效果 |
-|---|---|---|---|
-| `TYPE_LEAD_COMPUTING` | `lead_computing` | BMPT / 罗兰 | 旧有卡片：提前量计算；罗兰再叠"有核弹→核弹变体" |
-| `TYPE_MULTI_BEAM` | `multi_beam` | 激光炮塔 | 单发 1 束 → **3 束平行光束** |
-| `TYPE_CHAIN_BOOST` | `chain_boost` | 闪电炮塔 | 连锁目标 4 → **8** |
-| `TYPE_OVERLOAD` | `overload` | 激光 Mk.1 | 射击间隔 5t → **20t**、命中爆炸 1.5 → **3.0**、**摧毁软方块** |
+`turret_upgrade`（`ItemTurretUpgrade`）**只有一个物品、不分子类型**。
+（0.26.0 曾用 NBT `upgradeType` 分四种卡，0.26.1 取消——不需要不同版本的卡。）
+把卡放进炮塔基座的升级槽后，**由当场那座炮塔自己解锁它的专属强化**：
 
-四张卡都是同一个物品类、用 NBT/子类型区分，物品注册名共用 `turret_upgrade`；
-tooltip 语言键 `item.tgceaddon.turret_upgrade.<type>.tip`（见 `lang/en_us.lang`、`lang/zh_cn.lang`）。
+| 炮塔 | 装了升级卡后解锁 |
+|---|---|
+| 激光炮塔 | 一次射出 `MULTI_BEAM_COUNT = 3` 道光束（未装 = 1 道） |
+| 闪电炮塔 | 连锁目标数 4 → `CHAIN_TARGETS_UPGRADED = 8` |
+| 激光炮塔 Mk.1 | 改用过载弹：射击间隔 `FIRE_COOLDOWN_OVERLOAD = 20` tick、爆炸 3.0、破坏徒手可挖的方块 |
+| BMPT | 瞄准点改算移动目标提前量（`getAimPoint`） |
+| 罗兰 | 同样是"有核弹 → 核导弹变体"的门控（原有逻辑不变） |
+| 普通炮塔 | 无升级效果（没有武器，留待实现） |
 
-### 卡片怎么生效（链路）
+### 判定链路
 
-1. GUI 里放进基座 **槽位 19 = `TurretBaseTileEntMaster.SLOT_UPGRADE`**（`SlotTurretUpgrade` 只接受本模组的升级卡）；
-2. 炮塔实体通过 `EntityBaseTurret.hasUpgrade(type)` → `master.hasUpgrade(type)` 查询，**每发实时判定**，
-   因此**插卡/拔卡立即生效，不需要拆塔重建、不需要重载**；
-3. 基座本身不认识具体类型，加新卡只要扩 `TYPE_*` 常量 + `hasUpgrade` 分支即可。
+1. GUI 放入 **槽位 19 = `TurretBaseTileEntMaster.SLOT_UPGRADE`**（`SlotTurretUpgrade` 只接受 `ItemTurretUpgrade`）；
+2. `EntityBaseTurret.hasUpgrade()` → `TurretBaseTileEntMaster.hasUpgrade()` → `ItemTurretUpgrade.isUpgrade(stack)`
+   —— 判定就是 `instanceof ItemTurretUpgrade`，**不看 NBT**；
+3. **每发实时查询** → 插卡/拔卡立即生效，不需要拆塔重建、不需要重载；
+4. 基座 / GUI / 容器都不认识"具体效果"，所以**给某座炮塔加升级效果只需要改那座炮塔实体**，基座侧零改动。
 
-### 各卡的实际改动点（改数值就改这些常量）
+### 各炮塔的效果改动点（改数值就改这些常量）
 
 | 炮塔 | 文件 | 常量 / 分支 |
 |---|---|---|
-| 激光炮塔（多光束） | `EntityLaserTurret` | `MULTI_BEAM_COUNT = 3`（束数）、`MULTI_BEAM_SPACING = 0.22`（相邻光束横向间距，格）；`fireWeapon` 里 `beams = hasUpgrade(TYPE_MULTI_BEAM) ? MULTI_BEAM_COUNT : 1`，偏移沿**水平垂线**，**每束各自重新对准目标**（不是平行光束） |
+| 激光炮塔（多光束） | `EntityLaserTurret` | `MULTI_BEAM_COUNT = 3`（束数）、`MULTI_BEAM_SPACING = 0.22`（相邻光束横向间距，格）；`fireWeapon` 里 `beams = hasUpgrade() ? MULTI_BEAM_COUNT : 1`，偏移沿**水平垂线**，**每束各自重新对准目标**（不是平行光束） |
 | 闪电炮塔（连锁强化） | `EntityLightningTurret` | `CHAIN_TARGETS_UPGRADED = 8`；未升级时用 `CHAIN_TARGETS = TeslaProjectile.CHAIN_TARGETS`（上游 = 4），后续跳伤害沿用 techguns `CHAIN_DAMAGE_FACTOR = 0.75` |
-| 激光 Mk.1（过载） | `EntityLaserTurretMark1` | `FIRE_COOLDOWN_OVERLOAD = 20`（tick，覆盖 `getFireCooldown()`）；`POWER_PER_SHOT = 100` RF 不变；`fireWeapon` 里按 `overload` 选弹种 |
+| 激光 Mk.1（过载） | `EntityLaserTurretMark1` | `FIRE_COOLDOWN_OVERLOAD = 20`（tick，覆盖 `getFireCooldown()`）；`POWER_PER_SHOT = 100` RF 不变；`fireWeapon` 里按 `hasUpgrade()` 选弹种 |
+| BMPT / 罗兰（提前量） | `EntityBMPTTurret.getAimPoint` / `EntityRolandTurret` | `master.hasUpgrade()` 为真才算提前量；罗兰另用它门控核弹变体 |
 
 ### 弹种差异（命中效果）
 
 | 弹种（`entities/projectiles/`） | 爆炸强度 | 是否破坏方块 | 用在哪 |
 |---|---|---|---|
 | `TurretLaserBeamProjectile` | `HIT_EXPLOSION_STRENGTH = 1.5F` | 否（`isSmashing=false`、不点火） | 激光炮塔、激光 Mk.1 普通模式 |
-| `TurretOverloadLaserBeamProjectile` | `OVERLOAD_EXPLOSION_STRENGTH = 3.0F` | **是**：命中原点 3×3 内硬度 ≤ `SMASH_MAX_HARDNESS = 1.0F` 的非流体方块（徒手可挖：泥土/沙子/树叶/玻璃…） | 激光 Mk.1 + 过载卡 |
+| `TurretOverloadLaserBeamProjectile` | `OVERLOAD_EXPLOSION_STRENGTH = 3.0F` | **是**：命中原点 3×3 内硬度 ≤ `SMASH_MAX_HARDNESS = 1.0F` 的非流体方块（徒手可挖：泥土/沙子/树叶/玻璃…） | 激光 Mk.1 + 升级卡 |
 
 - 爆炸一律用 `world.newExplosion(shooter, x, y, z, strength, /*flaming=*/false, /*smashing=*/false)`；
   方块的破坏**单独由 `smashSoftBlocks()` 做**（`destroyBlock(pos, false)`，逐个判定硬度），
@@ -542,15 +548,18 @@ tooltip 语言键 `item.tgceaddon.turret_upgrade.<type>.tip`（见 `lang/en_us.l
 - `smashSoftBlocks()` 扫的是**命中方块周围 3×3×3**（`pos.add(-1..1)`），`hardness < 0`（基岩等）
   与流体直接跳过 —— 想扩大/缩小范围改那里面的循环半径。
 
-### 新增一张升级卡的清单
+### 给某座炮塔新增/修改升级效果
 
-1. `ItemTurretUpgrade` 加 `TYPE_*` 常量，并在 `createUpgrade` / 名称解析处挂上它；
-2. `lang/en_us.lang`、`lang/zh_cn.lang`：`item.tgceaddon.turret_upgrade.<type>.name` + `.tip`；
-3. `ModCreativeTabs` 里加一行 `items.add(ItemTurretUpgrade.createUpgrade(...))`；
-4. 目标炮塔实体在 `fireWeapon()` / `getFireCooldown()` 里加 `hasUpgrade(TYPE_*)` 分支；
-5. 基座、GUI、容器**都不用改**（槽位 19 与 `hasUpgrade` 是通用的）。
+1. 在该炮塔实体里调 `hasUpgrade()` 分支（`fireWeapon()` / `getFireCooldown()` / `getAimPoint()` 等）；
+2. 数值提成 `public static final` 常量，方便调参；
+3. **物品、语言键、创造栏都不用动**：卡是通用的，`ItemTurretUpgrade` 已通过 `setCreativeTab`
+   自动进入本模组物品栏（同一物品不会重复显示）；
+4. 若效果需要新弹种：新增实体（`ModEntities` 下一个空闲 id ≥ 3020）+ `ClientProxy` 渲染器 + 弹药/图纸逻辑。
 
-> 兼容性：升级卡判定完全不涉及弹药，**弹药槽（0–17）现在四座新炮塔都不消耗**，
-> 只吃 RF（`POWER_PER_SHOT`：激光 50 / Mk.1 100 / 闪电 60），能量不足一律不开火。
+### 兼容性
+
+- **0.26.0 的旧卡依旧有效**：判定是 `instanceof`，旧卡上的 `upgradeType` NBT 被忽略；
+- 升级卡判定完全不涉及弹药：**弹药槽（0–17）四座新炮塔都不消耗**，只吃 RF
+  （`POWER_PER_SHOT`：激光 50 / Mk.1 100 / 闪电 60），能量不足一律不开火。
 
 

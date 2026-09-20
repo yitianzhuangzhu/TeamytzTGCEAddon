@@ -354,7 +354,7 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
         // 调试(每 60 tick):无论弹药是否充足都输出输入槽状态,区分"没弹药"与"AI 未到达发射"
         if (TGCEAddon.DEBUG_IR && this.ticksExisted % 60 == 0) {
             ItemStack nukeRef = techguns.TGItems.ROCKET_NUKE;
-            boolean upgradeOk = master.hasUpgrade(com.teamytz.tgceaddon.item.ItemTurretUpgrade.TYPE_LEAD_COMPUTING);
+            boolean upgradeOk = master.hasUpgrade();
             StringBuilder sb = new StringBuilder("[罗兰][调试] 升级卡=" + upgradeOk
                     + " ROCKET_NUKE参考="
                     + (nukeRef.isEmpty() ? "空" : nukeRef.getItem().getRegistryName() + "@" + nukeRef.getItemDamage())
@@ -376,7 +376,7 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
         }
         // 弹药选择:有核火箭且安装了炮塔升级卡 → 发射核导弹变体;否则普通火箭
         // (升级卡门控:没有升级卡即使装了核弹也只能发射普通导弹)
-        boolean upgradeOk = master.hasUpgrade(com.teamytz.tgceaddon.item.ItemTurretUpgrade.TYPE_LEAD_COMPUTING);
+        boolean upgradeOk = master.hasUpgrade();
         boolean nuke = upgradeOk && master.hasNukeAmmo();
         // 关键修复:先检查能量与弹药是否充足,不足则不消耗任何东西。
         // 旧逻辑先消耗 300 能量再检查弹药,无弹药时会每 tick 白耗能量直到耗尽,

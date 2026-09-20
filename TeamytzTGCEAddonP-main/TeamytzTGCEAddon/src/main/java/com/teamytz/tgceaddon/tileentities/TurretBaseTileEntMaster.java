@@ -292,10 +292,13 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
     }
 
     /**
-     * 升级槽中是否安装了指定类型的升级卡
+     * 升级槽里是否装了炮塔升级卡
+     *
+     * 升级卡不区分类型（0.26.1 起为单一通用卡）：装了卡，就由当场那座炮塔
+     * 自行解锁它的专属强化（见 ItemTurretUpgrade 类注释）。
      */
-    public boolean hasUpgrade(String type) {
-        return com.teamytz.tgceaddon.item.ItemTurretUpgrade.getUpgradeType(getUpgrade()).equals(type);
+    public boolean hasUpgrade() {
+        return com.teamytz.tgceaddon.item.ItemTurretUpgrade.isUpgrade(getUpgrade());
     }
 
     // ===== GUI 按钮事件（科技枪 PacketGuiButtonClick -> tile.buttonClicked）=====

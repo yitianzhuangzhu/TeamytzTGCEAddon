@@ -372,14 +372,14 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity {
 
     /**
      * 计算实际瞄准点:
-     * - 未安装运算卡片:目标当前位置(中心+眼高)
-     * - 安装运算卡片(lead_computing):计算移动目标提前量——
+     * - 未安装炮塔升级卡:目标当前位置(中心+眼高)
+     * - 安装炮塔升级卡:计算移动目标提前量——
      *   按炮弹飞行时间预测目标未来位置(迭代两次收敛),朝提前量位置开火,
      *   解决机炮对空中移动目标"永远打不中"的问题
      */
     private Vec3d getAimPoint(EntityLivingBase target) {
         TurretBaseTileEntMaster master = getMasterTile();
-        if (master == null || !master.hasUpgrade(com.teamytz.tgceaddon.item.ItemTurretUpgrade.TYPE_LEAD_COMPUTING)) {
+        if (master == null || !master.hasUpgrade()) {
             return new Vec3d(target.posX, target.posY + target.getEyeHeight(), target.posZ);
         }
         // 预测:目标当前位置 + 目标速度 × 炮弹飞行时间(距离/弹速)

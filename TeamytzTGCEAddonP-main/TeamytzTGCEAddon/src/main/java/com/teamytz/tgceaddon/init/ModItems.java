@@ -124,7 +124,7 @@ public class ModItems
                 new CommandLineMissileProjectileNuke.Factory());
         commandLineMissileLauncher = registerItem(
                 new ItemCommandLineMissileLauncher("command_line_missile_launcher", cmdSelector));
-        // 注册炮塔升级卡(运算卡片等,通过 NBT 区分类型)
+        // 注册炮塔升级卡(单一通用卡片:装入升级槽即解锁当前炮塔的专属强化)
         turretUpgrade = registerItem(new ItemTurretUpgrade("turret_upgrade"));
         // 注册红外热追踪导弹发射器(两段式锁定发射)
         ProjectileSelector<IRMissileProjectile> irSelector =

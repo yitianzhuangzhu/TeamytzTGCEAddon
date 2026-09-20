@@ -11,7 +11,6 @@ import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.TurretOverloadLaserBeamProjectile;
-import com.teamytz.tgceaddon.item.ItemTurretUpgrade;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
 
 /**
@@ -40,7 +39,7 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
     private static final float SPEED = 100.0f;
     private static final int TTL = 7;
     private static final int FIRE_COOLDOWN = 5;
-    /** 装了"过载卡"后的射击间隔（tick）：间隔增大（射得更慢），换取更强爆炸与破坏软方块的能力 */
+    /** 装了炮塔升级卡后的射击间隔（tick）：间隔增大（射得更慢），换取更强爆炸与破坏软方块的能力 */
     public static final int FIRE_COOLDOWN_OVERLOAD = 20;
     private static final float DROP_START = 96.0f;
     private static final float DROP_END = 160.0f;
@@ -90,8 +89,8 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
 
     @Override
     protected int getFireCooldown() {
-        // 升级卡"过载卡"：射击间隔增大（更慢），换取更强的爆炸与破坏软方块的能力
-        return hasUpgrade(ItemTurretUpgrade.TYPE_OVERLOAD) ? FIRE_COOLDOWN_OVERLOAD : FIRE_COOLDOWN;
+        // 炮塔升级卡：射击间隔增大（更慢），换取更强的爆炸与破坏软方块的能力
+        return hasUpgrade() ? FIRE_COOLDOWN_OVERLOAD : FIRE_COOLDOWN;
     }
 
     @Override
@@ -101,8 +100,8 @@ public class EntityLaserTurretMark1 extends EntityBaseTurret {
         if (master == null || !master.consumeTurretPower(POWER_PER_SHOT)) {
             return false;
         }
-        // 升级卡"过载卡"：本次射击使用过载弹（爆炸更强 + 破坏徒手可挖的软方块）
-        boolean overload = hasUpgrade(ItemTurretUpgrade.TYPE_OVERLOAD);
+        // 炮塔升级卡：本次射击使用过载弹（爆炸更强 + 破坏徒手可挖的软方块）
+        boolean overload = hasUpgrade();
         // 弹道方向：**两束必须保持平行**（本塔的设计），但整组以"两炮口中点 → 目标"的方向为准，
         // 这样平行光束对正对目标中心，而不是各打各的（两门相距约 1.9 格）
         Vec3d aim = aimPointOf(target);
