@@ -12,6 +12,7 @@ import com.teamytz.tgceaddon.item.ItemTurretCard;
 import com.teamytz.tgceaddon.item.ItemTurretUpgrade;
 import com.teamytz.tgceaddon.item.ItemTurretShell;
 import com.teamytz.tgceaddon.item.weapon.ItemTestPistol;
+import com.teamytz.tgceaddon.item.weapon.ItemTestBeamer;
 import com.teamytz.tgceaddon.item.weapon.ItemChainsword;
 import com.teamytz.tgceaddon.item.weapon.ItemBolter;
 import com.teamytz.tgceaddon.item.weapon.ItemThunderHammer;
@@ -88,6 +89,8 @@ public class ModItems
     public static Item flare;
     // 热诱弹发射器 - 右键生成热诱弹(200 红外热值),消耗热诱弹
     public static Item flareLauncher;
+    // 测试光束枪 - 右键换挡(击晕/击杀/挖掘),套 NDR 模型;模式基类 GenericGunModeBase 的首个实例
+    public static Item testBeamer;
 
     public static void init()
     {
@@ -144,6 +147,8 @@ public class ModItems
         flare = registerItem(new ItemFlare("flare"));
         // 注册热诱弹发射器(右键生成热诱弹,消耗热诱弹)
         flareLauncher = registerItem(new ItemFlareLauncher("flare_launcher"));
+        // 注册测试光束枪(0.29.0):右键换挡 击晕/击杀/挖掘,套科技枪 Nuclear Death Ray 的模型与贴图
+        testBeamer = registerItem(new ItemTestBeamer("test_beamer"));
     }
 
     @SubscribeEvent
@@ -249,6 +254,13 @@ public class ModItems
             {
                 ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(TGCEAddon.MODID + ":flare_launcher", "inventory"));
+            }
+            else if (item instanceof ItemTestBeamer)
+            {
+                // 与链锯剑同款：inventory 图标走 JSON 模型，实际持握/GUI 外观由
+                // ClientProxy.registerItemRenderers 里注册的 RenderGunBase90 + ModelNDR（NDR 模型）渲染
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":test_beamer", "inventory"));
             }
         }
     }

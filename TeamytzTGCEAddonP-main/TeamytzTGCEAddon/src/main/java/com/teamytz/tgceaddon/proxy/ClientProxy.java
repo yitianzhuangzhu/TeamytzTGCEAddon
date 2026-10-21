@@ -40,6 +40,7 @@ import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectileNuke;
 import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.TurretOverloadLaserBeamProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.ModeBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectileNuke;
 import com.teamytz.tgceaddon.init.ModItems;
 import com.teamytz.tgceaddon.item.ItemStormShield;
@@ -68,6 +69,8 @@ import techguns.client.render.item.RenderGunBase90;
 import techguns.client.render.fx.ScreenEffect;
 import techguns.client.render.entities.projectiles.RenderRocketProjectile;
 import techguns.client.models.guns.ModelGuidedMissileLauncher;
+import techguns.client.models.guns.ModelNDR;
+import techguns.client.render.entities.projectiles.RenderNDRProjectile;
 import techguns.client.render.AdditionalSlotRenderRegistry;
 import techguns.client.render.RenderAdditionalSlotItem;
 import com.teamytz.tgceaddon.client.models.armor.ModelElytraJetpack;
@@ -138,6 +141,11 @@ public class ClientProxy extends CommonProxy
         // 普通炮塔的两种炮弹（0.27.0）：用实体模型画弹丸本身（科技枪画火箭弹的那套做法）
         RenderingRegistry.registerEntityRenderingHandler(HEShellProjectile.class, RenderHEShellProjectile::new);
         RenderingRegistry.registerEntityRenderingHandler(APFSDSShellProjectile.class, RenderAPFSDSShellProjectile::new);
+
+        // 测试光束枪的弹丸（0.29.0）：子类是 NDRProjectile，直接复用科技枪的 NDR 光束渲染器
+        //（十字面片 + 螺旋缠绕带 + nukebeam.png 竖排 17 帧动画）
+        RenderingRegistry.registerEntityRenderingHandler(ModeBeamProjectile.class,
+                RenderNDRProjectile::new);
 
         TGCEAddon.getLogger().info("实体渲染器注册完成");
     }
@@ -257,6 +265,21 @@ public class ClientProxy extends CommonProxy
                                 {0f, 0f, -0.04f}
                         })
                         .setMuzzleFXPos3P(0.09f, -0.26f));
+
+        // 注册测试光束枪渲染器(0.29.0):直接套科技枪 Nuclear Death Ray 的模型与手持参数,
+        // 贴图也在 ItemTestBeamer 里指向 techguns:textures/guns/ndr.png
+        ItemRenderHack.registerItemRenderer(ModItems.testBeamer,
+                new RenderGunBase90(new ModelNDR(), 1)
+                        .setBaseTranslation(1f, -0.2f, RenderItemBase.SCALE * 1.5f - 0.09f)
+                        .setBaseScale(1.2f).setGUIScale(0.32f)
+                        .setMuzzleFx(ScreenEffect.muzzleFlashNukeBeam, 0f, 0.19f, -1.4f, 0.65f, 0f)
+                        .setTransformTranslations(new float[][]{
+                                {0.1f, 0.02f, -0.05f},   //First Person
+                                {-0.01f, 0.04f, 0.25f},  //Third Person
+                                {0.11f, -0.08f, 0.1f},   //GUI
+                                {0f, 0f, 0.15f},         //Ground
+                                {-0.23f, -0.08f, -0.05f} //frame
+                        }).setMuzzleFXPos3P(0.15f, -0.77f).setRecoilAnim(GunAnimation.swayRecoil, 0.025f, 0.75f));
 
         // 注册鞘翅喷气背包背部槽渲染(自定义模型,粒子喷口位置针对鞘翅飞行姿态修正)
         AdditionalSlotRenderRegistry.register(ModItems.elytraJetpack,

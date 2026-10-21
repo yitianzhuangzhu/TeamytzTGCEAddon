@@ -55,3 +55,11 @@ tile.tgceaddon.heat_source.name=Heat Source Test Block
 item.tgceaddon.flare.name=Flare
 item.tgceaddon.flare_launcher.name=Flare Launcher
 entity.tgceaddon.flare.name=Flare
+
+# ===== 0.29.0 Test beam gun (right-click to cycle modes) =====
+item.tgceaddon.test_beamer.name=Test Beam Gun
+item.tgceaddon.test_beamer.mode.stun=Stun
+item.tgceaddon.test_beamer.mode.kill=Kill
+item.tgceaddon.test_beamer.mode.mine=Mine
+item.tgceaddon.mode.current=Mode
+item.tgceaddon.mode.hint=Right-click to cycle mode

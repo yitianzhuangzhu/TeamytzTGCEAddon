@@ -17,6 +17,7 @@ import com.teamytz.tgceaddon.entities.projectiles.HEShellProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.OverloadGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.ModeBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectileNuke;
 import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
@@ -322,5 +323,20 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("he_shell_projectile / apfsds_shell_projectile 实体注册完成");
+
+        // 测试光束枪的弹丸（0.29.0）：NDRProjectile 子类，每 tick 重新对准射手并重新射线。
+        // update frequency 用 1：光束每 tick 都要重算终点，低频同步会看到"光束跟不上枪口"
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "mode_beam"),
+            ModeBeamProjectile.class,
+            "mode_beam",
+            3022,  // ID
+            TGCEAddon.MODID,
+            160,  // tracking range（光束射线长度 100 格）
+            1,  // update frequency
+            true  // 发送速度更新
+        );
+
+        TGCEAddon.getLogger().info("mode_beam 实体注册完成");
     }
 }

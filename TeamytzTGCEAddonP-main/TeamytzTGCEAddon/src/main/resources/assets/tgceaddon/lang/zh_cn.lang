@@ -55,3 +55,11 @@ tile.tgceaddon.heat_source.name=热源测试方块
 item.tgceaddon.flare.name=热诱弹
 item.tgceaddon.flare_launcher.name=热诱弹发射器
 entity.tgceaddon.flare.name=热诱弹
+
+# ===== 0.29.0 测试光束枪（右键换挡）=====
+item.tgceaddon.test_beamer.name=测试光束枪
+item.tgceaddon.test_beamer.mode.stun=击晕
+item.tgceaddon.test_beamer.mode.kill=击杀
+item.tgceaddon.test_beamer.mode.mine=挖掘
+item.tgceaddon.mode.current=当前档位
+item.tgceaddon.mode.hint=右键换挡
