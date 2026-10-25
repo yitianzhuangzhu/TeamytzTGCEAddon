@@ -37,6 +37,18 @@
 2. 弹丸寿命固定用 `NDRProjectile.BEAM_LIFETIME`(=10)，**不能**用 `getScaledTTL()`
    ——后者算的是 `ticksToLive / speed`，光束武器会算成 1。
 
+### 0.29.1 修复（裂纹 + 挖掘时长）
+
+* **裂纹不显示**：不能调 `World.sendBlockBreakProgress`。1.12.2 里它只遍历
+  `IWorldEventListener`（客户端世界才有），`WorldServer` 也**没有覆写**它 —— 服务端调用等于空转。
+  正解是自己遍历 `world.playerEntities` 发 `SPacketBlockBreakAnim(breakerId, pos, stage)`
+  （stage 0..9，-1 = 清除）。已封装成 `BeamBurnTracker.sendOverlay(...)`。
+* **低硬度方块一照就没**：射速 5 tick + 光束寿命 10 tick ⇒ 每 tick 有 **2 条光束同时命中**，
+  泥土（needed = 0.5×30 = 15 点）只要 5 tick 就碎，肉眼就是"没有挖掘时长"；石头
+  （45 点 → 15 tick）才有可感知的延迟。修法是给每个方块加 `MIN_BURN_TICKS = 12` 的下限
+  （点数够了还要等满 12 tick），裂纹进度取「点数进度」与「时间进度」里更慢的那个，
+  两者一致增长。此外 `needed` 改为**每次命中都按当前方块重算**，杜绝沿用上一块的可能。
+
 ---
 
 ## 0. 结论速览
