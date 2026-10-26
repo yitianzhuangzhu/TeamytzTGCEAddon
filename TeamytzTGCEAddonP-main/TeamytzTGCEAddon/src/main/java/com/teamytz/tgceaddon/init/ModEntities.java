@@ -6,6 +6,7 @@ import com.teamytz.tgceaddon.entities.EntityFlare;
 import com.teamytz.tgceaddon.entities.EntityLaserTurret;
 import com.teamytz.tgceaddon.entities.EntityLaserTurretMark1;
 import com.teamytz.tgceaddon.entities.EntityLightningTurret;
+import com.teamytz.tgceaddon.entities.EntityM1Turret;
 import com.teamytz.tgceaddon.entities.EntityMuzzleLight;
 import com.teamytz.tgceaddon.entities.EntityRolandTurret;
 import com.teamytz.tgceaddon.entities.EntityTurret;
@@ -338,5 +339,19 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("mode_beam 实体注册完成");
+
+        // M1 主战坦克炮塔（0.30.0）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "m1_turret"),
+            EntityM1Turret.class,
+            "m1_turret",
+            3023,  // ID
+            TGCEAddon.MODID,
+            128,   // tracking range
+            1,     // update frequency（炮塔每 tick 都要同步朝向/俯仰）
+            false  // 炮塔不移动，不需要速度更新
+        );
+
+        TGCEAddon.getLogger().info("m1_turret 实体注册完成");
     }
 }

@@ -46,6 +46,8 @@ public final class TurretRegistry {
         register("laser_turret", EntityLaserTurret::new);
         register("laser_turret_mk1", EntityLaserTurretMark1::new);
         register("lightning_turret", EntityLightningTurret::new);
+        // 0.30.0 M1 主战坦克炮塔（模型 models/Turret/M1，贴图 m1_abrams.png）
+        register("m1", EntityM1Turret::new);
     }
 
     private TurretRegistry() {

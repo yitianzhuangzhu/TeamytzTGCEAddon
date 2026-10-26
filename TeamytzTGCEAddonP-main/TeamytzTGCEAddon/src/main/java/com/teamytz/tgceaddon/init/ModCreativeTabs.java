@@ -71,6 +71,8 @@ public class ModCreativeTabs
             items.add(createTurretCard("laser_turret"));
             items.add(createTurretCard("laser_turret_mk1"));
             items.add(createTurretCard("lightning_turret"));
+            // 0.30.0 M1 主战坦克炮塔（HE/APFSDS 主炮，72 格射程）
+            items.add(createTurretCard("m1"));
         }
 
         /** 生成带 turretType NBT 的炮塔卡片（卡片槽放入后生成对应炮塔实体）

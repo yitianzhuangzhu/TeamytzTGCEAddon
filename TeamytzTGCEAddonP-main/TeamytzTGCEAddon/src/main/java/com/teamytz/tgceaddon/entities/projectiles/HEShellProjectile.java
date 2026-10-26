@@ -116,6 +116,30 @@ public class HEShellProjectile extends TurretShellProjectile {
         explodeAt(hit.x, hit.y, hit.z);
     }
 
+    // ===== 爆炸伤害/半径取值点（子类可覆写，做成"同机制不同数值"的变体，例如 M1 主炮的 HE）=====
+
+    /** 主半径内伤害 */
+    protected double getPrimaryDamage() {
+        return PRIMARY_DAMAGE;
+    }
+
+    /** 次级半径边缘伤害（中间线性插值） */
+    protected double getSecondaryDamage() {
+        return SECONDARY_DAMAGE;
+    }
+
+    protected double getPrimaryRadius() {
+        return PRIMARY_RADIUS;
+    }
+
+    protected double getSecondaryRadius() {
+        return SECONDARY_RADIUS;
+    }
+
+    protected double getBlockDamageFactor() {
+        return BLOCK_DAMAGE_FACTOR;
+    }
+
     protected void explodeAt(double x, double y, double z) {
         if (!this.world.isRemote) {
             // ===== 1. 爆炸外观（主）：科技枪的**火箭弹特效包**（与 Roland 导弹同一行调用）=====
@@ -140,7 +164,8 @@ public class HEShellProjectile extends TurretShellProjectile {
             // 不再叠加原版 Explosion：那会变成两份伤害、两次音效；
             // tnt 式的击退由 TGExplosion 的伤害源负责（knockbackMultiplier = 3）。
             TGExplosion blast = new TGExplosion(this.world, this.shooter, this, x, y, z,
-                    PRIMARY_DAMAGE, SECONDARY_DAMAGE, PRIMARY_RADIUS, SECONDARY_RADIUS, BLOCK_DAMAGE_FACTOR);
+                    getPrimaryDamage(), getSecondaryDamage(), getPrimaryRadius(), getSecondaryRadius(),
+                    getBlockDamageFactor());
             blast.setDmgSrc(this.getProjectileDamageSource());
             blast.doExplosion(false);   // 音效已人工播放，别放两遍
         } else {

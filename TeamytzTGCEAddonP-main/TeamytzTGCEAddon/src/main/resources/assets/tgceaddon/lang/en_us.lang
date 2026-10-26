@@ -27,6 +27,7 @@ item.tgceaddon.turret_card.turret=Basic Turret
 item.tgceaddon.turret_card.laser_turret=Laser Turret
 item.tgceaddon.turret_card.laser_turret_mk1=Laser Turret Mk.1
 item.tgceaddon.turret_card.lightning_turret=Lightning Turret
+item.tgceaddon.turret_card.m1=M1 Abrams Turret
 container.tgceaddon.turret_base=Turret Base
 item.tgceaddon.cannon_shell.name=Cannon Shell
 item.tgceaddon.overload_missile_launcher.name=Overload Guided Missile Launcher

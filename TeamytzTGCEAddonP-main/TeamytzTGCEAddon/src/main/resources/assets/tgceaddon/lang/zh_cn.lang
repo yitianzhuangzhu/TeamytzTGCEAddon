@@ -27,6 +27,7 @@ item.tgceaddon.turret_card.turret=基础炮塔
 item.tgceaddon.turret_card.laser_turret=激光炮塔
 item.tgceaddon.turret_card.laser_turret_mk1=激光炮塔 Mk.1
 item.tgceaddon.turret_card.lightning_turret=闪电炮塔
+item.tgceaddon.turret_card.m1=M1 主战坦克炮塔
 container.tgceaddon.turret_base=炮塔基座
 item.tgceaddon.cannon_shell.name=机炮炮弹
 item.tgceaddon.overload_missile_launcher.name=过载制导导弹发射器

@@ -258,6 +258,32 @@ static {
 | `laser_turret` | EntityLaserTurret | ModelLaserTurret | laser_turret.png | 128² | 仅模型/贴图/卡片 |
 | `laser_turret_mk1` | EntityLaserTurretMark1 | ModelLaserTurretMark1 | laser_turret_mark1.png | 256² | 仅模型/贴图/卡片 |
 | `lightning_turret` | EntityLightningTurret | ModelLightningTurret | lightning_turret.png | 128² | 仅模型/贴图/卡片 |
+| `m1` | EntityM1Turret | ModelM1Abrams | m1_abrams.png | 512² | **完整（0.30.0）：主炮 HE/APFSDS + 机枪，双武器独立瞄准** |
+
+`m1`（0.30.0）是本基类下第一座**双武器**炮塔，也是第一个**专用渲染器**的用例（其余四座用通用
+`RenderBaseTurret`）。它给基类补了两个钩子，其它多武器炮塔可直接复用：
+
+```java
+// EntityBaseTurret
+protected float getTargetPitchMaxUp()   { return getPitchMaxUp(); }
+protected float getTargetPitchMaxDown() { return getPitchMaxDown(); }
+```
+
+索敌时的俯仰筛选改用这两个值。M1 主炮只有 ±15°，若沿用主炮限幅，机枪的 +50° 就永远用不上
+（目标根本不会被锁定）；覆写成机枪范围后，云端/高空目标能被锁定，再由机枪去打。
+
+M1 的四条动画通道（模型 {@code renderM1(scale, mainPitch, mgYawRel, mgPitch, recoil)}）：
+
+| 通道 | 模型组 | 同步/驱动 |
+|---|---|---|
+| 炮塔水平 | 整体 `rotate(yawHead-180)` | 基类 `rotationYawHead` + 渲染器帧级补间 |
+| 主炮俯仰（±15°） | `mainweapon` | 基类 `TURRET_PITCH` |
+| 机枪方向机（相对炮塔） | `machinegun` 绕 Y | 实体自建 `MG_YAW` 数据参数（渲染时减去补间后的炮塔 yaw） |
+| 机枪高低（仰 50°/俯 15°） | `gun_main` | `MG_PITCH` |
+| 主炮后坐力 | `cannon_barrel.offsetZ` | `RECOIL`（开火置 1，6 tick 线性回零） |
+
+机枪炮口坐标比基类 `muzzlePos` 多两步（先绕 `gun_main` 高低轴、再绕 `machinegun` 方向轴，
+最后套用炮塔偏航 + 镜像），见 `EntityM1Turret.muzzlePosMachineGun()`。
 
 后四座走**新路径**，与 BMPT/罗兰各自独立实现不同：
 

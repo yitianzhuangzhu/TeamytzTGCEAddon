@@ -5,6 +5,7 @@ import com.teamytz.tgceaddon.client.models.armor.ModelStormShield;
 import com.teamytz.tgceaddon.client.models.machines.ModelLaserTurret;
 import com.teamytz.tgceaddon.client.models.machines.ModelLaserTurretMark1;
 import com.teamytz.tgceaddon.client.models.machines.ModelLightningTurret;
+import com.teamytz.tgceaddon.client.render.entities.RenderM1Turret;
 import com.teamytz.tgceaddon.client.models.machines.ModelTurret;
 import com.teamytz.tgceaddon.client.render.entities.RenderBMPTTurret;
 import com.teamytz.tgceaddon.client.render.entities.RenderBaseTurret;
@@ -25,6 +26,7 @@ import com.teamytz.tgceaddon.entities.EntityBMPTTurret;
 import com.teamytz.tgceaddon.entities.EntityLaserTurret;
 import com.teamytz.tgceaddon.entities.EntityLaserTurretMark1;
 import com.teamytz.tgceaddon.entities.EntityLightningTurret;
+import com.teamytz.tgceaddon.entities.EntityM1Turret;
 import com.teamytz.tgceaddon.entities.EntityMuzzleLight;
 import com.teamytz.tgceaddon.entities.EntityRolandTurret;
 import com.teamytz.tgceaddon.entities.EntityTurret;
@@ -131,6 +133,8 @@ public class ClientProxy extends CommonProxy
                 rm -> new RenderBaseTurret<>(rm, new ModelLaserTurretMark1(), tex("laser_turret_mark1"), EntityBaseTurret.RENDER_TRANSLATE_PX));
         RenderingRegistry.registerEntityRenderingHandler(EntityLightningTurret.class,
                 rm -> new RenderBaseTurret<>(rm, new ModelLightningTurret(), tex("lightning_turret"), EntityBaseTurret.RENDER_TRANSLATE_PX));
+        // M1 主战坦克炮塔（0.30.0）：专用渲染器（主炮俯仰 + 机枪方向机/高低 + 主炮后坐力 四通道）
+        RenderingRegistry.registerEntityRenderingHandler(EntityM1Turret.class, RenderM1Turret::new);
 
         // 激光炮塔 Mk.1 的光束弹丸：复用科技枪的激光光束渲染器（子类是 LaserProjectile，渲染器泛型兼容）
         RenderingRegistry.registerEntityRenderingHandler(TurretLaserBeamProjectile.class,

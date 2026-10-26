@@ -202,6 +202,20 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     }
 
     /**
+     * 索敌俯仰筛选用的上限/下限（度）。
+     *
+     * <p>默认与炮塔俯仰限幅相同。**多武器炮塔**（例如 M1 的机枪仰角 50°、主炮只有 15°）
+     * 应覆写成副武器的范围，否则主炮打不到的高空目标根本不会被锁定，副武器等于没有。</p>
+     */
+    protected float getTargetPitchMaxUp() {
+        return getPitchMaxUp();
+    }
+
+    protected float getTargetPitchMaxDown() {
+        return getPitchMaxDown();
+    }
+
+    /**
      * 模型俯仰符号（默认 +1）。
      *
      * 当俯仰分组自身带 180° 组旋转时（例如模型方向建反了、作者把整组绕 Y 转 180° 修正），
@@ -468,7 +482,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         }
         // 俯仰够不着的目标不锁定：锁定只会让炮塔空转抖动（同 BMPT）
         float reqPitch = aimPitchTo(aimPointOf(entity));
-        if (reqPitch < -getPitchMaxUp() || reqPitch > getPitchMaxDown()) {
+        if (reqPitch < -getTargetPitchMaxUp() || reqPitch > getTargetPitchMaxDown()) {
             return false;
         }
         if (entity instanceof IMob) {
