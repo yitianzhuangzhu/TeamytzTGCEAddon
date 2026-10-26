@@ -272,7 +272,7 @@ protected float getTargetPitchMaxDown() { return getPitchMaxDown(); }
 索敌时的俯仰筛选改用这两个值。M1 主炮只有 ±15°，若沿用主炮限幅，机枪的 +50° 就永远用不上
 （目标根本不会被锁定）；覆写成机枪范围后，云端/高空目标能被锁定，再由机枪去打。
 
-**0.30.1 两条踩坑记录**：
+**0.30.1 / 0.30.2 三条踩坑记录**：
 
 1. **子弹材质**：机枪弹丸最初用科技枪的 `AdvancedBulletProjectile`，它的渲染器绑的是
    `textures/entity/bullet_blue.png` → 打出来是**蓝色**弹丸。BMPT 机炮用的是
@@ -280,10 +280,18 @@ protected float getTargetPitchMaxDown() { return getPitchMaxDown(); }
    贴图是 `textures/entity/bullet1.png`（**黄色曳光**）。要"像 BMPT 那样"的普通子弹，直接用
    `techguns.entities.projectiles.GenericProjectile`，**不要**用 `AdvancedBulletProjectile`。
 2. **锚点随模型走**：实体锚点与渲染上移是一对，关系是
-   `anchor + (RENDER_TRANSLATE_PX − 模型底部y)/16 = 1`。
-   M1 模型重置后底部从 26 变成 **29**，而 `RENDER_TRANSLATE_PX` 在基类炮口换算里写死为 25，
-   所以 `EntityM1Turret.getAnchorHeight()` 改成 **1.25**（原 17/16）。
-   **每次重置模型都要重算这个数**，否则炮塔会陷进基座或浮空。
+   `anchor + (RENDER_TRANSLATE_PX − 模型底部y)/16 = 1`
+   （其它炮塔：底部 26 + 锚点 17/16 + 上移 25 = 1）。M1 最终模型底部 = **24** →
+   锚点 **0.9375**。**每次重置模型都要重算这个数**，否则炮塔会陷进基座或浮空。
+3. **算包围盒必须把旋转算进去**（0.30.2 的真凶）：M1 里 `cube_r17` 三轴都带旋转
+   （`setRotationAngle(r, 0.9634, 0.8468, -0.7294)`），按**未旋转**的盒子它伸到 y=29，
+   旋转后其实只到 24 以上。按 29 算锚点（1.25）会让整台车**浮空 5 像素（0.31 格）**。
+   正确做法：对每个盒子的 8 个角点套上 `Rz*Ry*Rx` 再累加父链的旋转点与旋转，
+   取变换后的 y 最大值。工作区里那次计算用的脚本思路可直接复用。
+
+   > 顺带：`.bbmodel` 改了必须重新导出/转换 Java 模型 —— 0.30.1 时 `M1abrams.java`
+   > 还是旧的时间戳（炮管 -106），而 bbmodel 已经是新的（-91）。用
+   > `.tools/bbmodel2java.js` 直接转 bbmodel 最稳（本机无 Blockbench）。
 
 M1 的四条动画通道（模型 {@code renderM1(scale, mainPitch, mgYawRel, mgPitch, recoil)}）：
 

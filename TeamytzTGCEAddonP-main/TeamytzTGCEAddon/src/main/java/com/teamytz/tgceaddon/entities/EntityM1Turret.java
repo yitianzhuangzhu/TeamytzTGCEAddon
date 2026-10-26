@@ -39,16 +39,18 @@ import techguns.entities.projectiles.GenericProjectile;
  *
  * <p>主炮开火时播后坐力动画：{@code cannon_barrel} 组沿炮管轴后退再回正（{@link #RECOIL_TICKS} tick）。</p>
  *
- * <p>炮口位置（由 bbmodel 求出，方法见 TURRET_GUIDE.md §5，Java 模型空间像素；数值对应 2026-10-26 重置后的模型）：</p>
+ * <p>炮口位置（由 bbmodel 求出，方法见 TURRET_GUIDE.md §5，Java 模型空间像素；
+ * 数值由「旋转感知」脚本从最新模型算出——注意旋转元素的包围盒必须按角度变换，否则会算错）：</p>
  * <pre>
- * 主炮：PIVOT  = mainweapon 绝对旋转点 (0, 16.15, -32)    MUZZLE = (0, 15.15, -106)
+ * 主炮：PIVOT  = mainweapon 绝对旋转点 (0, 16.15, -32)    MUZZLE = (0, 15.15, -91)
  * 机枪：高低轴 = gun_main   绝对旋转点 (-5, 1.1429, -8.7857)
  *       方向轴 = machinegun 绝对旋转点 (-7.6667, 1.7, -9.6)
  *       MUZZLE = (-7.5, 0.5, -38)
  * </pre>
  *
- * <p>模型底部（Java 模型空间最大 y）= <b>29</b>（重置前是 26），渲染上移仍用
- * {@code EntityBaseTurret.RENDER_TRANSLATE_PX}(25)，故锚点改成 1.25，见 {@link #getAnchorHeight()}。</p>
+ * <p>模型底部（Java 模型空间最大 y，含旋转）= <b>24</b>，渲染上移沿用
+ * {@code EntityBaseTurret.RENDER_TRANSLATE_PX}(25)，故锚点 = 1 − (25−24)/16 = <b>0.9375</b>，
+ * 见 {@link #getAnchorHeight()}。</p>
  */
 public class EntityM1Turret extends EntityBaseTurret {
 
@@ -116,7 +118,7 @@ public class EntityM1Turret extends EntityBaseTurret {
     // 炮口/俯仰轴（Java 模型空间像素）
     // ==================================================================
 
-    private static final float[] MUZZLE_MAIN_PX = {0.0F, 15.15F, -106.0F};
+    private static final float[] MUZZLE_MAIN_PX = {0.0F, 15.15F, -91.0F};
     private static final float[] PIVOT_MAIN_PX = {0.0F, 16.15F, -32.0F};
 
     private static final float[] MUZZLE_MG_PX = {-7.5F, 0.5F, -38.0F};
@@ -206,15 +208,17 @@ public class EntityM1Turret extends EntityBaseTurret {
      * 实体锚点高度（格）。
      *
      * <p>配对关系：{@code anchor + (RENDER_TRANSLATE_PX - 模型底部y)/16 = 1}
-     * （1 = 基座上表面，模型底部正好坐在上面）。</p>
+     * （1 = 基座上表面，模型底部正好坐在上面；其它炮塔都是底部 26 + 锚点 17/16 + 上移 25）。</p>
      *
-     * <p>2026-10-26 模型重置后，模型底部（Java 模型空间最大 y）从 26 变成 <b>29</b>；
-     * 而 {@code RENDER_TRANSLATE_PX}(25) 在基类炮口换算里是写死的常量，不能动，
-     * 于是把锚点从 17/16 改成 {@code 1 + (29-25)/16 = 1.25}。</p>
+     * <p>M1 模型底部（含旋转的包围盒最大 y）= <b>24</b>，而 {@code RENDER_TRANSLATE_PX}(25)
+     * 在基类炮口换算里写死，所以锚点 = {@code 1 - (25-24)/16 = 0.9375}。</p>
+     *
+     * <p><b>注意</b>：不要把「未旋转的包围盒」当底部——M1 里 {@code cube_r17} 三轴都带旋转，
+     * 未旋转时它伸到 y=29，旋转后其实只到 24 以上。按 29 算锚点会让整台车浮空 5 像素（0.31 格）。</p>
      */
     @Override
     protected double getAnchorHeight() {
-        return 1.25D;
+        return 0.9375D;
     }
 
     @Override

@@ -1,13 +1,11 @@
+// Made with Blockbench (由 bbmodel2java.js 生成，规则与 Blockbench 1.12 导出一致)
+
 package com.teamytz.tgceaddon.client.models.machines;
 
 import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.model.ModelBox;
 import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.entity.Entity;
-// Made with Blockbench 5.2.2
-// Exported for Minecraft version 1.7 - 1.12
-// Paste this class into your mod and generate all required imports
-
 
 public class ModelM1Abrams extends ModelBase {
 	private final ModelRenderer main;
@@ -39,10 +37,11 @@ public class ModelM1Abrams extends ModelBase {
 	private final ModelRenderer cube_r19;
 	private final ModelRenderer cube_r20;
 	private final ModelRenderer cube_r21;
-	private final ModelRenderer weapons;
 	private final ModelRenderer cube_r22;
-	private final ModelRenderer mainweapon;
+	private final ModelRenderer weapons;
 	private final ModelRenderer cube_r23;
+	private final ModelRenderer mainweapon;
+	private final ModelRenderer cube_r24;
 	private final ModelRenderer cannon_barrel;
 	private final ModelRenderer machinegun;
 	private final ModelRenderer gun_main;
@@ -53,7 +52,6 @@ public class ModelM1Abrams extends ModelBase {
 
 		main = new ModelRenderer(this);
 		main.setRotationPoint(0.0F, 22.0F, -27.0F);
-		
 
 		dec = new ModelRenderer(this);
 		dec.setRotationPoint(0.0F, 5.0F, 27.0F);
@@ -86,7 +84,6 @@ public class ModelM1Abrams extends ModelBase {
 		system = new ModelRenderer(this);
 		system.setRotationPoint(0.0F, 0.0F, 0.0F);
 		main.addChild(system);
-		
 
 		view2 = new ModelRenderer(this);
 		view2.setRotationPoint(10.5F, -15.0F, 19.4286F);
@@ -185,7 +182,6 @@ public class ModelM1Abrams extends ModelBase {
 		body.addChild(cube_r5);
 		setRotationAngle(cube_r5, -0.2182F, 0.0F, 0.0F);
 		cube_r5.cubeList.add(new ModelBox(cube_r5, 204, 84, 0.0F, -2.0F, -1.0F, 6, 2, 15, 0.0F, false));
-		cube_r5.cubeList.add(new ModelBox(cube_r5, 106, 194, 44.8F, -2.0F, -1.0F, 7, 2, 15, 0.0F, false));
 
 		cube_r6 = new ModelRenderer(this);
 		cube_r6.setRotationPoint(-25.1F, -6.7836F, 15.4763F);
@@ -200,121 +196,126 @@ public class ModelM1Abrams extends ModelBase {
 		cube_r7.cubeList.add(new ModelBox(cube_r7, 240, 22, 0.0F, -2.0F, -1.0F, 6, 2, 8, 0.0F, false));
 
 		cube_r8 = new ModelRenderer(this);
-		cube_r8.setRotationPoint(-19.4431F, -8.2534F, 39.68F);
+		cube_r8.setRotationPoint(20.7F, -11.831F, 22.0434F);
 		body.addChild(cube_r8);
-		setRotationAngle(cube_r8, 0.0F, 2.3562F, 0.0F);
-		cube_r8.cubeList.add(new ModelBox(cube_r8, 242, 119, -1.5F, -2.5F, -1.5F, 8, 5, 5, 0.0F, false));
+		setRotationAngle(cube_r8, -0.2182F, 0.0F, 0.0F);
+		cube_r8.cubeList.add(new ModelBox(cube_r8, 106, 194, -1.0F, -2.0F, -1.0F, 7, 2, 15, 0.0F, false));
 
 		cube_r9 = new ModelRenderer(this);
-		cube_r9.setRotationPoint(-19.3F, -11.5F, 10.8571F);
+		cube_r9.setRotationPoint(-19.4431F, -8.2534F, 39.68F);
 		body.addChild(cube_r9);
-		setRotationAngle(cube_r9, 0.0F, 0.7854F, 0.0F);
-		cube_r9.cubeList.add(new ModelBox(cube_r9, 242, 129, -6.5F, -2.5F, -1.5F, 9, 7, 3, 0.0F, false));
+		setRotationAngle(cube_r9, 0.0F, 2.3562F, 0.0F);
+		cube_r9.cubeList.add(new ModelBox(cube_r9, 242, 119, -1.5F, -2.5F, -1.5F, 8, 5, 5, 0.0F, false));
 
 		cube_r10 = new ModelRenderer(this);
-		cube_r10.setRotationPoint(21.4142F, -8.5F, 39.8571F);
+		cube_r10.setRotationPoint(-19.3F, -11.5F, 10.8571F);
 		body.addChild(cube_r10);
-		setRotationAngle(cube_r10, 0.0F, -2.3562F, 0.0F);
-		cube_r10.cubeList.add(new ModelBox(cube_r10, 32, 236, -6.5F, -2.5F, -1.5F, 9, 5, 6, 0.0F, false));
+		setRotationAngle(cube_r10, 0.0F, 0.7854F, 0.0F);
+		cube_r10.cubeList.add(new ModelBox(cube_r10, 242, 129, -6.5F, -2.5F, -1.5F, 9, 7, 3, 0.0F, false));
 
 		cube_r11 = new ModelRenderer(this);
-		cube_r11.setRotationPoint(20.4142F, -11.5F, 10.8571F);
+		cube_r11.setRotationPoint(21.4142F, -8.5F, 39.8571F);
 		body.addChild(cube_r11);
-		setRotationAngle(cube_r11, 0.0F, -0.7854F, 0.0F);
-		cube_r11.cubeList.add(new ModelBox(cube_r11, 212, 240, -2.5F, -2.5F, -1.5F, 10, 7, 3, 0.0F, false));
+		setRotationAngle(cube_r11, 0.0F, -2.3562F, 0.0F);
+		cube_r11.cubeList.add(new ModelBox(cube_r11, 32, 236, -6.5F, -2.5F, -1.5F, 9, 5, 6, 0.0F, false));
 
 		cube_r12 = new ModelRenderer(this);
-		cube_r12.setRotationPoint(-16.5F, -9.0F, -2.5F);
+		cube_r12.setRotationPoint(20.4142F, -11.5F, 10.8571F);
 		body.addChild(cube_r12);
-		setRotationAngle(cube_r12, 0.0F, 0.0F, 0.2618F);
-		cube_r12.cubeList.add(new ModelBox(cube_r12, 106, 250, -3.5F, -3.0F, -7.5F, 1, 4, 7, 0.0F, false));
-		cube_r12.cubeList.add(new ModelBox(cube_r12, 0, 155, -2.5F, -6.0F, -11.5F, 5, 11, 22, 0.0F, false));
+		setRotationAngle(cube_r12, 0.0F, -0.7854F, 0.0F);
+		cube_r12.cubeList.add(new ModelBox(cube_r12, 212, 240, -2.5F, -2.5F, -1.5F, 10, 7, 3, 0.0F, false));
 
 		cube_r13 = new ModelRenderer(this);
-		cube_r13.setRotationPoint(17.5F, -9.0F, -2.5F);
+		cube_r13.setRotationPoint(-16.5F, -9.0F, -2.5F);
 		body.addChild(cube_r13);
-		setRotationAngle(cube_r13, 0.0F, 0.0F, -0.2618F);
-		cube_r13.cubeList.add(new ModelBox(cube_r13, 88, 200, 2.5F, -3.0F, -7.5F, 1, 4, 7, 0.0F, false));
-		cube_r13.cubeList.add(new ModelBox(cube_r13, 140, 28, -2.5F, -6.0F, -12.5F, 5, 11, 23, 0.0F, false));
+		setRotationAngle(cube_r13, 0.0F, 0.0F, 0.2618F);
+		cube_r13.cubeList.add(new ModelBox(cube_r13, 106, 250, -3.5F, -3.0F, -7.5F, 1, 4, 7, 0.0F, false));
+		cube_r13.cubeList.add(new ModelBox(cube_r13, 0, 155, -2.5F, -6.0F, -11.5F, 5, 11, 22, 0.0F, false));
 
 		cube_r14 = new ModelRenderer(this);
-		cube_r14.setRotationPoint(7.0F, -14.0F, -20.0F);
+		cube_r14.setRotationPoint(17.5F, -9.0F, -2.5F);
 		body.addChild(cube_r14);
-		setRotationAngle(cube_r14, 0.0F, -0.5672F, 0.0F);
-		cube_r14.cubeList.add(new ModelBox(cube_r14, 150, 206, -4.0F, -2.0F, -1.0F, 16, 2, 8, 0.0F, false));
+		setRotationAngle(cube_r14, 0.0F, 0.0F, -0.2618F);
+		cube_r14.cubeList.add(new ModelBox(cube_r14, 88, 200, 2.5F, -3.0F, -7.5F, 1, 4, 7, 0.0F, false));
+		cube_r14.cubeList.add(new ModelBox(cube_r14, 140, 28, -2.5F, -6.0F, -12.5F, 5, 11, 23, 0.0F, false));
 
 		cube_r15 = new ModelRenderer(this);
-		cube_r15.setRotationPoint(-7.0F, -14.0F, -20.0F);
+		cube_r15.setRotationPoint(7.0F, -14.0F, -20.0F);
 		body.addChild(cube_r15);
-		setRotationAngle(cube_r15, 0.0F, 0.5672F, 0.0F);
-		cube_r15.cubeList.add(new ModelBox(cube_r15, 226, 230, -4.0F, -2.0F, -1.0F, 8, 2, 8, 0.0F, false));
-		cube_r15.cubeList.add(new ModelBox(cube_r15, 204, 101, -12.0F, -2.0F, -1.0F, 16, 2, 8, 0.0F, false));
+		setRotationAngle(cube_r15, 0.0F, -0.5672F, 0.0F);
+		cube_r15.cubeList.add(new ModelBox(cube_r15, 150, 206, -4.0F, -2.0F, -1.0F, 16, 2, 8, 0.0F, false));
 
 		cube_r16 = new ModelRenderer(this);
-		cube_r16.setRotationPoint(18.0F, -9.3F, -10.3F);
+		cube_r16.setRotationPoint(-7.0F, -14.0F, -20.0F);
 		body.addChild(cube_r16);
-		setRotationAngle(cube_r16, 1.5519F, -0.0428F, -0.236F);
-		cube_r16.cubeList.add(new ModelBox(cube_r16, -12, -9, -4.0F, -4.0F, -5.0F, 5, 15, 11, 0.0F, false));
+		setRotationAngle(cube_r16, 0.0F, 0.5672F, 0.0F);
+		cube_r16.cubeList.add(new ModelBox(cube_r16, 226, 230, -4.0F, -2.0F, -1.0F, 8, 2, 8, 0.0F, false));
+		cube_r16.cubeList.add(new ModelBox(cube_r16, 204, 101, -12.0F, -2.0F, -1.0F, 16, 2, 8, 0.0F, false));
 
 		cube_r17 = new ModelRenderer(this);
-		cube_r17.setRotationPoint(9.0F, -10.0F, -22.3F);
+		cube_r17.setRotationPoint(18.0F, -9.3F, -10.3F);
 		body.addChild(cube_r17);
-		setRotationAngle(cube_r17, 0.9634F, 0.8468F, -0.7294F);
-		cube_r17.cubeList.add(new ModelBox(cube_r17, 0, 204, -6.0F, -5.0F, -4.0F, 7, 17, 10, 0.0F, false));
+		setRotationAngle(cube_r17, 1.5519F, -0.0428F, -0.236F);
+		cube_r17.cubeList.add(new ModelBox(cube_r17, -12, -9, -4.0F, -4.0F, -5.0F, 5, 15, 11, 0.0F, false));
 
 		cube_r18 = new ModelRenderer(this);
-		cube_r18.setRotationPoint(-8.0F, -11.0F, -22.0F);
+		cube_r18.setRotationPoint(9.0F, -10.0F, -22.3F);
 		body.addChild(cube_r18);
-		setRotationAngle(cube_r18, -0.6708F, -0.8452F, 0.7696F);
-		cube_r18.cubeList.add(new ModelBox(cube_r18, 54, 173, -1.0F, -5.0F, -5.0F, 8, 9, 18, 0.0F, false));
+		setRotationAngle(cube_r18, 0.9634F, 0.8468F, -0.7294F);
+		cube_r18.cubeList.add(new ModelBox(cube_r18, 0, 204, -6.0F, -5.0F, -4.0F, 7, 17, 10, 0.0F, false));
 
 		cube_r19 = new ModelRenderer(this);
-		cube_r19.setRotationPoint(9.0F, -6.0F, -17.0F);
+		cube_r19.setRotationPoint(-8.0F, -11.0F, -22.0F);
 		body.addChild(cube_r19);
-		setRotationAngle(cube_r19, 0.0F, -0.6109F, 0.0F);
-		cube_r19.cubeList.add(new ModelBox(cube_r19, 198, 142, -6.0F, 0.0F, -1.0F, 15, 3, 5, 0.0F, false));
+		setRotationAngle(cube_r19, -0.6708F, -0.8452F, 0.7696F);
+		cube_r19.cubeList.add(new ModelBox(cube_r19, 54, 173, -1.0F, -5.0F, -5.0F, 8, 9, 18, 0.0F, false));
 
 		cube_r20 = new ModelRenderer(this);
-		cube_r20.setRotationPoint(-11.0F, -6.0F, -14.0F);
+		cube_r20.setRotationPoint(9.0F, -6.0F, -17.0F);
 		body.addChild(cube_r20);
-		setRotationAngle(cube_r20, 0.0F, 0.5672F, 0.0F);
-		cube_r20.cubeList.add(new ModelBox(cube_r20, 216, 111, -6.0F, 0.0F, -1.0F, 15, 3, 5, 0.0F, false));
+		setRotationAngle(cube_r20, 0.0F, -0.6109F, 0.0F);
+		cube_r20.cubeList.add(new ModelBox(cube_r20, 198, 142, -6.0F, 0.0F, -1.0F, 15, 3, 5, 0.0F, false));
 
 		cube_r21 = new ModelRenderer(this);
-		cube_r21.setRotationPoint(0.0F, -13.0F, -23.6F);
+		cube_r21.setRotationPoint(-11.0F, -6.0F, -14.0F);
 		body.addChild(cube_r21);
-		setRotationAngle(cube_r21, -0.4363F, 0.0F, 0.0F);
-		cube_r21.cubeList.add(new ModelBox(cube_r21, 226, 220, -4.0F, 3.0F, 1.0F, 9, 3, 7, 0.0F, false));
+		setRotationAngle(cube_r21, 0.0F, 0.5672F, 0.0F);
+		cube_r21.cubeList.add(new ModelBox(cube_r21, 216, 111, -6.0F, 0.0F, -1.0F, 15, 3, 5, 0.0F, false));
+
+		cube_r22 = new ModelRenderer(this);
+		cube_r22.setRotationPoint(0.0F, -13.0F, -23.6F);
+		body.addChild(cube_r22);
+		setRotationAngle(cube_r22, -0.4363F, 0.0F, 0.0F);
+		cube_r22.cubeList.add(new ModelBox(cube_r22, 226, 220, -4.0F, 3.0F, 1.0F, 9, 3, 7, 0.0F, false));
 
 		weapons = new ModelRenderer(this);
 		weapons.setRotationPoint(0.0F, 0.0F, 0.0F);
 		main.addChild(weapons);
-		
 
-		cube_r22 = new ModelRenderer(this);
-		cube_r22.setRotationPoint(0.0F, -7.85F, -4.6F);
-		weapons.addChild(cube_r22);
-		setRotationAngle(cube_r22, -0.4363F, 0.0F, 0.0F);
-		cube_r22.cubeList.add(new ModelBox(cube_r22, 88, 211, -4.0F, -3.0F, -1.0F, 9, 6, 9, 0.0F, false));
+		cube_r23 = new ModelRenderer(this);
+		cube_r23.setRotationPoint(0.0F, -7.85F, -4.6F);
+		weapons.addChild(cube_r23);
+		setRotationAngle(cube_r23, -0.4363F, 0.0F, 0.0F);
+		cube_r23.cubeList.add(new ModelBox(cube_r23, 88, 211, -4.0F, -3.0F, -1.0F, 9, 6, 9, 0.0F, false));
 
 		mainweapon = new ModelRenderer(this);
 		mainweapon.setRotationPoint(0.0F, -5.85F, -5.0F);
 		weapons.addChild(mainweapon);
 		mainweapon.cubeList.add(new ModelBox(mainweapon, 216, 150, -4.0F, -5.15F, -3.3F, 9, 6, 8, 0.0F, false));
 
-		cube_r23 = new ModelRenderer(this);
-		cube_r23.setRotationPoint(0.0F, -2.0F, -3.6F);
-		mainweapon.addChild(cube_r23);
-		setRotationAngle(cube_r23, -0.4363F, 0.0F, 0.0F);
-		cube_r23.cubeList.add(new ModelBox(cube_r23, 238, 0, -4.0F, -3.0F, -1.0F, 9, 8, 4, 0.0F, false));
+		cube_r24 = new ModelRenderer(this);
+		cube_r24.setRotationPoint(0.0F, -2.0F, -3.6F);
+		mainweapon.addChild(cube_r24);
+		setRotationAngle(cube_r24, -0.4363F, 0.0F, 0.0F);
+		cube_r24.cubeList.add(new ModelBox(cube_r24, 238, 0, -4.0F, -3.0F, -1.0F, 9, 8, 4, 0.0F, false));
 
 		cannon_barrel = new ModelRenderer(this);
 		cannon_barrel.setRotationPoint(0.0F, 0.0F, 0.0F);
 		mainweapon.addChild(cannon_barrel);
-		cannon_barrel.cubeList.add(new ModelBox(cannon_barrel, 212, 250, -2.0F, -3.0F, -18.0F, 4, 4, 2, 0.0F, false));
-		cannon_barrel.cubeList.add(new ModelBox(cannon_barrel, 0, 0, -1.5F, -2.5F, -74.0F, 3, 3, 67, 0.0F, false));
+		cannon_barrel.cubeList.add(new ModelBox(cannon_barrel, 212, 250, -2.0F, -3.0F, -14.0F, 4, 4, 2, 0.0F, false));
+		cannon_barrel.cubeList.add(new ModelBox(cannon_barrel, 15, 15, -1.5F, -2.5F, -59.0F, 3, 3, 52, 0.0F, false));
 		cannon_barrel.cubeList.add(new ModelBox(cannon_barrel, 146, 236, -2.0F, -3.0F, -8.0F, 4, 4, 9, 0.0F, false));
-		cannon_barrel.cubeList.add(new ModelBox(cannon_barrel, 66, 226, -2.0F, -4.0F, -38.0F, 4, 5, 10, 0.0F, false));
+		cannon_barrel.cubeList.add(new ModelBox(cannon_barrel, 66, 226, -2.0F, -4.0F, -32.0F, 4, 5, 10, 0.0F, false));
 
 		machinegun = new ModelRenderer(this);
 		machinegun.setRotationPoint(-7.6667F, -20.3F, 17.4F);
@@ -359,15 +360,11 @@ public class ModelM1Abrams extends ModelBase {
 	}
 
 	/**
-	 * M1 炮塔专用渲染入口（0.30.0）。
+	 * M1 炮塔专用渲染入口。
 	 *
-	 * <p>水平转向由渲染器整体旋转实体完成（{@code rotate(yawHead - 180)}），这里只处理 4 个通道：</p>
-	 * <ol>
-	 *   <li><b>主炮俯仰</b>：{@code mainweapon} 组（含炮盾与炮管 cannon_barrel），±15°</li>
-	 *   <li><b>机枪方向机</b>：{@code machinegun} 组绕 Y 轴，相对车体（炮塔）转</li>
-	 *   <li><b>机枪高低</b>：{@code gun_main} 组，仰 50° / 俯 15°</li>
-	 *   <li><b>主炮后坐力</b>：{@code cannon_barrel} 组沿炮管轴后退（{@code recoil} 0..1）</li>
-	 * </ol>
+	 * <p>水平转向由渲染器整体旋转实体完成（{@code rotate(yawHead - 180)}），这里只处理 4 个通道：
+	 * 主炮俯仰（mainweapon，±15°）、机枪方向机（machinegun，相对炮塔）、
+	 * 机枪高低（gun_main，仰 50°/俯 15°）、主炮后坐力（cannon_barrel 后退）。</p>
 	 *
 	 * <p>角度语义与 BMPT 一致（MC 语义：正 = 低头）。渲完立刻复位，避免污染下一帧。</p>
 	 */
