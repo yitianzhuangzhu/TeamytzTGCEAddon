@@ -52,7 +52,7 @@ public class ModelM1Abrams extends ModelBase {
 		textureHeight = 512;
 
 		main = new ModelRenderer(this);
-		main.setRotationPoint(0.0F, 19.0F, -27.0F);
+		main.setRotationPoint(0.0F, 22.0F, -27.0F);
 		
 
 		dec = new ModelRenderer(this);
@@ -145,7 +145,6 @@ public class ModelM1Abrams extends ModelBase {
 		body = new ModelRenderer(this);
 		body.setRotationPoint(0.0F, 5.0F, 17.0F);
 		main.addChild(body);
-		body.cubeList.add(new ModelBox(body, 110, 125, -11.0F, -3.0F, -1.0F, 22, 3, 22, 0.0F, false));
 		body.cubeList.add(new ModelBox(body, 107, 184, -9.0F, -10.0F, -18.0F, 22, 5, 5, 0.0F, false));
 		body.cubeList.add(new ModelBox(body, 140, 62, -6.0F, -6.0F, -18.0F, 15, 3, 5, 0.0F, false));
 		body.cubeList.add(new ModelBox(body, 0, 111, -17.0F, -14.0F, -13.0F, 34, 11, 21, 0.0F, false));
@@ -364,19 +363,13 @@ public class ModelM1Abrams extends ModelBase {
 	 *
 	 * <p>水平转向由渲染器整体旋转实体完成（{@code rotate(yawHead - 180)}），这里只处理 4 个通道：</p>
 	 * <ol>
-	 *   <li><b>主炮俯仰</b>：{@code mainweapon} 组（含炮盾 cube_r23 与炮管 cannon_barrel），±15°</li>
-	 *   <li><b>机枪方向机</b>：{@code machinegun} 组绕 Y 轴，相对车体（炮塔）转 {@code mgYawDeg}</li>
+	 *   <li><b>主炮俯仰</b>：{@code mainweapon} 组（含炮盾与炮管 cannon_barrel），±15°</li>
+	 *   <li><b>机枪方向机</b>：{@code machinegun} 组绕 Y 轴，相对车体（炮塔）转</li>
 	 *   <li><b>机枪高低</b>：{@code gun_main} 组，仰 50° / 俯 15°</li>
-	 *   <li><b>主炮后坐力</b>：{@code cannon_barrel} 组沿炮管轴向后退（{@code recoil} 0..1）</li>
+	 *   <li><b>主炮后坐力</b>：{@code cannon_barrel} 组沿炮管轴后退（{@code recoil} 0..1）</li>
 	 * </ol>
 	 *
 	 * <p>角度语义与 BMPT 一致（MC 语义：正 = 低头）。渲完立刻复位，避免污染下一帧。</p>
-	 *
-	 * @param scale        模型缩放（传 0.0625F）
-	 * @param mainPitchDeg 主炮俯仰角（度）
-	 * @param mgYawDeg     机枪相对炮塔的水平角（度）
-	 * @param mgPitchDeg   机枪俯仰角（度）
-	 * @param recoil       后坐力进度（0 = 回正，1 = 最大后退）
 	 */
 	public void renderM1(float scale, float mainPitchDeg, float mgYawDeg, float mgPitchDeg, float recoil) {
 		mainweapon.rotateAngleX = (float) Math.toRadians(mainPitchDeg);

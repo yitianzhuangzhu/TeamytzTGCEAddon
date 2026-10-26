@@ -272,6 +272,19 @@ protected float getTargetPitchMaxDown() { return getPitchMaxDown(); }
 索敌时的俯仰筛选改用这两个值。M1 主炮只有 ±15°，若沿用主炮限幅，机枪的 +50° 就永远用不上
 （目标根本不会被锁定）；覆写成机枪范围后，云端/高空目标能被锁定，再由机枪去打。
 
+**0.30.1 两条踩坑记录**：
+
+1. **子弹材质**：机枪弹丸最初用科技枪的 `AdvancedBulletProjectile`，它的渲染器绑的是
+   `textures/entity/bullet_blue.png` → 打出来是**蓝色**弹丸。BMPT 机炮用的是
+   `GenericProjectile`（+ 本模组的 `RenderCannonShellProjectile extends RenderGenericProjectile`），
+   贴图是 `textures/entity/bullet1.png`（**黄色曳光**）。要"像 BMPT 那样"的普通子弹，直接用
+   `techguns.entities.projectiles.GenericProjectile`，**不要**用 `AdvancedBulletProjectile`。
+2. **锚点随模型走**：实体锚点与渲染上移是一对，关系是
+   `anchor + (RENDER_TRANSLATE_PX − 模型底部y)/16 = 1`。
+   M1 模型重置后底部从 26 变成 **29**，而 `RENDER_TRANSLATE_PX` 在基类炮口换算里写死为 25，
+   所以 `EntityM1Turret.getAnchorHeight()` 改成 **1.25**（原 17/16）。
+   **每次重置模型都要重算这个数**，否则炮塔会陷进基座或浮空。
+
 M1 的四条动画通道（模型 {@code renderM1(scale, mainPitch, mgYawRel, mgPitch, recoil)}）：
 
 | 通道 | 模型组 | 同步/驱动 |

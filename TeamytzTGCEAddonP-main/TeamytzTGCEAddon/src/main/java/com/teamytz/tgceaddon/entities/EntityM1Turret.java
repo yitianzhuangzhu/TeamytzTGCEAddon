@@ -20,7 +20,6 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import techguns.TGItems;
 import techguns.TGSounds;
-import techguns.entities.projectiles.AdvancedBulletProjectile;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.GenericProjectile;
 
@@ -40,16 +39,16 @@ import techguns.entities.projectiles.GenericProjectile;
  *
  * <p>主炮开火时播后坐力动画：{@code cannon_barrel} 组沿炮管轴后退再回正（{@link #RECOIL_TICKS} tick）。</p>
  *
- * <p>炮口位置（由 bbmodel 求出，方法见 TURRET_GUIDE.md §5，Java 模型空间像素）：</p>
+ * <p>炮口位置（由 bbmodel 求出，方法见 TURRET_GUIDE.md §5，Java 模型空间像素；数值对应 2026-10-26 重置后的模型）：</p>
  * <pre>
- * 主炮：PIVOT  = mainweapon 绝对旋转点 (0, 13.15, -32)    MUZZLE = (0, 12.15, -106)
- * 机枪：高低轴 = gun_main   绝对旋转点 (-5, -1.8571, -8.7857)
- *       方向轴 = machinegun 绝对旋转点 (-7.6667, -1.3, -9.6)
- *       MUZZLE = (-7.5, -2.5, -38)
+ * 主炮：PIVOT  = mainweapon 绝对旋转点 (0, 16.15, -32)    MUZZLE = (0, 15.15, -106)
+ * 机枪：高低轴 = gun_main   绝对旋转点 (-5, 1.1429, -8.7857)
+ *       方向轴 = machinegun 绝对旋转点 (-7.6667, 1.7, -9.6)
+ *       MUZZLE = (-7.5, 0.5, -38)
  * </pre>
  *
- * <p>模型底部（Java 模型空间最大 y）= 26，与其它炮塔一致 → 基类默认锚点 17/16 +
- * 渲染上移 {@code EntityBaseTurret.RENDER_TRANSLATE_PX}(25)。</p>
+ * <p>模型底部（Java 模型空间最大 y）= <b>29</b>（重置前是 26），渲染上移仍用
+ * {@code EntityBaseTurret.RENDER_TRANSLATE_PX}(25)，故锚点改成 1.25，见 {@link #getAnchorHeight()}。</p>
  */
 public class EntityM1Turret extends EntityBaseTurret {
 
@@ -117,14 +116,14 @@ public class EntityM1Turret extends EntityBaseTurret {
     // 炮口/俯仰轴（Java 模型空间像素）
     // ==================================================================
 
-    private static final float[] MUZZLE_MAIN_PX = {0.0F, 12.15F, -106.0F};
-    private static final float[] PIVOT_MAIN_PX = {0.0F, 13.15F, -32.0F};
+    private static final float[] MUZZLE_MAIN_PX = {0.0F, 15.15F, -106.0F};
+    private static final float[] PIVOT_MAIN_PX = {0.0F, 16.15F, -32.0F};
 
-    private static final float[] MUZZLE_MG_PX = {-7.5F, -2.5F, -38.0F};
+    private static final float[] MUZZLE_MG_PX = {-7.5F, 0.5F, -38.0F};
     /** 机枪高低轴：gun_main 组的绝对旋转点 */
-    private static final float[] PIVOT_MG_PX = {-5.0F, -1.8571F, -8.7857F};
+    private static final float[] PIVOT_MG_PX = {-5.0F, 1.1429F, -8.7857F};
     /** 机枪方向轴：machinegun 组的绝对旋转点 */
-    private static final float[] PIVOT_MG_YAW_PX = {-7.6667F, -1.3F, -9.6F};
+    private static final float[] PIVOT_MG_YAW_PX = {-7.6667F, 1.7F, -9.6F};
 
     // ==================================================================
     // 弹药/弹道常量
@@ -201,6 +200,21 @@ public class EntityM1Turret extends EntityBaseTurret {
     @Override
     protected double getAttackRange() {
         return ATTACK_RANGE;
+    }
+
+    /**
+     * 实体锚点高度（格）。
+     *
+     * <p>配对关系：{@code anchor + (RENDER_TRANSLATE_PX - 模型底部y)/16 = 1}
+     * （1 = 基座上表面，模型底部正好坐在上面）。</p>
+     *
+     * <p>2026-10-26 模型重置后，模型底部（Java 模型空间最大 y）从 26 变成 <b>29</b>；
+     * 而 {@code RENDER_TRANSLATE_PX}(25) 在基类炮口换算里是写死的常量，不能动，
+     * 于是把锚点从 17/16 改成 {@code 1 + (29-25)/16 = 1.25}。</p>
+     */
+    @Override
+    protected double getAnchorHeight() {
+        return 1.25D;
     }
 
     @Override
@@ -330,7 +344,7 @@ public class EntityM1Turret extends EntityBaseTurret {
         float keepPitch = this.rotationPitch;
         this.rotationYawHead = ang[0];
         this.rotationPitch = ang[1];
-        GenericProjectile bullet = new AdvancedBulletProjectile(this.world, this, MG_DAMAGE, MG_SPEED, MG_TTL,
+        GenericProjectile bullet = new GenericProjectile(this.world, this, MG_DAMAGE, MG_SPEED, MG_TTL,
                 MG_SPREAD, DROP_START, DROP_END, DROP_MIN, 0.0F, false, EnumBulletFirePos.CENTER);
         this.rotationYawHead = keepYawHead;
         this.rotationPitch = keepPitch;
