@@ -90,11 +90,13 @@ public class TurretBaseContainer extends RedstoneTileContainer {
             this.addSlotToContainer(new SlotTurretUpgrade(handler, TurretBaseTileEntMaster.SLOT_UPGRADE,
                     UPGRADE_SLOT_X, UPGRADE_SLOT_Y));
 
-            // 三个传感器模块槽（GUI 红框那一列）：只放雷达/红外/头瞄模块
+            // 三个传感器模块槽（116, y=17/35/53）：每格只认一种模块，自上而下 雷达 / 红外 / 头瞄
             for (int i = 0; i < TurretBaseTileEntMaster.MODULES_SIZE; i++) {
+                com.teamytz.tgceaddon.entities.TurretModule expected =
+                        com.teamytz.tgceaddon.entities.TurretModule.values()[i];
                 this.addSlotToContainer(new SlotTurretModule(handler,
                         TurretBaseTileEntMaster.SLOT_MODULE1 + i,
-                        MODULE_SLOT_X, MODULE_SLOT_Y1 + MODULE_SLOT_DY * i));
+                        MODULE_SLOT_X, MODULE_SLOT_Y1 + MODULE_SLOT_DY * i, expected));
             }
         }
 

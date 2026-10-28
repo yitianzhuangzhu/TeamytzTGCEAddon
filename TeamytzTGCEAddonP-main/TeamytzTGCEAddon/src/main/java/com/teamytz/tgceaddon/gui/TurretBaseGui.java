@@ -16,6 +16,7 @@ import techguns.gui.PoweredTileEntGui;
 import techguns.util.TextUtil;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -218,7 +219,7 @@ public class TurretBaseGui extends PoweredTileEntGui {
             }
         }
 
-        // ===== 三个传感器模块槽 Tooltip（红框那一列：116, y=17/35/53）=====
+        // ===== 三个传感器模块槽 Tooltip（116, y=17/35/53：自上而下 雷达 / 红外 / 头瞄）=====
         for (int i = 0; i < TurretBaseTileEntMaster.MODULES_SIZE; i++) {
             int sy = TurretBaseContainer.MODULE_SLOT_Y1 + TurretBaseContainer.MODULE_SLOT_DY * i;
             if (isInRect(mx, my, TurretBaseContainer.MODULE_SLOT_X, sy, 16, 16)) {
@@ -227,10 +228,11 @@ public class TurretBaseGui extends PoweredTileEntGui {
                     this.drawHoveringText(moduleStack.getTooltip(this.mc.player,
                             this.mc.gameSettings.advancedItemTooltips ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL), mx, my);
                 } else {
-                    List<String> tooltip = new ArrayList<>(2);
-                    tooltip.add(I18n.format("tgceaddon.turret.module.slot"));
-                    tooltip.add(TextFormatting.DARK_GRAY + I18n.format("tgceaddon.turret.module.hint"));
-                    this.drawHoveringText(tooltip, mx, my);
+                    // 空格只显示一行：本槽对应的模块名（雷达/红外/头瞄）
+                    com.teamytz.tgceaddon.entities.TurretModule expected =
+                            com.teamytz.tgceaddon.entities.TurretModule.values()[i];
+                    this.drawHoveringText(Collections.singletonList(I18n.format(
+                            "tgceaddon.turret.module.slot.named", expected.getDisplayName())), mx, my);
                 }
             }
         }
@@ -241,12 +243,11 @@ public class TurretBaseGui extends PoweredTileEntGui {
             if (isInRect(mx, my, MODULE_ICON_GUI_X, sy, MODULE_ICON_SIZE, MODULE_ICON_SIZE)) {
                 com.teamytz.tgceaddon.entities.TurretModule module =
                         com.teamytz.tgceaddon.entities.TurretModule.values()[i];
-                List<String> tooltip = new ArrayList<>(3);
+                List<String> tooltip = new ArrayList<>(2);
                 tooltip.add(module.getDisplayName());
                 tooltip.add(tileent.hasModule(module)
                         ? TextFormatting.GREEN + I18n.format("tgceaddon.turret.module.installed")
                         : TextFormatting.GRAY + I18n.format("tgceaddon.turret.module.missing"));
-                tooltip.add(TextFormatting.DARK_GRAY + I18n.format("tgceaddon.turret.module.hint"));
                 this.drawHoveringText(tooltip, mx, my);
             }
         }

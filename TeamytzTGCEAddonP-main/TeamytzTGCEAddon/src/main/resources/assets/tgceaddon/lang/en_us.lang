@@ -75,18 +75,17 @@ tgceaddon.turret.sensor.player_guided=Player Guidance (passive)
 
 # ===== 0.32.0 Turret sensor modules (radar / infrared / HMD) =====
 item.tgceaddon.turret_module_radar.name=Radar Module
-item.tgceaddon.turret_module_radar.tip=Put it into a sensor module slot (red column) of the turret base
+item.tgceaddon.turret_module_radar.tip=Only fits the Radar module slot (1st from top)
 item.tgceaddon.turret_module_radar.tip2=The radar icon in the GUI turns from grey to coloured
 item.tgceaddon.turret_module_infrared.name=Infrared Module
-item.tgceaddon.turret_module_infrared.tip=Put it into a sensor module slot (red column) of the turret base
+item.tgceaddon.turret_module_infrared.tip=Only fits the Infrared module slot (2nd from top)
 item.tgceaddon.turret_module_infrared.tip2=The infrared icon in the GUI turns from grey to coloured
 item.tgceaddon.turret_module_hmd.name=HMD Module
-item.tgceaddon.turret_module_hmd.tip=Put it into a sensor module slot (red column) of the turret base
+item.tgceaddon.turret_module_hmd.tip=Only fits the HMD module slot (3rd from top)
 item.tgceaddon.turret_module_hmd.tip2=The HMD icon in the GUI turns from grey to coloured
 tgceaddon.turret.module.radar=Radar
 tgceaddon.turret.module.infrared=Infrared
 tgceaddon.turret.module.hmd=HMD
 tgceaddon.turret.module.installed=Installed
 tgceaddon.turret.module.missing=Not installed
-tgceaddon.turret.module.hint=Put the matching module into a slot of the red column
-tgceaddon.turret.module.slot=Sensor Module Slot
+tgceaddon.turret.module.slot.named=%s Module Slot
