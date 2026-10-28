@@ -207,16 +207,30 @@ public class TurretBaseGui extends PoweredTileEntGui {
             }
         }
 
-        // ===== 三个升级槽 Tooltip（坐标与 Container 一致：x=116, y=17/35/53）=====
-        for (int i = 0; i < TurretBaseTileEntMaster.UPGRADES_SIZE; i++) {
-            int sy = TurretBaseContainer.UPGRADE_SLOT_Y1 + TurretBaseContainer.UPGRADE_SLOT_DY * i;
-            if (isInRect(mx, my, TurretBaseContainer.UPGRADE_SLOT_X, sy, 16, 16)) {
-                ItemStack upgrade = tileent.getUpgrade(i);
-                if (!upgrade.isEmpty()) {
-                    this.drawHoveringText(upgrade.getTooltip(this.mc.player,
+        // ===== 升级卡槽 Tooltip（85,42：只放通用炮塔升级卡）=====
+        if (isInRect(mx, my, TurretBaseContainer.UPGRADE_SLOT_X, TurretBaseContainer.UPGRADE_SLOT_Y, 16, 16)) {
+            ItemStack upgrade = tileent.getUpgrade();
+            if (!upgrade.isEmpty()) {
+                this.drawHoveringText(upgrade.getTooltip(this.mc.player,
+                        this.mc.gameSettings.advancedItemTooltips ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL), mx, my);
+            } else {
+                this.drawHoveringText(I18n.format("item.tgceaddon.turret_upgrade.name"), mx, my);
+            }
+        }
+
+        // ===== 三个传感器模块槽 Tooltip（红框那一列：116, y=17/35/53）=====
+        for (int i = 0; i < TurretBaseTileEntMaster.MODULES_SIZE; i++) {
+            int sy = TurretBaseContainer.MODULE_SLOT_Y1 + TurretBaseContainer.MODULE_SLOT_DY * i;
+            if (isInRect(mx, my, TurretBaseContainer.MODULE_SLOT_X, sy, 16, 16)) {
+                ItemStack moduleStack = tileent.getModule(i);
+                if (!moduleStack.isEmpty()) {
+                    this.drawHoveringText(moduleStack.getTooltip(this.mc.player,
                             this.mc.gameSettings.advancedItemTooltips ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL), mx, my);
                 } else {
-                    this.drawHoveringText(I18n.format("item.tgceaddon.turret_upgrade.name"), mx, my);
+                    List<String> tooltip = new ArrayList<>(2);
+                    tooltip.add(I18n.format("tgceaddon.turret.module.slot"));
+                    tooltip.add(TextFormatting.DARK_GRAY + I18n.format("tgceaddon.turret.module.hint"));
+                    this.drawHoveringText(tooltip, mx, my);
                 }
             }
         }

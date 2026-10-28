@@ -13,24 +13,24 @@ import net.minecraft.util.EnumFacing;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
 import techguns.gui.containers.RedstoneTileContainer;
-import techguns.gui.widgets.SlotItemHandlerOutput;
 import techguns.gui.widgets.SlotMachineInput;
 import techguns.gui.widgets.SlotTG;
 import techguns.tileentities.operation.ItemStackHandlerPlus;
 
 /**
- * 炮塔基座容器（0.32.0 起按新 GUI 重新布局）。
+ * 炮塔基座容器（0.32.1：升级卡槽与传感器模块槽分开）。
  *
- * <p>新布局（坐标取自 {@code textures/gui/turret_base_gui.png}，全部是 16×16 槽）：</p>
+ * <p>新布局（坐标取自 {@code textures/gui/turret_base_gui.png}，全部 16×16 槽）：</p>
  * <pre>
- *   弹药输入 3×3      x = 18 / 36 / 54,  y = 17 / 35 / 53   （9 格，模型坐标不变）
- *   卡片槽             (85, 19)
- *   升级槽 1/2/3       x = 116,          y = 17 / 35 / 53   （GUI 上红框那一列）
- *   （152, y 那列是传感器图标位，不是槽位，由 TurretBaseGui 负责绘制/切换黑白彩色）
+ *   弹药输入 3×3        x = 18 / 36 / 54,  y = 17 / 35 / 53   （9 格）
+ *   卡片槽               (85, 19)
+ *   升级卡槽（单格）      (85, 42)        ← 只放通用炮塔升级卡
+ *   传感器模块槽 1/2/3    x = 116,        y = 17 / 35 / 53    ← 只放雷达/红外/头瞄模块（GUI 红框）
+ *   （152, y 那列是三个模块图标位，不是槽位，由 TurretBaseGui 绘制黑白/彩色）
  * </pre>
  *
- * <p>旧的 3×3 弹药输出槽已经从界面上撤掉（炮塔不产出物品），TileEntity 里那 9 个槽位编号保留不动，
- * 以免老存档的槽位索引错位；界面上不再显示。</p>
+ * <p>旧的 3×3 弹药输出槽已从界面上撤掉（炮塔不产出物品）；TileEntity 里那 9 个槽位编号保留不动，
+ * 以免老存档槽位索引错位，界面上不再显示。</p>
  */
 public class TurretBaseContainer extends RedstoneTileContainer {
 
@@ -42,16 +42,22 @@ public class TurretBaseContainer extends RedstoneTileContainer {
     public static final int CONTAINER_INPUT_END = CONTAINER_INPUT_START + TurretBaseTileEntMaster.INPUTS_SIZE;
     /** 卡片槽 */
     public static final int CONTAINER_CARD = CONTAINER_INPUT_END;
-    /** 升级槽 1/2/3 */
-    public static final int CONTAINER_UPGRADE1 = CONTAINER_CARD + 1;
-    public static final int CONTAINER_UPGRADE3 = CONTAINER_UPGRADE1 + TurretBaseTileEntMaster.UPGRADES_SIZE - 1;
+    /** 升级卡槽（单格，85,42） */
+    public static final int CONTAINER_UPGRADE = CONTAINER_CARD + 1;
+    /** 传感器模块槽 1..3（116, y=17/35/53） */
+    public static final int CONTAINER_MODULE1 = CONTAINER_UPGRADE + 1;
+    public static final int CONTAINER_MODULE3 = CONTAINER_MODULE1 + TurretBaseTileEntMaster.MODULES_SIZE - 1;
     /** 机器侧槽位数量（之后的都是玩家背包） */
-    public static final int CONTAINER_MACHINE_SLOTS = CONTAINER_UPGRADE3 + 1;
+    public static final int CONTAINER_MACHINE_SLOTS = CONTAINER_MODULE3 + 1;
 
-    /** 升级槽屏幕坐标（与 GUI 绘制一致） */
-    public static final int UPGRADE_SLOT_X = 116;
-    public static final int UPGRADE_SLOT_Y1 = 17;
-    public static final int UPGRADE_SLOT_DY = 18;
+    /** 升级卡槽屏幕坐标（与旧 GUI 一致） */
+    public static final int UPGRADE_SLOT_X = 85;
+    public static final int UPGRADE_SLOT_Y = 42;
+
+    /** 传感器模块槽屏幕坐标 */
+    public static final int MODULE_SLOT_X = 116;
+    public static final int MODULE_SLOT_Y1 = 17;
+    public static final int MODULE_SLOT_DY = 18;
 
     protected final TurretBaseTileEntMaster tile;
     protected int lastPowerStored = 0;
@@ -77,14 +83,18 @@ public class TurretBaseContainer extends RedstoneTileContainer {
                 }
             }
 
-            // 卡片槽（85,19 不变）
+            // 卡片槽（85,19）
             this.addSlotToContainer(new SlotTurretCard(handler, TurretBaseTileEntMaster.SLOT_CARD, 85, 19));
 
-            // 三个升级槽（GUI 红框那一列）：可放通用升级卡或传感器模块
-            for (int i = 0; i < TurretBaseTileEntMaster.UPGRADES_SIZE; i++) {
-                this.addSlotToContainer(new SlotTurretUpgrade(handler,
-                        TurretBaseTileEntMaster.SLOT_UPGRADE + i,
-                        UPGRADE_SLOT_X, UPGRADE_SLOT_Y1 + UPGRADE_SLOT_DY * i));
+            // 升级卡槽（85,42，原防护板槽位）：只放通用升级卡
+            this.addSlotToContainer(new SlotTurretUpgrade(handler, TurretBaseTileEntMaster.SLOT_UPGRADE,
+                    UPGRADE_SLOT_X, UPGRADE_SLOT_Y));
+
+            // 三个传感器模块槽（GUI 红框那一列）：只放雷达/红外/头瞄模块
+            for (int i = 0; i < TurretBaseTileEntMaster.MODULES_SIZE; i++) {
+                this.addSlotToContainer(new SlotTurretModule(handler,
+                        TurretBaseTileEntMaster.SLOT_MODULE1 + i,
+                        MODULE_SLOT_X, MODULE_SLOT_Y1 + MODULE_SLOT_DY * i));
             }
         }
 
@@ -133,10 +143,14 @@ public class TurretBaseContainer extends RedstoneTileContainer {
                         if (!this.mergeItemStack(stack1, CONTAINER_CARD, CONTAINER_CARD + 1, false)) {
                             return ItemStack.EMPTY;
                         }
-                    } else if (stack.getItem() instanceof ItemTurretUpgrade
-                            || stack.getItem() instanceof ItemTurretModule) {
-                        // 升级卡 / 传感器模块 -> 三个升级槽
-                        if (!this.mergeItemStack(stack1, CONTAINER_UPGRADE1, CONTAINER_UPGRADE3 + 1, false)) {
+                    } else if (stack.getItem() instanceof ItemTurretUpgrade) {
+                        // 升级卡 -> 升级卡槽（85,42）
+                        if (!this.mergeItemStack(stack1, CONTAINER_UPGRADE, CONTAINER_UPGRADE + 1, false)) {
+                            return ItemStack.EMPTY;
+                        }
+                    } else if (stack.getItem() instanceof ItemTurretModule) {
+                        // 传感器模块 -> 红框那三个槽
+                        if (!this.mergeItemStack(stack1, CONTAINER_MODULE1, CONTAINER_MODULE3 + 1, false)) {
                             return ItemStack.EMPTY;
                         }
                     } else {

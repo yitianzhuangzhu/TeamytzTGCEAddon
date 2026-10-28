@@ -46,16 +46,19 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
     public static final int OUTPUTS_SIZE = 9;
     public static final int SLOT_CARD = SLOT_OUTPUT1 + OUTPUTS_SIZE;
     /**
-     * 升级槽 1（0.32.0 起共 3 个，对应新 GUI 红框那一列）。
-     * 槽位编号保持 19 不变 —— 老存档里那一张升级卡会自动落到 GUI 红框的第一格。
+     * 升级卡槽（单格，GUI 坐标 (85,42)）：放**通用炮塔升级卡**，解锁该炮塔的专属强化。
+     * 与传感器模块槽功能不同，两者互不通用。
      */
     public static final int SLOT_UPGRADE = SLOT_CARD + 1;
-    /** 升级槽 2 */
-    public static final int SLOT_UPGRADE2 = SLOT_UPGRADE + 1;
-    /** 升级槽 3 */
-    public static final int SLOT_UPGRADE3 = SLOT_UPGRADE2 + 1;
-    /** 升级槽数量 */
-    public static final int UPGRADES_SIZE = 3;
+    /**
+     * 传感器模块槽 1~3（GUI 红框那一列 (116, 17/35/53)）：
+     * 放**雷达 / 红外 / 头瞄模块**，对应 GUI 蓝框那一列图标黑白 → 彩色。
+     */
+    public static final int SLOT_MODULE1 = SLOT_UPGRADE + 1;
+    public static final int SLOT_MODULE2 = SLOT_MODULE1 + 1;
+    public static final int SLOT_MODULE3 = SLOT_MODULE2 + 1;
+    /** 传感器模块槽数量 */
+    public static final int MODULES_SIZE = 3;
 
     // ===== 最大能量存储 (RF) =====
     public static final int MAX_POWER = 5000;
@@ -98,16 +101,18 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
     private String failedCardType = "";
 
     public TurretBaseTileEntMaster() {
-        super(SLOT_UPGRADE3 + 1, false, MAX_POWER);
-        this.inventory = new ItemStackHandlerPlus(SLOT_UPGRADE3 + 1) {
+        super(SLOT_MODULE3 + 1, false, MAX_POWER);
+        this.inventory = new ItemStackHandlerPlus(SLOT_MODULE3 + 1) {
             @Override
             protected boolean allowItemInSlot(int slot, ItemStack stack) {
                 if (slot == SLOT_CARD) {
                     return stack.getItem() instanceof ItemTurretCard;
-                } else if (slot >= SLOT_UPGRADE && slot <= SLOT_UPGRADE3) {
-                    // 三个升级槽：通用升级卡 或 传感器模块（雷达 / 红外 / 头瞄）
-                    return stack.getItem() instanceof com.teamytz.tgceaddon.item.ItemTurretUpgrade
-                            || stack.getItem() instanceof com.teamytz.tgceaddon.item.ItemTurretModule;
+                } else if (slot == SLOT_UPGRADE) {
+                    // 升级卡槽：只允许通用炮塔升级卡
+                    return stack.getItem() instanceof com.teamytz.tgceaddon.item.ItemTurretUpgrade;
+                } else if (slot >= SLOT_MODULE1 && slot <= SLOT_MODULE3) {
+                    // 传感器模块槽：只允许雷达 / 红外 / 头瞄模块
+                    return stack.getItem() instanceof com.teamytz.tgceaddon.item.ItemTurretModule;
                 } else if (slot >= SLOT_INPUT1 && slot < SLOT_INPUT1 + INPUTS_SIZE) {
                     // 弹药输入槽：允许任意物品（换弹时消耗，由炮塔实体逻辑决定哪些是弹药）
                     return true;
@@ -118,10 +123,11 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
 
             @Override
             protected boolean allowExtractFromSlot(int slot, int amount) {
-                // 输出槽、卡片槽和三个升级槽允许取出
+                // 输出槽、卡片槽、升级卡槽、三个模块槽允许取出
                 return (slot >= SLOT_OUTPUT1 && slot < SLOT_OUTPUT1 + OUTPUTS_SIZE)
                         || slot == SLOT_CARD
-                        || (slot >= SLOT_UPGRADE && slot <= SLOT_UPGRADE3);
+                        || slot == SLOT_UPGRADE
+                        || (slot >= SLOT_MODULE1 && slot <= SLOT_MODULE3);
             }
         };
     }
@@ -297,49 +303,41 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
         return ItemTurretCard.getTurretType(getCard());
     }
 
-    // ===== 升级槽相关（0.32.0：3 个升级槽）=====
+    // ===== 升级卡槽 / 传感器模块槽（0.32.1：两者功能不同，槽位也分开）=====
 
-    /** 第 {@code index}(0..2) 个升级槽里的物品 */
-    public ItemStack getUpgrade(int index) {
-        int slot = SLOT_UPGRADE + Math.max(0, Math.min(UPGRADES_SIZE - 1, index));
+    /**
+     * 升级卡槽里的物品（单格，GUI (85,42)）。
+     * 它和红框那三个模块槽不是一回事：这里只放通用炮塔升级卡。
+     */
+    public ItemStack getUpgrade() {
+        return this.inventory.getStackInSlot(SLOT_UPGRADE);
+    }
+
+    /**
+     * 升级卡槽里是否装了炮塔升级卡。
+     *
+     * 升级卡不区分类型（0.26.1 起为单一通用卡）：装了卡，就由当场那座炮塔
+     * 自行解锁它的专属强化（见 ItemTurretUpgrade 类注释）。
+     */
+    public boolean hasUpgrade() {
+        return com.teamytz.tgceaddon.item.ItemTurretUpgrade.isUpgrade(getUpgrade());
+    }
+
+    /** 第 {@code index}(0..2) 个传感器模块槽里的物品（GUI 红框那一列） */
+    public ItemStack getModule(int index) {
+        int slot = SLOT_MODULE1 + Math.max(0, Math.min(MODULES_SIZE - 1, index));
         return this.inventory.getStackInSlot(slot);
     }
 
-    /** 第一个非空的升级槽内容（兼容旧调用；没有则返回 EMPTY） */
-    public ItemStack getUpgrade() {
-        for (int i = 0; i < UPGRADES_SIZE; i++) {
-            ItemStack stack = getUpgrade(i);
-            if (!stack.isEmpty()) {
-                return stack;
-            }
-        }
-        return ItemStack.EMPTY;
-    }
-
     /**
-     * 三个升级槽里是否装了炮塔升级卡。
-     *
-     * 升级卡不区分类型（0.26.1 起为单一通用卡）：装了卡，就由当场那座炮塔
-     * 自行解锁它的专属强化（见 ItemTurretUpgrade 类注释）。任一个槽有卡即生效。
-     */
-    public boolean hasUpgrade() {
-        for (int i = 0; i < UPGRADES_SIZE; i++) {
-            if (com.teamytz.tgceaddon.item.ItemTurretUpgrade.isUpgrade(getUpgrade(i))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * 是否装了某个传感器模块（雷达 / 红外 / 头瞄）。GUI 左侧三个图标按它切换黑白/彩色。
+     * 是否装了某个传感器模块（雷达 / 红外 / 头瞄）。GUI 蓝框那三个图标按它切换黑白/彩色。
      */
     public boolean hasModule(com.teamytz.tgceaddon.entities.TurretModule module) {
         if (module == null) {
             return false;
         }
-        for (int i = 0; i < UPGRADES_SIZE; i++) {
-            if (module.isInstalled(getUpgrade(i))) {
+        for (int i = 0; i < MODULES_SIZE; i++) {
+            if (module.isInstalled(getModule(i))) {
                 return true;
             }
         }

@@ -75,17 +75,18 @@ tgceaddon.turret.sensor.player_guided=玩家指导（被动）
 
 # ===== 0.32.0 炮塔传感器模块（雷达 / 红外 / 头瞄）=====
 item.tgceaddon.turret_module_radar.name=雷达模块
-item.tgceaddon.turret_module_radar.tip=装进炮塔基座的任意一个升级槽
+item.tgceaddon.turret_module_radar.tip=装进炮塔基座红框那一列的传感器模块槽
 item.tgceaddon.turret_module_radar.tip2=GUI 上的雷达图标会从黑白变成彩色
 item.tgceaddon.turret_module_infrared.name=红外模块
-item.tgceaddon.turret_module_infrared.tip=装进炮塔基座的任意一个升级槽
+item.tgceaddon.turret_module_infrared.tip=装进炮塔基座红框那一列的传感器模块槽
 item.tgceaddon.turret_module_infrared.tip2=GUI 上的红外图标会从黑白变成彩色
 item.tgceaddon.turret_module_hmd.name=头瞄模块
-item.tgceaddon.turret_module_hmd.tip=装进炮塔基座的任意一个升级槽
+item.tgceaddon.turret_module_hmd.tip=装进炮塔基座红框那一列的传感器模块槽
 item.tgceaddon.turret_module_hmd.tip2=GUI 上的头瞄图标会从黑白变成彩色
 tgceaddon.turret.module.radar=雷达
 tgceaddon.turret.module.infrared=红外
 tgceaddon.turret.module.hmd=头瞄
 tgceaddon.turret.module.installed=已安装
 tgceaddon.turret.module.missing=未安装
-tgceaddon.turret.module.hint=把对应模块放进任意一个升级槽即可
+tgceaddon.turret.module.hint=把对应模块放进红框那一列的模块槽
+tgceaddon.turret.module.slot=传感器模块槽
