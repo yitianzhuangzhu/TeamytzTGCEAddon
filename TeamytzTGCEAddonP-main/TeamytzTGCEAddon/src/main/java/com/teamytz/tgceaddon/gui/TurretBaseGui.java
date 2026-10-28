@@ -34,6 +34,18 @@ public class TurretBaseGui extends PoweredTileEntGui {
     public static final int SLOT_CARD_X = 85;
     public static final int SLOT_CARD_Y = 19;
 
+    // ===== 传感器图标位（GUI 蓝框那一列）=====
+    /** GUI 内图标位左上角（与贴图里那三个 17×17 格子重合） */
+    private static final int MODULE_ICON_GUI_X = 152;
+    private static final int MODULE_ICON_GUI_Y1 = 17;
+    private static final int MODULE_ICON_GUI_DY = 18;
+    /** 图标表在贴图里的位置：灰白列 / 彩色列 / 首行 y / 行距 / 单格尺寸 */
+    private static final int MODULE_ICON_GRAY_U = 220;
+    private static final int MODULE_ICON_COLORED_U = 239;
+    private static final int MODULE_ICON_V0 = 95;
+    private static final int MODULE_ICON_DY = 20;
+    private static final int MODULE_ICON_SIZE = 17;
+
     protected final TurretBaseTileEntMaster tileent;
 
     public TurretBaseGui(InventoryPlayer player, TurretBaseTileEntMaster tile) {
@@ -69,6 +81,20 @@ public class TurretBaseGui extends PoweredTileEntGui {
         // ===== 主纹理 =====
         this.mc.getTextureManager().bindTexture(tex);
         this.drawTexturedModalRect(k, l, 0, 0, this.xSize, this.ySize);
+
+        // ===== 三个传感器模块图标（GUI 上蓝框那一列）=====
+        // 贴图右下角是一张 2 列 × 3 行的图标表：
+        //   灰白列 x=220 / 彩色列 x=239，行 y=95(雷达) / 115(红外) / 135(头瞄)，每格 17×17
+        // 装了对应模块就画彩色那格，否则画灰白那格（默认灰白）。
+        for (int i = 0; i < com.teamytz.tgceaddon.entities.TurretModule.values().length; i++) {
+            com.teamytz.tgceaddon.entities.TurretModule module =
+                    com.teamytz.tgceaddon.entities.TurretModule.values()[i];
+            boolean installed = this.tileent.hasModule(module);
+            int u = installed ? MODULE_ICON_COLORED_U : MODULE_ICON_GRAY_U;
+            int v = MODULE_ICON_V0 + MODULE_ICON_DY * i;
+            this.drawTexturedModalRect(k + MODULE_ICON_GUI_X, l + MODULE_ICON_GUI_Y1 + MODULE_ICON_GUI_DY * i,
+                    u, v, MODULE_ICON_SIZE, MODULE_ICON_SIZE);
+        }
 
         // ===== 动物瞄准 / PVP 设置按钮背景 =====
         // 注意：turret_base_gui.png 的 (195,0,27,30) 区域是彩色渐变条（不是按钮槽），
@@ -181,14 +207,33 @@ public class TurretBaseGui extends PoweredTileEntGui {
             }
         }
 
-        // ===== 升级槽 Tooltip(坐标 85,42,科技枪防护板槽位) =====
-        if (isInRect(mx, my, 85, 42, 16, 16)) {
-            ItemStack upgrade = tileent.getUpgrade();
-            if (!upgrade.isEmpty()) {
-                this.drawHoveringText(upgrade.getTooltip(this.mc.player,
-                        this.mc.gameSettings.advancedItemTooltips ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL), mx, my);
-            } else {
-                this.drawHoveringText(I18n.format("item.tgceaddon.turret_upgrade.name"), mx, my);
+        // ===== 三个升级槽 Tooltip（坐标与 Container 一致：x=116, y=17/35/53）=====
+        for (int i = 0; i < TurretBaseTileEntMaster.UPGRADES_SIZE; i++) {
+            int sy = TurretBaseContainer.UPGRADE_SLOT_Y1 + TurretBaseContainer.UPGRADE_SLOT_DY * i;
+            if (isInRect(mx, my, TurretBaseContainer.UPGRADE_SLOT_X, sy, 16, 16)) {
+                ItemStack upgrade = tileent.getUpgrade(i);
+                if (!upgrade.isEmpty()) {
+                    this.drawHoveringText(upgrade.getTooltip(this.mc.player,
+                            this.mc.gameSettings.advancedItemTooltips ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL), mx, my);
+                } else {
+                    this.drawHoveringText(I18n.format("item.tgceaddon.turret_upgrade.name"), mx, my);
+                }
+            }
+        }
+
+        // ===== 传感器图标 Tooltip（GUI 蓝框那一列：雷达 / 红外 / 头瞄）=====
+        for (int i = 0; i < com.teamytz.tgceaddon.entities.TurretModule.values().length; i++) {
+            int sy = MODULE_ICON_GUI_Y1 + MODULE_ICON_GUI_DY * i;
+            if (isInRect(mx, my, MODULE_ICON_GUI_X, sy, MODULE_ICON_SIZE, MODULE_ICON_SIZE)) {
+                com.teamytz.tgceaddon.entities.TurretModule module =
+                        com.teamytz.tgceaddon.entities.TurretModule.values()[i];
+                List<String> tooltip = new ArrayList<>(3);
+                tooltip.add(module.getDisplayName());
+                tooltip.add(tileent.hasModule(module)
+                        ? TextFormatting.GREEN + I18n.format("tgceaddon.turret.module.installed")
+                        : TextFormatting.GRAY + I18n.format("tgceaddon.turret.module.missing"));
+                tooltip.add(TextFormatting.DARK_GRAY + I18n.format("tgceaddon.turret.module.hint"));
+                this.drawHoveringText(tooltip, mx, my);
             }
         }
 

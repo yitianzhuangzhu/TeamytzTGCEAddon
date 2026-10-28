@@ -10,6 +10,7 @@ import com.teamytz.tgceaddon.item.ItemPureMandate;
 import com.teamytz.tgceaddon.item.ItemStormShield;
 import com.teamytz.tgceaddon.item.ItemTurretCard;
 import com.teamytz.tgceaddon.item.ItemTurretUpgrade;
+import com.teamytz.tgceaddon.item.ItemTurretModule;
 import com.teamytz.tgceaddon.item.ItemTurretShell;
 import com.teamytz.tgceaddon.item.weapon.ItemTestPistol;
 import com.teamytz.tgceaddon.item.weapon.ItemTestBeamer;
@@ -91,6 +92,10 @@ public class ModItems
     public static Item flareLauncher;
     // 测试光束枪 - 右键换挡(击晕/击杀/挖掘),套 NDR 模型;模式基类 GenericGunModeBase 的首个实例
     public static Item testBeamer;
+    // 炮塔传感器模块(0.32.0):放入炮塔基座的升级槽,GUI 图标从黑白切彩色(索敌机制下一步实现)
+    public static Item turretModuleRadar;
+    public static Item turretModuleInfrared;
+    public static Item turretModuleHmd;
 
     public static void init()
     {
@@ -149,6 +154,13 @@ public class ModItems
         flareLauncher = registerItem(new ItemFlareLauncher("flare_launcher"));
         // 注册测试光束枪(0.29.0):右键换挡 击晕/击杀/挖掘,套科技枪 Nuclear Death Ray 的模型与贴图
         testBeamer = registerItem(new ItemTestBeamer("test_beamer"));
+        // 注册炮塔传感器模块(0.32.0):雷达 / 红外 / 头瞄 —— 放进炮塔基座升级槽后 GUI 图标切彩色
+        turretModuleRadar = registerItem(new ItemTurretModule("turret_module_radar",
+                com.teamytz.tgceaddon.entities.TurretModule.RADAR));
+        turretModuleInfrared = registerItem(new ItemTurretModule("turret_module_infrared",
+                com.teamytz.tgceaddon.entities.TurretModule.INFRARED));
+        turretModuleHmd = registerItem(new ItemTurretModule("turret_module_hmd",
+                com.teamytz.tgceaddon.entities.TurretModule.HMD));
     }
 
     @SubscribeEvent
@@ -238,6 +250,12 @@ public class ModItems
             }
             else if (item instanceof ItemTurretUpgrade)
             {
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":turret_upgrade", "inventory"));
+            }
+            else if (item instanceof ItemTurretModule)
+            {
+                // 传感器模块暂时复用升级卡的图标（真实图标等美术资源到位后各自建 json）
                 ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(TGCEAddon.MODID + ":turret_upgrade", "inventory"));
             }
