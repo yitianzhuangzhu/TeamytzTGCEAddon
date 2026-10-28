@@ -32,7 +32,7 @@
 
 ## 开发信息
 
-- **版本**: 0.30.2（真值在 `build.gradle` 的 `version` 与 `TGCEAddon.VERSION`，两处必须一致）
+- **版本**: 0.31.0（真值在 `build.gradle` 的 `version` 与 `TGCEAddon.VERSION`，两处必须一致）
 - **Minecraft版本**: 1.12.2
 - **Forge版本**: 14.23.5.2860（ForgeGradle 3 / Gradle 4.9 / MCP snapshot 20171003-1.12 / Java 8）
 - **前置**: 科技枪社区版 2.2.0.1（`libs/techguns-2.2.0.1.jar`，compileOnly）

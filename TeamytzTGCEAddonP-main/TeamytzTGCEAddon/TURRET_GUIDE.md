@@ -839,3 +839,65 @@ boolean useApfsds = hasApfsds;            // 两种都有 → 优先穿甲弹
 > 只需在 `tryFire` 里加一个 `hasUpgrade()` 分支，并补 §13 的说明与语言键。
 
 
+
+---
+
+## 16. 索敌方式（传感器类型，0.31.0）
+
+炮塔的目标获取能力分两大类、五种，枚举是 `entities/TurretSensorType`：
+
+| 类型 | id | 大类 | 含义 | 状态 |
+|---|---|---|---|---|
+| 视觉 | `visual` | 主动 | 射程内「看得到」就锁定（现有炮塔的默认） | **已生效** |
+| 红外 | `infrared` | 主动 | 只认红外信号（热源），没有热信号的目标完全看不到 | 待实现 |
+| 雷达 | `radar` | 主动 | 只认雷达回波 | **占位**（用户要求先不做） |
+| 雷达信号 | `radar_signal` | 被动 | 接收雷达/预警机提供的目标坐标 | 待实现 |
+| 玩家指导 | `player_guided` | 被动 | 玩家指定目标 | 待实现 |
+
+### 16.1 单一数据源：注册表
+
+索敌方式**只在 `TurretRegistry` 登记一次**，实体不再各自写一份：
+
+```java
+register("roland", EntityRolandTurret::new, TurretSensorType.RADAR);  // 罗兰 = 雷达
+register("bmpt", EntityBMPTTurret::new);                               // 不写第三参 = 视觉
+```
+
+实体侧统一从接口读，**默认实现已经查好注册表**：
+
+```java
+// ITurretEntity
+default TurretSensorType getSensorType() {
+    return TurretRegistry.sensorOf(this.getTurretType());
+}
+```
+
+现有归属：`bmpt` / `turret` / `laser_turret` / `laser_turret_mk1` / `lightning_turret` / `m1` = 视觉，
+`roland` = 雷达。要改某座炮塔的索敌方式，只改注册表那一行。
+
+> 想按存档/升级卡动态切换传感器（例如装卡改成红外）时，在该炮塔类里覆写 `getSensorType()` 即可，
+> 其余代码不用动。
+
+### 16.2 接线口（下一步只改这里）
+
+`EntityBaseTurret` 里已经留好钩子，且**已接入索敌链路**（`isSuitableTarget` 第一段就调它）：
+
+```java
+protected boolean canSensorPerceive(EntityLivingBase target) {
+    // TODO(索敌机制)：红外/雷达/两种被动在这里分支；视觉维持现状
+    return true;   // 当前恒 true —— 不改变任何现有行为
+}
+```
+
+下一步实现时的落点：
+
+- **红外**：查目标的不见热信号（接现有 `tracking/HeatSourceManager`，红外导弹已经用它）
+- **雷达**：占位，先返回 false 或留空
+- **雷达信号 / 玩家指导**：被动，不由自己扫描，而是外部把目标写进 `turretTarget`
+  （并让扫描 AI 跳过这类型炮塔的自主搜索）
+
+### 16.3 可见的地方
+
+- **卡片 tooltip**：`ItemTurretCard.addInformation` 会多显示一行「索敌方式: 视觉/雷达」
+  （语言键 `item.tgceaddon.turret_card.sensor` + `tgceaddon.turret.sensor.<id>`）
+- **调试日志**：心跳日志与「锁定目标」日志都带 `索敌=<id>`，排查时一眼看到这座炮塔按哪套逻辑找目标

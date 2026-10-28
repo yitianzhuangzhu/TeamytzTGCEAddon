@@ -64,3 +64,11 @@ item.tgceaddon.test_beamer.mode.kill=击杀
 item.tgceaddon.test_beamer.mode.mine=挖掘
 item.tgceaddon.mode.current=当前档位
 item.tgceaddon.mode.hint=右键换挡
+
+# ===== 0.31.0 炮塔索敌方式（三种主动 + 两种被动）=====
+item.tgceaddon.turret_card.sensor=索敌方式
+tgceaddon.turret.sensor.visual=视觉
+tgceaddon.turret.sensor.infrared=红外
+tgceaddon.turret.sensor.radar=雷达
+tgceaddon.turret.sensor.radar_signal=雷达信号（被动）
+tgceaddon.turret.sensor.player_guided=玩家指导（被动）

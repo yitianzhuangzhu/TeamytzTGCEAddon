@@ -64,3 +64,11 @@ item.tgceaddon.test_beamer.mode.kill=Kill
 item.tgceaddon.test_beamer.mode.mine=Mine
 item.tgceaddon.mode.current=Mode
 item.tgceaddon.mode.hint=Right-click to cycle mode
+
+# ===== 0.31.0 Turret sensor types (3 active + 2 passive) =====
+item.tgceaddon.turret_card.sensor=Sensor
+tgceaddon.turret.sensor.visual=Visual
+tgceaddon.turret.sensor.infrared=Infrared
+tgceaddon.turret.sensor.radar=Radar
+tgceaddon.turret.sensor.radar_signal=Radar Signal (passive)
+tgceaddon.turret.sensor.player_guided=Player Guidance (passive)

@@ -34,13 +34,19 @@ public final class TurretRegistry {
     /** type → 工厂（LinkedHashMap 保证顺序稳定，便于 GUI/调试输出） */
     private static final Map<String, Factory> FACTORIES = new LinkedHashMap<>();
 
+    /** type → 索敌方式（0.31.0）。与工厂同表登记，保证「一种炮塔只有一处定义索敌类型」 */
+    private static final Map<String, TurretSensorType> SENSORS = new LinkedHashMap<>();
+
     /**
      * 全部炮塔类型在此登记。
      * ===== 新增炮塔：在这里加一行即可（顺序无所谓，但保持 BMPT 在最前，它是默认类型）=====
+     *
+     * <p>第三参数是索敌方式：不写 = 视觉（现有炮塔的默认）。罗兰是雷达。</p>
      */
     static {
         register("bmpt", EntityBMPTTurret::new);
-        register("roland", EntityRolandTurret::new);
+        // 罗兰：雷达索敌（唯一一座非视觉的现有炮塔）
+        register("roland", EntityRolandTurret::new, TurretSensorType.RADAR);
         // 0.21.0 新炮塔（模型/贴图/卡片已接入，武器与俯仰待实现）
         register("turret", EntityTurret::new);
         register("laser_turret", EntityLaserTurret::new);
@@ -53,13 +59,19 @@ public final class TurretRegistry {
     private TurretRegistry() {
     }
 
+    /** 注册一种炮塔类型（索敌方式默认 = 视觉） */
+    public static void register(String type, Factory factory) {
+        register(type, factory, TurretSensorType.VISUAL);
+    }
+
     /**
-     * 注册一种炮塔类型。
+     * 注册一种炮塔类型（带索敌方式）。
      *
      * @param type    卡片 NBT "turretType" 的值（小写，与语言键 item.tgceaddon.turret_card.&lt;type&gt; 一致）
      * @param factory 实体工厂，签名 (World, BlockPos masterPos, EnumFacing facing)
+     * @param sensor  索敌方式（视觉 / 红外 / 雷达 / 雷达信号 / 玩家指导），null 视为视觉
      */
-    public static void register(String type, Factory factory) {
+    public static void register(String type, Factory factory, TurretSensorType sensor) {
         if (type == null || type.isEmpty() || factory == null) {
             throw new IllegalArgumentException("TurretRegistry.register: type/factory 不能为空");
         }
@@ -67,6 +79,18 @@ public final class TurretRegistry {
         if (old != null) {
             throw new IllegalStateException("TurretRegistry: 炮塔类型重复注册 " + type);
         }
+        SENSORS.put(type, sensor == null ? TurretSensorType.VISUAL : sensor);
+    }
+
+    /** 该类型炮塔的索敌方式（未登记/未知类型 → 视觉） */
+    public static TurretSensorType sensorOf(String type) {
+        TurretSensorType sensor = type == null ? null : SENSORS.get(type);
+        return sensor == null ? TurretSensorType.VISUAL : sensor;
+    }
+
+    /** 全部类型 → 索敌方式（只读，调试/文档用） */
+    public static Map<String, TurretSensorType> sensors() {
+        return Collections.unmodifiableMap(SENSORS);
     }
 
     /** 是否为已登记的类型 */

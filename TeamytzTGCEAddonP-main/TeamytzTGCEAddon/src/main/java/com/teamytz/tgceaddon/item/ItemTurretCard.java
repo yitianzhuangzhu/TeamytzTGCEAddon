@@ -45,6 +45,11 @@ public class ItemTurretCard extends Item {
                 display = type; // 无本地化时显示原始类型名
             }
             tooltip.add(net.minecraft.client.resources.I18n.format("item.tgceaddon.turret_card.type") + ": " + display);
+            // 索敌方式（0.31.0）：类型 → 传感器类型只在 TurretRegistry 里定义一次
+            com.teamytz.tgceaddon.entities.TurretSensorType sensor =
+                    com.teamytz.tgceaddon.entities.TurretRegistry.sensorOf(type);
+            tooltip.add(net.minecraft.client.resources.I18n.format("item.tgceaddon.turret_card.sensor")
+                    + ": " + sensor.getDisplayName());
         } else {
             tooltip.add(net.minecraft.client.resources.I18n.format("item.tgceaddon.turret_card.type") + ": "
                     + net.minecraft.client.resources.I18n.format("item.tgceaddon.turret_card.unknown"));

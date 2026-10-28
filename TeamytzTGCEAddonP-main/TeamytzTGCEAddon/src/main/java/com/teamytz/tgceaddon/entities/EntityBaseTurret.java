@@ -403,6 +403,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             }
             TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType
                     + " tick=" + this.ticksExisted
+                    + " 索敌=" + getSensorType().getId()
                     + " AI已注册=" + this.aiReady
                     + " 目标=" + (target != null ? target.getName() : "无")
                     + " 附近生物=" + near + " 通过筛选=" + pass
@@ -453,6 +454,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
                 TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType + " 锁定目标 "
                         + target.getName() + " 距离="
                         + String.format("%.1f", MathHelper.sqrt(target.getDistanceSq(this)))
+                        + " 索敌=" + getSensorType().getId()
                         + " 能量=" + (master != null ? master.getEnergyStorage().getEnergyStored() : -1)
                         + " 已成形=" + (master != null && master.isFormed())
                         + " 红石允许=" + isRedstoneAllowed()
@@ -465,12 +467,34 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     // 索敌过滤（与 BMPT 同口径）
     // ==================================================================
 
+    /**
+     * 传感器能否感知到该目标（0.31.0 新增的接线口，**当前不改变任何行为**）。
+     *
+     * <p>每种索敌方式里"看得见"的定义不同：</p>
+     * <ul>
+     *   <li><b>视觉 VISUAL</b>：射程内 + 看得到 —— 现有实现已由 {@code canEntityBeSeen} 覆盖，这里直接 true。</li>
+     *   <li><b>红外 INFRARED</b>：目标必须有红外信号（热源）；待实现，接 {@code tracking/HeatSourceManager}。</li>
+     *   <li><b>雷达 RADAR</b>：目标必须有雷达回波；待实现（当前为占位）。</li>
+     *   <li><b>雷达信号 RADAR_SIGNAL / 玩家指导 PLAYER_GUIDED</b>：被动引导，不自己搜索，由外部写入目标；待实现。</li>
+     * </ul>
+     *
+     * <p>下一步实现索敌机制时，只改这一个方法（或各炮塔对它的覆写），索敌链路的其余部分不用动。</p>
+     */
+    protected boolean canSensorPerceive(EntityLivingBase target) {
+        // TODO(索敌机制 0.32.0)：红外/雷达/两种被动在这里分支；视觉维持现状
+        return true;
+    }
+
     protected boolean isSuitableTarget(EntityLivingBase entity) {
         if (entity == null || !entity.isEntityAlive()) {
             return false;
         }
         // 不攻击其他炮塔
         if (entity instanceof ITurretEntity) {
+            return false;
+        }
+        // 传感器能不能感知到它（视觉=看得到 / 红外=有热信号 / 雷达=有回波；见 canSensorPerceive）
+        if (!canSensorPerceive(entity)) {
             return false;
         }
         if (!isRedstoneAllowed()) {

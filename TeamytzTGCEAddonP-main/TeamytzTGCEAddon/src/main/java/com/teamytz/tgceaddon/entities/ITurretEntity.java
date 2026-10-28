@@ -22,4 +22,14 @@ public interface ITurretEntity {
 
     /** 炮塔类型标识，对应 {@code ItemTurretCard} 的 NBT "turretType"（如 "bmpt" / "roland"） */
     String getTurretType();
+
+    /**
+     * 索敌能力类型（视觉 / 红外 / 雷达 / 雷达信号 / 玩家指导，见 {@link TurretSensorType}）。
+     *
+     * <p>默认实现查 {@link TurretRegistry} 的登记表 —— **索敌类型只在注册表里写一次**，
+     * 实体不必每座炮塔各自覆写；确需按存档/升级卡动态切换传感器（例如装卡改成红外）时再覆写本方法。</p>
+     */
+    default TurretSensorType getSensorType() {
+        return TurretRegistry.sensorOf(this.getTurretType());
+    }
 }
