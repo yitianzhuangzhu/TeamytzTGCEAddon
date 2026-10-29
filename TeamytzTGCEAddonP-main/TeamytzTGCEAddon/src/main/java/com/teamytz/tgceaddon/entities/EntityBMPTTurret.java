@@ -44,7 +44,7 @@ import java.util.UUID;
  * - 弹药从模型对应发射位射出（左右炮管口、左右导弹巢口），随 yawHead 旋转
  * - 开火消耗：RF（master 能量）、火箭弹（TGItems.ROCKET，master 弹药输入槽）；机炮弹药暂不消耗
  */
-public class EntityBMPTTurret extends EntityCreature implements ITurretEntity {
+public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, IManualAimTurret {
 
     private static final DataParameter<Integer> FACING =
             EntityDataManager.createKey(EntityBMPTTurret.class, DataSerializers.VARINT);
@@ -109,6 +109,14 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity {
      * 这里用独立字段累积，每 tick 计算后写回 rotationYawHead（弹道/渲染/同步读它）。
      */
     private float turretYaw = 0.0F;
+
+    // ===== 头瞄手动控制（0.33.1）：可由 HeadTrackerControl 接管 =====
+    private boolean manualAim = false;
+    private float manualAimYaw = 0.0F;
+    private float manualAimPitch = 0.0F;
+    private int manualFireCooldown = 0;
+    /** 手动开火间隔（tick）：一次按键两管齐射 */
+    private static final int MANUAL_FIRE_COOLDOWN = 10;
 
     // ===== 客户端帧级补间状态（仅客户端渲染使用；服务端这些字段无意义，保持默认即可）=====
     // MC 服务端转向是 tick 粒度的（rotationYawHead 每 0.05s 跳一次），即使渲染用
@@ -277,7 +285,26 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity {
         boolean hasPower = master.getEnergyStorage().getEnergyStored() > 0;
         boolean redstoneOk = isRedstoneAllowed();
         EntityLivingBase tgt = this.getAttackTarget();
-        if (tgt != null && hasPower && redstoneOk) {
+        if (this.manualFireCooldown > 0) {
+            --this.manualFireCooldown;
+        }
+        if (this.manualAim) {
+            // 头瞄手动控制：不索敌，朝向跟随玩家视线
+            if (tgt != null) {
+                this.setAttackTarget(null);
+            }
+            if (hasPower && redstoneOk) {
+                this.turretYaw = approachAngle(this.turretYaw, this.manualAimYaw, 6.0F);
+                this.turretPitch = MathHelper.clamp(
+                        approachAngle(this.turretPitch, this.manualAimPitch, 8.0F),
+                        -PITCH_MAX_UP, PITCH_MAX_DOWN);
+            } else {
+                this.turretYaw = lerpAngle(this.turretYaw, this.rotationYaw, 0.15F);
+                this.turretPitch = lerpFloat(this.turretPitch, 0.0F, 0.15F);
+            }
+            this.rotationYawHead = this.turretYaw;
+            this.rotationPitch = this.turretPitch;
+        } else if (tgt != null && hasPower && redstoneOk) {
             // 有目标：手动转向（限速逼近目标方向）。转向放这里而不是 AI updateTask，
             // 因为 AI 的 shouldExecute 在能量不足时返回 false 会导致整个 AI 不执行、
             // 炮塔僵在原地；而"只要有目标就持续转头"是预期行为，与开火条件分离。
@@ -368,6 +395,63 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity {
         double dy = aim.y - (this.posY + this.getEyeHeight());
         double dist = MathHelper.sqrt(dx * dx + dz * dz);
         return (float) (-(MathHelper.atan2(dy, dist) * 180.0D / Math.PI));
+    }
+
+    // ==================================================================
+    // 头瞄手动控制（0.33.1）
+    // ==================================================================
+
+    @Override
+    public void setManualAimTo(Vec3d worldPoint) {
+        this.manualAim = true;
+        double dx = worldPoint.x - this.posX;
+        double dz = worldPoint.z - this.posZ;
+        this.manualAimYaw = (float) (MathHelper.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+        this.manualAimPitch = getRequiredPitch(worldPoint);
+    }
+
+    @Override
+    public void clearManualAim() {
+        this.manualAim = false;
+    }
+
+    @Override
+    public boolean isManualAim() {
+        return this.manualAim;
+    }
+
+    /**
+     * 头瞄手动开火：按方向射击（两管机炮齐射），不需要锁定实体。
+     *
+     * <p>追踪火箭弹（{@code fireRocket}）需要目标才能制导，手动模式下不发射。</p>
+     */
+    @Override
+    public boolean manualFireAt(Vec3d aimPoint) {
+        if (!this.manualAim || aimPoint == null || this.manualFireCooldown > 0) {
+            return false;
+        }
+        TurretBaseTileEntMaster master = getMasterTile();
+        if (master == null || !master.isFormed()
+                || master.getEnergyStorage().getEnergyStored() <= 0 || !isRedstoneAllowed()) {
+            return false;
+        }
+        // 把射向夹到射程内，并写回朝向（fireCannon 用 rotationYawHead/rotationPitch 定弹道方向）
+        Vec3d from = new Vec3d(this.posX, this.posY + this.getEyeHeight(), this.posZ);
+        Vec3d dir = aimPoint.subtract(from);
+        double len = dir.lengthVector();
+        double max = ATTACK_RANGE * 0.95D;
+        Vec3d point = (len > max && len > 1.0E-4D) ? from.add(dir.scale(max / len)) : aimPoint;
+        double dx = point.x - this.posX;
+        double dz = point.z - this.posZ;
+        this.rotationYawHead = (float) (MathHelper.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+        this.rotationPitch = MathHelper.clamp(getRequiredPitch(point), -PITCH_MAX_UP, PITCH_MAX_DOWN);
+
+        boolean fired = fireCannon(true);
+        fired |= fireCannon(false);
+        if (fired) {
+            this.manualFireCooldown = MANUAL_FIRE_COOLDOWN;
+        }
+        return fired;
     }
 
     /**

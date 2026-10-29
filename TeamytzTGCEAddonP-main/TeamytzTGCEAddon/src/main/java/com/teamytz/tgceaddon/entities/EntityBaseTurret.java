@@ -47,7 +47,7 @@ import java.util.UUID;
  *
  * 与既有炮塔的关系：BMPT / 罗兰是各自独立实现的（行为已标定），本类只服务新炮塔。
  */
-public abstract class EntityBaseTurret extends EntityCreature implements ITurretEntity {
+public abstract class EntityBaseTurret extends EntityCreature implements ITurretEntity, IManualAimTurret {
 
     /**
      * 渲染器上移像素数。**必须与 ClientProxy 注册的渲染器传入值一致**。
@@ -638,6 +638,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
      * <p>进入手动模式后：不再自动索敌、AI 不开火；朝向在
      * {@link #onUpdate()} 里限速转向这个角度。要恢复自动索敌调用 {@link #clearManualAim()}。</p>
      */
+    @Override
     public void setManualAimTo(Vec3d worldPoint) {
         this.manualAim = true;
         this.manualAimYaw = aimYawTo(worldPoint);
@@ -645,35 +646,39 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
     }
 
     /** 退出头瞄手动控制，恢复自动索敌 */
+    @Override
     public void clearManualAim() {
         this.manualAim = false;
     }
 
+    @Override
     public boolean isManualAim() {
         return this.manualAim;
     }
 
     /**
-     * 头瞄手动开火：由玩家按键触发，目标由玩家视线决定。
+     * 头瞄手动开火：**按方向射击**，不需要锁定实体。
      *
-     * <p>自己维护冷却（{@code getFireCooldown()}），与 AI 的射击间隔互不干扰；
-     * 仍然走各子类的 {@link #tryFire(EntityLivingBase)}，所以弹药/能量/炮口逻辑完全复用。</p>
+     * <p>做法：把玩家视线落点夹到本炮塔射程内，构造一个不进世界的虚拟瞄点
+     * （{@link EntityAimPoint}）交给原有的 {@link #tryFire(EntityLivingBase)} ——
+     * 各炮塔的炮弹/光束逻辑完全复用，命中谁由弹道碰撞决定。</p>
+     *
+     * <p>自己维护冷却（{@code getFireCooldown()}），与 AI 的射击间隔互不干扰。</p>
      */
-    public boolean manualFire(EntityLivingBase target) {
-        if (!this.manualAim || target == null || !target.isEntityAlive()) {
+    @Override
+    public boolean manualFireAt(Vec3d aimPoint) {
+        if (!this.manualAim || aimPoint == null) {
             return false;
         }
         if (this.manualFireCooldown > 0 || !canFire()) {
             return false;
         }
-        double range = getAttackRange();
-        if (range > 0.0D && target.getDistanceSq(this) > range * range) {
-            return false;
-        }
-        if (!canEntityBeSeen(target)) {
-            return false;
-        }
-        if (tryFire(target)) {
+        Vec3d from = new Vec3d(this.posX, this.posY + this.getEyeHeight(), this.posZ);
+        Vec3d dir = aimPoint.subtract(from);
+        double len = dir.lengthVector();
+        double max = getAttackRange() > 0.0D ? getAttackRange() * 0.95D : 128.0D;
+        Vec3d point = (len > max && len > 1.0E-4D) ? from.add(dir.scale(max / len)) : aimPoint;
+        if (tryFire(new EntityAimPoint(this.world, point))) {
             this.manualFireCooldown = Math.max(1, getFireCooldown());
             return true;
         }

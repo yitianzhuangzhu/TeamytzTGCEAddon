@@ -42,8 +42,9 @@ import java.util.UUID;
  *   <li>按「头瞄开火」键位：从玩家眼睛沿视线找最近的生物，范围内的受控炮塔各自对它开火（各炮塔冷却独立）。</li>
  * </ul>
  *
- * <p>目前只接管 {@link EntityBaseTurret} 系炮塔（普通炮塔 / 激光 / 激光 Mk.1 / 闪电 / M1）；
- * BMPT 与罗兰是独立实现（不继承 {@link EntityBaseTurret}），要接需要另写。</p>
+ * <p>可接管的炮塔：实现了 {@link IManualAimTurret} 的那些 ——
+ * 普通炮塔 / 激光 / 激光 Mk.1 / 闪电 / M1 / <b>BMPT</b>。
+ * <b>罗兰（{@code EntityRolandTurret}）故意不实现该接口，不受头瞄控制</b>（用户要求）。</p>
  */
 @Mod.EventBusSubscriber(modid = TGCEAddon.MODID)
 public final class HeadTrackerControl {
@@ -109,8 +110,8 @@ public final class HeadTrackerControl {
 
     private static void releaseTurret(EntityPlayer player, Integer entityId) {
         Entity e = player.world.getEntityByID(entityId);
-        if (e instanceof EntityBaseTurret) {
-            ((EntityBaseTurret) e).clearManualAim();
+        if (e instanceof IManualAimTurret) {
+            ((IManualAimTurret) e).clearManualAim();
         }
     }
 
@@ -141,7 +142,7 @@ public final class HeadTrackerControl {
             current = new HashSet<>();
             for (TurretBaseTileEntMaster master : findTurrets(player)) {
                 Entity turret = master.getMountedTurret();
-                if (turret instanceof EntityBaseTurret) {
+                if (turret instanceof IManualAimTurret) {
                     current.add(turret.getEntityId());
                 }
             }
@@ -162,8 +163,8 @@ public final class HeadTrackerControl {
         // 每 tick 把视线同步给受控炮塔
         for (Integer entityId : current) {
             Entity e = player.world.getEntityByID(entityId);
-            if (e instanceof EntityBaseTurret) {
-                ((EntityBaseTurret) e).setManualAimTo(aimPoint);
+            if (e instanceof IManualAimTurret) {
+                ((IManualAimTurret) e).setManualAimTo(aimPoint);
             } else if (e == null || !e.isEntityAlive()) {
                 releaseTurret(player, entityId);
             }
@@ -208,7 +209,9 @@ public final class HeadTrackerControl {
     // ==================================================================
 
     /**
-     * 开火请求：从玩家眼睛沿视线找最近的生物，范围内受控炮塔一起开火。
+     * 开火请求：**按玩家视线方向射击**（不需要锁定生物）。
+     *
+     * <p>各受控炮塔朝玩家视线落点开火，飞出去的炮弹/光束命中谁由弹道碰撞决定。</p>
      *
      * @return 是否有炮塔真的打出去了
      */
@@ -216,58 +219,24 @@ public final class HeadTrackerControl {
         if (!isActive(player) || !isWearingTracker(player)) {
             return false;
         }
-        EntityLivingBase target = rayTraceTarget(player);
-        if (target == null) {
-            // 没瞄到生物：只给一个空响提示，不消耗弹药
+        Set<Integer> ids = CONTROLLED.get(player.getUniqueID());
+        if (ids == null || ids.isEmpty()) {
+            // 控制模式开着但没有可用炮塔：给个空响提示
             player.world.playSound(null, player.posX, player.posY, player.posZ,
                     SoundEvents.BLOCK_LEVER_CLICK, SoundCategory.PLAYERS, 0.4F, 1.6F);
             return false;
         }
-        Set<Integer> ids = CONTROLLED.get(player.getUniqueID());
-        if (ids == null || ids.isEmpty()) {
-            return false;
-        }
+        Vec3d aimPoint = aimPointOf(player);
         boolean fired = false;
         for (Integer entityId : ids) {
             Entity e = player.world.getEntityByID(entityId);
-            if (e instanceof EntityBaseTurret) {
-                if (((EntityBaseTurret) e).manualFire(target)) {
+            if (e instanceof IManualAimTurret) {
+                if (((IManualAimTurret) e).manualFireAt(aimPoint)) {
                     fired = true;
                 }
             }
         }
         return fired;
-    }
-
-    /** 视线上的第一个生物（比方块更近才算） */
-    private static EntityLivingBase rayTraceTarget(EntityPlayer player) {
-        Vec3d eye = player.getPositionEyes(1.0F);
-        Vec3d look = player.getLookVec();
-        Vec3d end = eye.add(look.scale(LINK_RANGE));
-
-        RayTraceResult blockHit = player.world.rayTraceBlocks(eye, end, false, true, false);
-        double maxDist = blockHit != null ? eye.distanceTo(blockHit.hitVec) : LINK_RANGE;
-        Vec3d endClipped = eye.add(look.scale(maxDist));
-
-        AxisAlignedBB box = new AxisAlignedBB(eye.x, eye.y, eye.z, endClipped.x, endClipped.y, endClipped.z)
-                .grow(1.0D);
-        EntityLivingBase best = null;
-        double bestDist = maxDist;
-        for (Entity e : player.world.getEntitiesWithinAABBExcludingEntity(player, box)) {
-            if (!(e instanceof EntityLivingBase) || !e.isEntityAlive() || e == player) {
-                continue;
-            }
-            RayTraceResult r = e.getEntityBoundingBox().calculateIntercept(eye, endClipped);
-            if (r == null) {
-                continue;
-            }
-            double d = eye.distanceTo(r.hitVec);
-            if (d < bestDist) {
-                bestDist = d;
-                best = (EntityLivingBase) e;
-            }
-        }
-        return best;
     }
 
     /** 玩家退出/换维度时清状态（由事件调用） */
