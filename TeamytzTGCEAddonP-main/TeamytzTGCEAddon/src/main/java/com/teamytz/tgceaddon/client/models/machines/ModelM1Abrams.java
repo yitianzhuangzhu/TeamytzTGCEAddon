@@ -351,8 +351,12 @@ public class ModelM1Abrams extends ModelBase {
 		gun_main.cubeList.add(new ModelBox(gun_main, 252, 98, -3.5F, 0.3571F, 4.7857F, 2, 1, 4, 0.0F, false));
 	}
 
-	/** 主炮后坐力行程（模型像素）：16 像素 = 1 格，8 像素 = 0.5 格 */
-	public static final float RECOIL_TRAVEL_PX = 8.0F;
+	/**
+	 * 主炮后坐力行程（模型像素）：16 像素 = 1 格。
+	 * 0.33.5 由 8.0 调成 2.0 —— 原来 0.5 格的行程会把整根炮管顶进炮塔里，
+	 * 用户要求只保留四分之一（0.125 格）。
+	 */
+	public static final float RECOIL_TRAVEL_PX = 2.0F;
 
 	@Override
 	public void render(Entity entity, float f, float f1, float f2, float f3, float f4, float f5) {
