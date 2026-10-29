@@ -109,14 +109,34 @@ public class ClientProxy extends CommonProxy
     @SubscribeEvent
     public static void onKeyInput(net.minecraftforge.fml.common.gameevent.InputEvent.KeyInputEvent event) {
         if (keyHmdToggle != null && keyHmdToggle.isPressed()) {
-            TGCEAddon.getLogger().info("[头瞄] 客户端按下：头瞄控制开关");
             com.teamytz.tgceaddon.network.PacketHandler.sendToServer(
                     new com.teamytz.tgceaddon.network.HMDToggleMessage());
         }
-        if (keyHmdFire != null && keyHmdFire.isPressed()) {
-            TGCEAddon.getLogger().info("[头瞄] 客户端按下：头瞄开火");
-            com.teamytz.tgceaddon.network.PacketHandler.sendToServer(
-                    new com.teamytz.tgceaddon.network.HMDFireMessage());
+        // 开火是"按住连射"，见 onClientTick；这里不处理
+    }
+
+    /** 按住开火键时每 {@link #FIRE_INTERVAL_TICKS} tick 发一次请求（实际射速由各炮塔冷却决定） */
+    private static final int FIRE_INTERVAL_TICKS = 2;
+    private static int holdFireTicks = 0;
+
+    @SubscribeEvent
+    public static void onClientTick(net.minecraftforge.fml.common.gameevent.TickEvent.ClientTickEvent event) {
+        if (event.phase != net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END) {
+            return;
+        }
+        if (keyHmdFire == null) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        boolean holding = mc.currentScreen == null && keyHmdFire.isKeyDown();
+        if (holding) {
+            if (++holdFireTicks >= FIRE_INTERVAL_TICKS) {
+                holdFireTicks = 0;
+                com.teamytz.tgceaddon.network.PacketHandler.sendToServer(
+                        new com.teamytz.tgceaddon.network.HMDFireMessage());
+            }
+        } else {
+            holdFireTicks = 0;
         }
     }
     

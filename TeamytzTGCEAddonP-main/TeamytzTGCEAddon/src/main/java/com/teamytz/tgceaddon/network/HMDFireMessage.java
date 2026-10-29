@@ -33,7 +33,7 @@ public class HMDFireMessage implements IMessage {
         public IMessage onMessage(HMDFireMessage message, MessageContext ctx) {
             if (ctx.side == Side.SERVER) {
                 EntityPlayerMP player = ctx.getServerHandler().player;
-                com.teamytz.tgceaddon.TGCEAddon.getLogger().info("[头瞄] 服务端收到开火请求: " + player.getName());
+                com.teamytz.tgceaddon.TGCEAddon.getLogger().debug("[头瞄] 服务端收到开火请求: {}", player.getName());
                 player.getServerWorld().addScheduledTask(() -> HeadTrackerControl.fire(player));
             }
             return null;

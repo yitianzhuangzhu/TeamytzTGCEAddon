@@ -320,6 +320,22 @@ public class EntityM1Turret extends EntityBaseTurret {
     // ==================================================================
 
     /**
+     * 头瞄手动开火时的副武器（0.33.4）：机枪跟着玩家视线一起打，射速走 {@link #MG_COOLDOWN}，
+     * 不占用主炮的射击间隔（主炮 4 秒一发时，机枪仍然每 2 tick 一梭）。
+     */
+    @Override
+    protected boolean manualFireExtra(Vec3d aimPoint) {
+        if (this.mgCooldown > 0) {
+            return false;
+        }
+        if (tryFireMachineGun(new EntityAimPoint(this.world, aimPoint))) {
+            this.mgCooldown = MG_COOLDOWN;
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * 机枪开火：每 {@link #MG_SHOTS_PER_ROUND} 发消耗 1 个科技枪步枪子弹。
      *
      * @return true = 打出了一发

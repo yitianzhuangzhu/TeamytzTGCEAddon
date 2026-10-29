@@ -426,20 +426,20 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
      * <p>追踪火箭弹（{@code fireRocket}）需要目标才能制导，手动模式下不发射。</p>
      */
     @Override
-    public boolean manualFireAt(Vec3d aimPoint) {
-        if (!this.manualAim || aimPoint == null || this.manualFireCooldown > 0) {
-            TGCEAddon.getLogger().info("[头瞄][BMPT] 拒绝开火：manualAim=" + this.manualAim
-                    + " 冷却=" + this.manualFireCooldown);
-            return false;
+    public IManualAimTurret.FireResult manualFireAt(Vec3d aimPoint) {
+        if (!this.manualAim || aimPoint == null) {
+            return IManualAimTurret.FireResult.BLOCKED;
+        }
+        if (this.manualFireCooldown > 0) {
+            return IManualAimTurret.FireResult.COOLDOWN;
         }
         TurretBaseTileEntMaster master = getMasterTile();
         if (master == null || !master.isFormed()
                 || master.getEnergyStorage().getEnergyStored() <= 0 || !isRedstoneAllowed()) {
-            TGCEAddon.getLogger().info("[头瞄][BMPT] 拒绝开火：成形="
-                    + (master != null && master.isFormed()) + " 能量="
-                    + (master != null ? master.getEnergyStorage().getEnergyStored() : -1)
-                    + " 红石允许=" + isRedstoneAllowed());
-            return false;
+            TGCEAddon.getLogger().debug("[头瞄][BMPT] 无法开火: 成形={} 能量={} 红石允许={}",
+                    master != null && master.isFormed(),
+                    master != null ? master.getEnergyStorage().getEnergyStored() : -1, isRedstoneAllowed());
+            return IManualAimTurret.FireResult.BLOCKED;
         }
         // 把射向夹到射程内，并写回朝向（fireCannon 用 rotationYawHead/rotationPitch 定弹道方向）
         Vec3d from = new Vec3d(this.posX, this.posY + this.getEyeHeight(), this.posZ);
@@ -456,8 +456,11 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
         fired |= fireCannon(false);
         if (fired) {
             this.manualFireCooldown = MANUAL_FIRE_COOLDOWN;
+            return IManualAimTurret.FireResult.FIRED;
         }
-        return fired;
+        // 两管都没打出去（没有机炮弹 / 能量不足）
+        TGCEAddon.getLogger().debug("[头瞄][BMPT] 机炮未能开火（弹药/能量不足）");
+        return IManualAimTurret.FireResult.BLOCKED;
     }
 
     /**

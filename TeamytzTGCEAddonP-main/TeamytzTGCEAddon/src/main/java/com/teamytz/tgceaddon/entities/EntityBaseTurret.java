@@ -666,39 +666,51 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
      * <p>自己维护冷却（{@code getFireCooldown()}），与 AI 的射击间隔互不干扰。</p>
      */
     @Override
-    public boolean manualFireAt(Vec3d aimPoint) {
-        if (!this.manualAim) {
-            TGCEAddon.getLogger().info("[头瞄][炮塔] " + this.turretType + " 拒绝开火：不在手动模式");
-            return false;
-        }
-        if (aimPoint == null) {
-            return false;
-        }
-        if (this.manualFireCooldown > 0) {
-            TGCEAddon.getLogger().info("[头瞄][炮塔] " + this.turretType + " 拒绝开火：冷却剩余 "
-                    + this.manualFireCooldown + " tick");
-            return false;
+    public IManualAimTurret.FireResult manualFireAt(Vec3d aimPoint) {
+        if (!this.manualAim || aimPoint == null) {
+            return IManualAimTurret.FireResult.BLOCKED;
         }
         if (!canFire()) {
             TurretBaseTileEntMaster m = getMasterTile();
-            TGCEAddon.getLogger().info("[头瞄][炮塔] " + this.turretType + " 拒绝开火：canFire=false (成形="
-                    + (m != null && m.isFormed()) + ", 能量="
-                    + (m != null ? m.getEnergyStorage().getEnergyStored() : -1)
-                    + ", 红石允许=" + isRedstoneAllowed() + ")");
-            return false;
+            TGCEAddon.getLogger().debug("[头瞄][炮塔] {} 无法开火: 成形={} 能量={} 红石允许={}",
+                    this.turretType, m != null && m.isFormed(),
+                    m != null ? m.getEnergyStorage().getEnergyStored() : -1, isRedstoneAllowed());
+            return IManualAimTurret.FireResult.BLOCKED;
         }
+        Vec3d point = clampAimToRange(aimPoint);
+
+        // 1) 副武器（例如 M1 的机枪）：各自维护冷却，不受主武器冷却影响
+        boolean fired = manualFireExtra(point);
+
+        // 2) 主武器：走本炮塔的射击间隔
+        if (this.manualFireCooldown > 0) {
+            return fired ? IManualAimTurret.FireResult.FIRED : IManualAimTurret.FireResult.COOLDOWN;
+        }
+        if (tryFire(new EntityAimPoint(this.world, point))) {
+            this.manualFireCooldown = Math.max(1, getFireCooldown());
+            return IManualAimTurret.FireResult.FIRED;
+        }
+        TGCEAddon.getLogger().debug("[头瞄][炮塔] {} tryFire 返回 false（多半是弹药/能量不足）", this.turretType);
+        return fired ? IManualAimTurret.FireResult.FIRED : IManualAimTurret.FireResult.BLOCKED;
+    }
+
+    /**
+     * 手动开火时的**副武器**（默认没有）。子类覆写即可让副武器跟着头瞄一起打，
+     * 例如 M1 的机枪：自己维护冷却，不占用主炮的射击间隔。
+     *
+     * @return 是否真的打出去了
+     */
+    protected boolean manualFireExtra(Vec3d aimPoint) {
+        return false;
+    }
+
+    /** 把任意瞄准点夹到本炮塔射程内（手动开火按方向射击时用，避免瞄点远到打不到） */
+    protected Vec3d clampAimToRange(Vec3d aimPoint) {
         Vec3d from = new Vec3d(this.posX, this.posY + this.getEyeHeight(), this.posZ);
         Vec3d dir = aimPoint.subtract(from);
         double len = dir.lengthVector();
         double max = getAttackRange() > 0.0D ? getAttackRange() * 0.95D : 128.0D;
-        Vec3d point = (len > max && len > 1.0E-4D) ? from.add(dir.scale(max / len)) : aimPoint;
-        boolean ok = tryFire(new EntityAimPoint(this.world, point));
-        if (!ok) {
-            TGCEAddon.getLogger().info("[头瞄][炮塔] " + this.turretType + " tryFire 返回 false（多半是弹药/能量不足，见上方日志）");
-        } else {
-            this.manualFireCooldown = Math.max(1, getFireCooldown());
-        }
-        return ok;
+        return (len > max && len > 1.0E-4D) ? from.add(dir.scale(max / len)) : aimPoint;
     }
 
     /** 开火诊断（受 DEBUG_TURRET 控制、每 10 tick 最多一行）：炮口→目标距离 vs 实际弹道距离，用于判断是否命中 */

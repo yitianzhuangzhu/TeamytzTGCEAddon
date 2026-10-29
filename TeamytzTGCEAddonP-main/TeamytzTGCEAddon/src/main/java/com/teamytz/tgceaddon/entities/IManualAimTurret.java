@@ -12,6 +12,16 @@ import net.minecraft.util.math.Vec3d;
  */
 public interface IManualAimTurret {
 
+    /** 手动开火的结果（用于区分"正在冷却"和"真的打不出去"，冷却不该给玩家报错） */
+    enum FireResult {
+        /** 打出去了 */
+        FIRED,
+        /** 还在冷却（或有别的炮塔已开火），静默处理 */
+        COOLDOWN,
+        /** 打不出去：没成形 / 没电 / 红石不允许 / 没弹药 */
+        BLOCKED
+    }
+
     /** 瞄准世界中的某个点并进入手动模式（此后不再自动索敌） */
     void setManualAimTo(Vec3d worldPoint);
 
@@ -24,7 +34,6 @@ public interface IManualAimTurret {
      * 朝给定方向/落点开火（不需要锁定实体）。
      *
      * @param aimPoint 玩家视线落点（世界坐标）
-     * @return 是否真的打出去了（弹药/能量/冷却满足）
      */
-    boolean manualFireAt(Vec3d aimPoint);
+    FireResult manualFireAt(Vec3d aimPoint);
 }

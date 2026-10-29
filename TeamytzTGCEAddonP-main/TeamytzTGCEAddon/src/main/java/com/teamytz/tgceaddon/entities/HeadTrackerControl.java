@@ -60,6 +60,10 @@ public final class HeadTrackerControl {
     private static final Map<UUID, Set<Integer>> CONTROLLED = new HashMap<>();
     /** 玩家 → 距离下次重扫炮塔列表还剩几 tick */
     private static final Map<UUID, Integer> SCAN_TIMER = new HashMap<>();
+    /** 玩家 → 上次给提示的时间（50ms 为单位），用于限流 */
+    private static final Map<UUID, Integer> WARN_AT = new HashMap<>();
+    /** 提示最小间隔（tick） */
+    private static final int WARN_INTERVAL = 60;
     /** 重扫间隔（tick） */
     private static final int SCAN_INTERVAL = 5;
 
@@ -217,41 +221,58 @@ public final class HeadTrackerControl {
      */
     public static boolean fire(EntityPlayerMP player) {
         if (!isActive(player) || !isWearingTracker(player)) {
-            TGCEAddon.getLogger().info("[头瞄] 开火被拒：控制未开启或饰品已摘下 (active="
-                    + isActive(player) + ", wearing=" + isWearingTracker(player) + ")");
             return false;
         }
         Set<Integer> ids = CONTROLLED.get(player.getUniqueID());
         if (ids == null || ids.isEmpty()) {
-            // 控制模式开着但没有可用炮塔：给个空响提示
-            player.world.playSound(null, player.posX, player.posY, player.posZ,
-                    SoundEvents.BLOCK_LEVER_CLICK, SoundCategory.PLAYERS, 0.4F, 1.6F);
-            player.sendStatusMessage(new TextComponentTranslation("tgceaddon.hmd.no_turret"), true);
-            TGCEAddon.getLogger().info("[头瞄] 开火被拒：没有受控炮塔（需：自己的炮塔 + 头瞄模块 + 96 格内）");
+            // 控制模式开着但没有可用炮塔：给个空响提示（限流，避免按住开火时刷屏）
+            if (canWarn(player.getUniqueID())) {
+                player.world.playSound(null, player.posX, player.posY, player.posZ,
+                        SoundEvents.BLOCK_LEVER_CLICK, SoundCategory.PLAYERS, 0.4F, 1.6F);
+                player.sendStatusMessage(new TextComponentTranslation("tgceaddon.hmd.no_turret"), true);
+                TGCEAddon.getLogger().debug("[头瞄] 没有受控炮塔（需：自己的炮塔 + 头瞄模块 + 96 格内）");
+            }
             return false;
         }
         Vec3d aimPoint = aimPointOf(player);
         int firedCount = 0;
+        int cooldownCount = 0;
+        int blockedCount = 0;
         for (Integer entityId : ids) {
             Entity e = player.world.getEntityByID(entityId);
             if (e instanceof IManualAimTurret) {
-                boolean ok = ((IManualAimTurret) e).manualFireAt(aimPoint);
-                if (ok) {
-                    firedCount++;
+                IManualAimTurret.FireResult r = ((IManualAimTurret) e).manualFireAt(aimPoint);
+                switch (r) {
+                    case FIRED:
+                        firedCount++;
+                        break;
+                    case COOLDOWN:
+                        cooldownCount++;
+                        break;
+                    default:
+                        blockedCount++;
+                        break;
                 }
-                TGCEAddon.getLogger().info("[头瞄] 炮塔 " + e.getName() + " (id=" + entityId
-                        + ", 类型=" + (e instanceof ITurretEntity ? ((ITurretEntity) e).getTurretType() : "?")
-                        + ") 开火结果=" + ok);
-            } else {
-                TGCEAddon.getLogger().info("[头瞄] 受控实体 " + entityId + " 不是可手动控制的炮塔: " + e);
             }
         }
-        TGCEAddon.getLogger().info("[头瞄] 开火请求: 受控=" + ids.size() + " 成功=" + firedCount
-                + " 瞄点=" + aimPoint);
-        if (firedCount == 0) {
+        TGCEAddon.getLogger().debug("[头瞄] 开火: 受控={} 打出={} 冷却中={} 受阻={}",
+                ids.size(), firedCount, cooldownCount, blockedCount);
+        // 只有在"所有炮塔都是因为别的原因打不出去"时才提示；冷却中不报错
+        if (firedCount == 0 && blockedCount > 0 && canWarn(player.getUniqueID())) {
             player.sendStatusMessage(new TextComponentTranslation("tgceaddon.hmd.fire_failed"), true);
         }
         return firedCount > 0;
+    }
+
+    /** 玩家提示限流（每 {@link #WARN_INTERVAL} tick 最多一条） */
+    private static boolean canWarn(UUID playerId) {
+        int now = (int) (System.currentTimeMillis() / 50L);
+        Integer last = WARN_AT.get(playerId);
+        if (last != null && now - last < WARN_INTERVAL) {
+            return false;
+        }
+        WARN_AT.put(playerId, now);
+        return true;
     }
 
     /** 玩家退出/换维度时清状态（由事件调用） */
@@ -259,6 +280,7 @@ public final class HeadTrackerControl {
         ACTIVE.remove(playerId);
         CONTROLLED.remove(playerId);
         SCAN_TIMER.remove(playerId);
+        WARN_AT.remove(playerId);
     }
 
     // ==================================================================
