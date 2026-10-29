@@ -96,6 +96,8 @@ public class ModItems
     public static Item turretModuleRadar;
     public static Item turretModuleInfrared;
     public static Item turretModuleHmd;
+    // 头瞄控制器(0.33.0):Baubles 头部槽饰品,戴上并开启"头瞄控制"后,自己的炮塔跟随玩家视线瞄准/开火
+    public static Item headTracker;
 
     public static void init()
     {
@@ -161,6 +163,8 @@ public class ModItems
                 com.teamytz.tgceaddon.entities.TurretModule.INFRARED));
         turretModuleHmd = registerItem(new ItemTurretModule("turret_module_hmd",
                 com.teamytz.tgceaddon.entities.TurretModule.HMD));
+        // 注册头瞄控制器(0.33.0):Baubles 头部槽饰品
+        headTracker = registerItem(new com.teamytz.tgceaddon.item.ItemHeadTracker("head_tracker"));
     }
 
     @SubscribeEvent
@@ -258,6 +262,12 @@ public class ModItems
                 // 传感器模块：各自用 items/turret_module_radar|infrared|hmd 的图标
                 ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(item.getRegistryName(), "inventory"));
+            }
+            else if (item instanceof com.teamytz.tgceaddon.item.ItemHeadTracker)
+            {
+                // 头瞄控制器：3D 模型（models/item/head_tracker.json）
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":head_tracker", "inventory"));
             }
             else if (item instanceof ItemIRLauncher)
             {

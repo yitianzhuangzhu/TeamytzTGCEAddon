@@ -89,3 +89,18 @@ tgceaddon.turret.module.hmd=头瞄
 tgceaddon.turret.module.installed=已安装
 tgceaddon.turret.module.missing=未安装
 tgceaddon.turret.module.slot.named=%s模块槽
+
+# ===== 0.33.0 头瞄控制器（Baubles 头部槽饰品）=====
+item.tgceaddon.head_tracker.name=头瞄控制器
+item.tgceaddon.head_tracker.tip=佩戴在饰品栏的「头部」槽
+item.tgceaddon.head_tracker.tip2=开启头瞄控制后，属于你的炮塔会跟随你的视线瞄准
+item.tgceaddon.head_tracker.tip3=只对装了头瞄模块的炮塔有效（96 格内）
+item.tgceaddon.head_tracker.tip4=按键：头瞄控制开关 / 头瞄开火（可在按键绑定里改）
+item.tgceaddon.head_tracker.tip5=右键也能开关头瞄控制
+key.tgceaddon.hmd_toggle=头瞄控制开关
+key.tgceaddon.hmd_fire=头瞄开火
+key.categories.tgceaddon=科技枪社区版扩展
+tgceaddon.hmd.toggle.on=头瞄控制：已开启
+tgceaddon.hmd.toggle.off=头瞄控制：已关闭
+tgceaddon.hmd.need_item=需要先佩戴头瞄控制器（饰品栏头部槽）
+tgceaddon.hmd.equipped=头瞄控制器已装备：按「头瞄控制开关」键开启

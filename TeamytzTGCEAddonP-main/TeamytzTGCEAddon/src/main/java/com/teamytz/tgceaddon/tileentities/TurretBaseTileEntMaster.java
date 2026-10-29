@@ -160,6 +160,14 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
     }
 
     /**
+     * 当前挂载的炮塔实体（服务端持有；尚未生成时返回 null）。
+     * 头瞄控制器（{@code HeadTrackerControl}）用它给炮塔下发手动瞄准/开火指令。
+     */
+    public Entity getMountedTurret() {
+        return this.mountedTurret;
+    }
+
+    /**
      * 每 tick 检查卡片状态，生成/移除炮塔实体（仅服务端生效）
      * - 结构已形成且卡片槽有有效卡片 → 生成对应炮塔实体
      * - 结构解散或卡片被取出 → 移除炮塔实体

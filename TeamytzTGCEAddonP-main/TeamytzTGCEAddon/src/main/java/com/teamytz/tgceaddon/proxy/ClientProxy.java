@@ -88,7 +88,34 @@ public class ClientProxy extends CommonProxy
         net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
                 com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster.class,
                 new com.teamytz.tgceaddon.client.render.tileentities.RenderTurretBase());
+        // 头瞄控制器键位（0.33.0）：玩家可在「控制 → 按键绑定」里改成自己习惯的键
+        keyHmdToggle = new net.minecraft.client.settings.KeyBinding(
+                "key.tgceaddon.hmd_toggle", org.lwjgl.input.Keyboard.KEY_V, "key.categories.tgceaddon");
+        keyHmdFire = new net.minecraft.client.settings.KeyBinding(
+                "key.tgceaddon.hmd_fire", org.lwjgl.input.Keyboard.KEY_R, "key.categories.tgceaddon");
+        net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyHmdToggle);
+        net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyHmdFire);
         // registerEntityRenderers() 在父类中被调用
+    }
+
+    // ===== 头瞄控制器键位（0.33.0）=====
+    public static net.minecraft.client.settings.KeyBinding keyHmdToggle;
+    public static net.minecraft.client.settings.KeyBinding keyHmdFire;
+
+    /**
+     * 键位输入：开关头瞄控制 / 手动开火。
+     * 只发请求包，实际校验与执行都在服务端（{@code HeadTrackerControl}）。
+     */
+    @SubscribeEvent
+    public static void onKeyInput(net.minecraftforge.fml.common.gameevent.InputEvent.KeyInputEvent event) {
+        if (keyHmdToggle != null && keyHmdToggle.isPressed()) {
+            com.teamytz.tgceaddon.network.PacketHandler.sendToServer(
+                    new com.teamytz.tgceaddon.network.HMDToggleMessage());
+        }
+        if (keyHmdFire != null && keyHmdFire.isPressed()) {
+            com.teamytz.tgceaddon.network.PacketHandler.sendToServer(
+                    new com.teamytz.tgceaddon.network.HMDFireMessage());
+        }
     }
     
     @Override

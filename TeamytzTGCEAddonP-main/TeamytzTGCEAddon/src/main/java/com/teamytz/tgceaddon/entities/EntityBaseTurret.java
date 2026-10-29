@@ -125,6 +125,15 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
      */
     protected EntityLivingBase turretTarget = null;
 
+    // ===== 头瞄手动控制（0.33.0）=====
+    /** true 时不受 AI 控制：朝向跟随头瞄控制器的玩家视线，开火只由玩家按键触发 */
+    protected boolean manualAim = false;
+    /** 手动瞄准的目标角度（世界 yaw / pitch，度；与 {@link #aimYawTo} 同语义） */
+    protected float manualAimYaw = 0.0F;
+    protected float manualAimPitch = 0.0F;
+    /** 手动开火冷却（tick）；与 AI 的射击间隔互相独立 */
+    protected int manualFireCooldown = 0;
+
     /**
      * initEntityAI() 是否已执行（诊断用：确认 AI 真的注册到了这个实例上）。
      * **不要给本字段写初始值**：initEntityAI() 是在 super() 期间（EntityLiving 构造函数末尾）被调用的，
@@ -269,6 +278,15 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
 
         @Override
         public void updateTask() {
+            // 头瞄手动控制期间不自动索敌（朝向与开火都由玩家接管）
+            if (EntityBaseTurret.this.manualAim) {
+                if (EntityBaseTurret.this.turretTarget != null) {
+                    EntityBaseTurret.this.turretTarget = null;
+                    setAttackTarget(null);
+                }
+                this.unseenTicks = 0;
+                return;
+            }
             // 没电/红石不允许时：不索敌、不开火，直接清空目标（转向会在 onUpdate 里回正）
             if (!canFire()) {
                 if (EntityBaseTurret.this.turretTarget != null) {
@@ -363,9 +381,25 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         // 放在 onUpdate 而不是 AI 里：AI 的 shouldExecute 在能量不足时会返回 false，
         // 若把转向放进去，炮塔会僵在原地（BMPT 踩过的坑）。
         EntityLivingBase target = this.turretTarget;
-        // 转向：**有目标且可开火**（能量>0 + 红石允许）时才跟随；否则回正到结构方向。
-        // 没电时炮塔完全静止、不索敌、不开火（用户要求：没电不执行攻击行为）。
-        if (target != null && canFire()) {
+        if (this.manualFireCooldown > 0) {
+            --this.manualFireCooldown;
+        }
+        // 头瞄控制：不索敌，朝向跟随玩家视线（限速转动，与自动索敌同一套手感）
+        if (this.manualAim) {
+            this.turretTarget = null;
+            if (getAttackTarget() != null) {
+                setAttackTarget(null);
+            }
+            if (canFire()) {
+                this.turretYaw = approachAngle(this.turretYaw, this.manualAimYaw, getYawTurnSpeed());
+                this.turretPitch = MathHelper.clamp(
+                        approachAngle(this.turretPitch, this.manualAimPitch, getPitchTurnSpeed()),
+                        -getPitchMaxUp(), getPitchMaxDown());
+            } else {
+                this.turretYaw = lerpAngle(this.turretYaw, yawForFacing(dir), 0.15F);
+                this.turretPitch = lerpFloat(this.turretPitch, 0.0F, 0.15F);
+            }
+        } else if (target != null && canFire()) {
             float aimYaw = aimYawTo(target);
             this.turretYaw = approachAngle(this.turretYaw, aimYaw, getYawTurnSpeed());
             float aimPitch = aimPitchTo(aimPointOf(target));
@@ -592,6 +626,58 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         float yaw = (float) (MathHelper.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
         float pitch = (float) (-(MathHelper.atan2(dy, MathHelper.sqrt(dx * dx + dz * dz)) * 180.0D / Math.PI));
         return new float[]{yaw, pitch};
+    }
+
+    // ==================================================================
+    // 头瞄手动控制（0.33.0）
+    // ==================================================================
+
+    /**
+     * 让炮塔瞄准世界中的某个点（头瞄控制器每 tick 调用）。
+     *
+     * <p>进入手动模式后：不再自动索敌、AI 不开火；朝向在
+     * {@link #onUpdate()} 里限速转向这个角度。要恢复自动索敌调用 {@link #clearManualAim()}。</p>
+     */
+    public void setManualAimTo(Vec3d worldPoint) {
+        this.manualAim = true;
+        this.manualAimYaw = aimYawTo(worldPoint);
+        this.manualAimPitch = aimPitchTo(worldPoint);
+    }
+
+    /** 退出头瞄手动控制，恢复自动索敌 */
+    public void clearManualAim() {
+        this.manualAim = false;
+    }
+
+    public boolean isManualAim() {
+        return this.manualAim;
+    }
+
+    /**
+     * 头瞄手动开火：由玩家按键触发，目标由玩家视线决定。
+     *
+     * <p>自己维护冷却（{@code getFireCooldown()}），与 AI 的射击间隔互不干扰；
+     * 仍然走各子类的 {@link #tryFire(EntityLivingBase)}，所以弹药/能量/炮口逻辑完全复用。</p>
+     */
+    public boolean manualFire(EntityLivingBase target) {
+        if (!this.manualAim || target == null || !target.isEntityAlive()) {
+            return false;
+        }
+        if (this.manualFireCooldown > 0 || !canFire()) {
+            return false;
+        }
+        double range = getAttackRange();
+        if (range > 0.0D && target.getDistanceSq(this) > range * range) {
+            return false;
+        }
+        if (!canEntityBeSeen(target)) {
+            return false;
+        }
+        if (tryFire(target)) {
+            this.manualFireCooldown = Math.max(1, getFireCooldown());
+            return true;
+        }
+        return false;
     }
 
     /** 开火诊断（受 DEBUG_TURRET 控制、每 10 tick 最多一行）：炮口→目标距离 vs 实际弹道距离，用于判断是否命中 */

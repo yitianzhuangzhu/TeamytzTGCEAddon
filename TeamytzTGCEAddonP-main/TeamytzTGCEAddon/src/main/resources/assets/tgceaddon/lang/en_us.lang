@@ -89,3 +89,18 @@ tgceaddon.turret.module.hmd=HMD
 tgceaddon.turret.module.installed=Installed
 tgceaddon.turret.module.missing=Not installed
 tgceaddon.turret.module.slot.named=%s Module Slot
+
+# ===== 0.33.0 Head tracker (Baubles HEAD slot accessory) =====
+item.tgceaddon.head_tracker.name=Head Tracker
+item.tgceaddon.head_tracker.tip=Worn in the Baubles head slot
+item.tgceaddon.head_tracker.tip2=While head-tracking is on, your turrets follow your view
+item.tgceaddon.head_tracker.tip3=Only turrets with an HMD module installed (within 96 blocks)
+item.tgceaddon.head_tracker.tip4=Keys: head-tracking toggle / head-tracking fire (rebindable)
+item.tgceaddon.head_tracker.tip5=Right-click also toggles head tracking
+key.tgceaddon.hmd_toggle=Head Tracking Toggle
+key.tgceaddon.hmd_fire=Head Tracking Fire
+key.categories.tgceaddon=Techguns CE Addon
+tgceaddon.hmd.toggle.on=Head tracking: ON
+tgceaddon.hmd.toggle.off=Head tracking: OFF
+tgceaddon.hmd.need_item=Equip the Head Tracker first (Baubles head slot)
+tgceaddon.hmd.equipped=Head Tracker equipped: press the head-tracking toggle key

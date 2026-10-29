@@ -34,6 +34,10 @@ public class PacketHandler
         network.registerMessage(LockStateMessage.Handler.class, LockStateMessage.class, discriminator++, Side.CLIENT);
         // 锁定武器:发射请求(客户端 → 服务端)
         network.registerMessage(IRFireMessage.Handler.class, IRFireMessage.class, discriminator++, Side.SERVER);
+        // 头瞄控制器:开关控制模式(客户端 → 服务端)
+        network.registerMessage(HMDToggleMessage.Handler.class, HMDToggleMessage.class, discriminator++, Side.SERVER);
+        // 头瞄控制器:开火请求(客户端 → 服务端)
+        network.registerMessage(HMDFireMessage.Handler.class, HMDFireMessage.class, discriminator++, Side.SERVER);
     }
 
     public static void sendToServer(IMessage message)
