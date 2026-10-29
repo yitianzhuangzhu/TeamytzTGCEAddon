@@ -60,6 +60,20 @@ git checkout <提交> -- <路径>  # 只把某个文件恢复到某个版本
 每次 mod 更新完成后：升版本号 → `gradlew.bat build` → 同步到测试实例
 `G:\MC\.minecraft\versions\tgaddontest\mods`（**删掉旧版本 jar，只留新的**）→ `git commit`。
 
+> **本地构建的两个坑（0.32.x 期间踩过，务必注意）**
+>
+> 1. **别用 `gradle clean`**。它会连 `build\fg_cache`（ForgeGradle 缓存的已映射 Minecraft 与 SRG→MCP 映射）一起删掉，
+>    重建要十几到几十分钟。要清产物就删 `build\classes`、`build\libs`、`build\tmp`。
+> 2. **改了源码后编译卡死不动**（无任何输出）时，是增量编译工作区坏了。删掉这几个按次生成的目录，
+>    保留 `fg_cache`，再构建即可（实测 1 分钟）：
+>
+>    ```powershell
+>    Remove-Item build\_compileJava_5, build\_atJar_6, build\_renameJarInPlace_7,
+>                build\_applyBinpatches_2, build\tmp, build\classes, build\resources -Recurse -Force
+>    Remove-Item .gradle -Recurse -Force
+>    .\gradlew.bat build --offline
+>    ```
+
 ## 许可证
 
 本Mod遵循相关开源协议，详情请查看LICENSE文件。

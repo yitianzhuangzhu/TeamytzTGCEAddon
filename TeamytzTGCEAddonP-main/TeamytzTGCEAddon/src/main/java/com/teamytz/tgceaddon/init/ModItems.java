@@ -255,9 +255,9 @@ public class ModItems
             }
             else if (item instanceof ItemTurretModule)
             {
-                // 传感器模块暂时复用升级卡的图标（真实图标等美术资源到位后各自建 json）
+                // 传感器模块：各自用 items/turret_module_radar|infrared|hmd 的图标
                 ModelLoader.setCustomModelResourceLocation(item, 0,
-                    new ModelResourceLocation(TGCEAddon.MODID + ":turret_upgrade", "inventory"));
+                    new ModelResourceLocation(item.getRegistryName(), "inventory"));
             }
             else if (item instanceof ItemIRLauncher)
             {
