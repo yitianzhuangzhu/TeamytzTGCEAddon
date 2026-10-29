@@ -38,6 +38,8 @@ public class PacketHandler
         network.registerMessage(HMDToggleMessage.Handler.class, HMDToggleMessage.class, discriminator++, Side.SERVER);
         // 头瞄控制器:开火请求(客户端 → 服务端)
         network.registerMessage(HMDFireMessage.Handler.class, HMDFireMessage.class, discriminator++, Side.SERVER);
+        // 头瞄控制器:控制状态同步(服务端 → 客户端,HUD 用)
+        network.registerMessage(HMDStateMessage.Handler.class, HMDStateMessage.class, discriminator++, Side.CLIENT);
     }
 
     public static void sendToServer(IMessage message)

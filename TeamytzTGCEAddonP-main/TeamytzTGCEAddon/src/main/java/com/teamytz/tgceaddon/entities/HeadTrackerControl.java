@@ -97,6 +97,7 @@ public final class HeadTrackerControl {
         } else {
             clear(player);
         }
+        syncState(player, on);
         return on;
     }
 
@@ -109,6 +110,15 @@ public final class HeadTrackerControl {
             for (Integer entityId : ids) {
                 releaseTurret(player, entityId);
             }
+        }
+        syncState(player, false);
+    }
+
+    /** 把控制状态同步给客户端（HUD 落点标记等要用） */
+    private static void syncState(EntityPlayer player, boolean active) {
+        if (player instanceof EntityPlayerMP) {
+            com.teamytz.tgceaddon.network.PacketHandler.sendTo(
+                    new com.teamytz.tgceaddon.network.HMDStateMessage(active), (EntityPlayerMP) player);
         }
     }
 
