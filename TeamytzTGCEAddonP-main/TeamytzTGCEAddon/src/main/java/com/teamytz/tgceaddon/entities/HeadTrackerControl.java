@@ -217,6 +217,8 @@ public final class HeadTrackerControl {
      */
     public static boolean fire(EntityPlayerMP player) {
         if (!isActive(player) || !isWearingTracker(player)) {
+            TGCEAddon.getLogger().info("[头瞄] 开火被拒：控制未开启或饰品已摘下 (active="
+                    + isActive(player) + ", wearing=" + isWearingTracker(player) + ")");
             return false;
         }
         Set<Integer> ids = CONTROLLED.get(player.getUniqueID());
@@ -224,19 +226,32 @@ public final class HeadTrackerControl {
             // 控制模式开着但没有可用炮塔：给个空响提示
             player.world.playSound(null, player.posX, player.posY, player.posZ,
                     SoundEvents.BLOCK_LEVER_CLICK, SoundCategory.PLAYERS, 0.4F, 1.6F);
+            player.sendStatusMessage(new TextComponentTranslation("tgceaddon.hmd.no_turret"), true);
+            TGCEAddon.getLogger().info("[头瞄] 开火被拒：没有受控炮塔（需：自己的炮塔 + 头瞄模块 + 96 格内）");
             return false;
         }
         Vec3d aimPoint = aimPointOf(player);
-        boolean fired = false;
+        int firedCount = 0;
         for (Integer entityId : ids) {
             Entity e = player.world.getEntityByID(entityId);
             if (e instanceof IManualAimTurret) {
-                if (((IManualAimTurret) e).manualFireAt(aimPoint)) {
-                    fired = true;
+                boolean ok = ((IManualAimTurret) e).manualFireAt(aimPoint);
+                if (ok) {
+                    firedCount++;
                 }
+                TGCEAddon.getLogger().info("[头瞄] 炮塔 " + e.getName() + " (id=" + entityId
+                        + ", 类型=" + (e instanceof ITurretEntity ? ((ITurretEntity) e).getTurretType() : "?")
+                        + ") 开火结果=" + ok);
+            } else {
+                TGCEAddon.getLogger().info("[头瞄] 受控实体 " + entityId + " 不是可手动控制的炮塔: " + e);
             }
         }
-        return fired;
+        TGCEAddon.getLogger().info("[头瞄] 开火请求: 受控=" + ids.size() + " 成功=" + firedCount
+                + " 瞄点=" + aimPoint);
+        if (firedCount == 0) {
+            player.sendStatusMessage(new TextComponentTranslation("tgceaddon.hmd.fire_failed"), true);
+        }
+        return firedCount > 0;
     }
 
     /** 玩家退出/换维度时清状态（由事件调用） */

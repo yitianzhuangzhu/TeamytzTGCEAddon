@@ -109,10 +109,12 @@ public class ClientProxy extends CommonProxy
     @SubscribeEvent
     public static void onKeyInput(net.minecraftforge.fml.common.gameevent.InputEvent.KeyInputEvent event) {
         if (keyHmdToggle != null && keyHmdToggle.isPressed()) {
+            TGCEAddon.getLogger().info("[头瞄] 客户端按下：头瞄控制开关");
             com.teamytz.tgceaddon.network.PacketHandler.sendToServer(
                     new com.teamytz.tgceaddon.network.HMDToggleMessage());
         }
         if (keyHmdFire != null && keyHmdFire.isPressed()) {
+            TGCEAddon.getLogger().info("[头瞄] 客户端按下：头瞄开火");
             com.teamytz.tgceaddon.network.PacketHandler.sendToServer(
                     new com.teamytz.tgceaddon.network.HMDFireMessage());
         }

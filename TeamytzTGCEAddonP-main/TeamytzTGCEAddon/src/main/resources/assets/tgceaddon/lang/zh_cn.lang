@@ -104,3 +104,5 @@ tgceaddon.hmd.toggle.on=头瞄控制：已开启
 tgceaddon.hmd.toggle.off=头瞄控制：已关闭
 tgceaddon.hmd.need_item=需要先佩戴头瞄控制器（饰品栏头部槽）
 tgceaddon.hmd.equipped=头瞄控制器已装备：按「头瞄控制开关」键开启
+tgceaddon.hmd.no_turret=没有可控制的炮塔（需自己的炮塔 + 头瞄模块 + 96 格内）
+tgceaddon.hmd.fire_failed=炮塔没能开火（检查冷却/能量/弹药，或看日志）

@@ -104,3 +104,5 @@ tgceaddon.hmd.toggle.on=Head tracking: ON
 tgceaddon.hmd.toggle.off=Head tracking: OFF
 tgceaddon.hmd.need_item=Equip the Head Tracker first (Baubles head slot)
 tgceaddon.hmd.equipped=Head Tracker equipped: press the head-tracking toggle key
+tgceaddon.hmd.no_turret=No controllable turrets (yours + HMD module + within 96 blocks)
+tgceaddon.hmd.fire_failed=Turret did not fire (cooldown/energy/ammo - check the log)

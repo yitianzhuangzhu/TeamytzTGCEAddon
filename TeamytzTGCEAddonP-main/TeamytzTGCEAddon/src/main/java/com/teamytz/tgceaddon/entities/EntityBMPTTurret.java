@@ -428,11 +428,17 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
     @Override
     public boolean manualFireAt(Vec3d aimPoint) {
         if (!this.manualAim || aimPoint == null || this.manualFireCooldown > 0) {
+            TGCEAddon.getLogger().info("[头瞄][BMPT] 拒绝开火：manualAim=" + this.manualAim
+                    + " 冷却=" + this.manualFireCooldown);
             return false;
         }
         TurretBaseTileEntMaster master = getMasterTile();
         if (master == null || !master.isFormed()
                 || master.getEnergyStorage().getEnergyStored() <= 0 || !isRedstoneAllowed()) {
+            TGCEAddon.getLogger().info("[头瞄][BMPT] 拒绝开火：成形="
+                    + (master != null && master.isFormed()) + " 能量="
+                    + (master != null ? master.getEnergyStorage().getEnergyStored() : -1)
+                    + " 红石允许=" + isRedstoneAllowed());
             return false;
         }
         // 把射向夹到射程内，并写回朝向（fireCannon 用 rotationYawHead/rotationPitch 定弹道方向）

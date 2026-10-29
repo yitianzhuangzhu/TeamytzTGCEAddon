@@ -667,10 +667,24 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
      */
     @Override
     public boolean manualFireAt(Vec3d aimPoint) {
-        if (!this.manualAim || aimPoint == null) {
+        if (!this.manualAim) {
+            TGCEAddon.getLogger().info("[头瞄][炮塔] " + this.turretType + " 拒绝开火：不在手动模式");
             return false;
         }
-        if (this.manualFireCooldown > 0 || !canFire()) {
+        if (aimPoint == null) {
+            return false;
+        }
+        if (this.manualFireCooldown > 0) {
+            TGCEAddon.getLogger().info("[头瞄][炮塔] " + this.turretType + " 拒绝开火：冷却剩余 "
+                    + this.manualFireCooldown + " tick");
+            return false;
+        }
+        if (!canFire()) {
+            TurretBaseTileEntMaster m = getMasterTile();
+            TGCEAddon.getLogger().info("[头瞄][炮塔] " + this.turretType + " 拒绝开火：canFire=false (成形="
+                    + (m != null && m.isFormed()) + ", 能量="
+                    + (m != null ? m.getEnergyStorage().getEnergyStored() : -1)
+                    + ", 红石允许=" + isRedstoneAllowed() + ")");
             return false;
         }
         Vec3d from = new Vec3d(this.posX, this.posY + this.getEyeHeight(), this.posZ);
@@ -678,11 +692,13 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         double len = dir.lengthVector();
         double max = getAttackRange() > 0.0D ? getAttackRange() * 0.95D : 128.0D;
         Vec3d point = (len > max && len > 1.0E-4D) ? from.add(dir.scale(max / len)) : aimPoint;
-        if (tryFire(new EntityAimPoint(this.world, point))) {
+        boolean ok = tryFire(new EntityAimPoint(this.world, point));
+        if (!ok) {
+            TGCEAddon.getLogger().info("[头瞄][炮塔] " + this.turretType + " tryFire 返回 false（多半是弹药/能量不足，见上方日志）");
+        } else {
             this.manualFireCooldown = Math.max(1, getFireCooldown());
-            return true;
         }
-        return false;
+        return ok;
     }
 
     /** 开火诊断（受 DEBUG_TURRET 控制、每 10 tick 最多一行）：炮口→目标距离 vs 实际弹道距离，用于判断是否命中 */
