@@ -34,13 +34,13 @@ public class EntityAimPoint extends EntityLivingBase {
         this.setPosition(point.x, point.y, point.z);
     }
 
-    /** 必须先注册最大生命值，否则 EntityLivingBase 构造里的 setHealth(getMaxHealth()) 会 NPE */
-    @Override
-    protected void applyEntityAttributes() {
-        super.applyEntityAttributes();
-        this.getAttributeMap().registerAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH)
-                .setBaseValue(1.0D);
-    }
+    /**
+     * 注意：**不要**覆写 applyEntityAttributes() 再注册一次 MAX_HEALTH。
+     * 1.12.2 的 {@code EntityLivingBase.applyEntityAttributes()} 本身就注册了
+     * MAX_HEALTH / MOVEMENT_SPEED / ATTACK_DAMAGE 等默认属性，重复注册会抛
+     * {@code IllegalArgumentException: Attribute is already registered!}
+     * （0.33.2 实测：构造虚拟瞄点即抛异常，导致头瞄开火完全无效）。
+     */
 
     @Override
     public boolean isEntityAlive() {
