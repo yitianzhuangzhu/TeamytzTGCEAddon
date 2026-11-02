@@ -60,6 +60,7 @@ public final class HudManager {
      * 在第一次绘制前调用一次（懒初始化，避免依赖加载顺序）。
      */
     private static void registerDefaults() {
+        register(new com.teamytz.tgceaddon.client.hud.elements.LockOnReticleElement());
         register(new com.teamytz.tgceaddon.client.hud.elements.HmdImpactMarkerElement());
     }
 

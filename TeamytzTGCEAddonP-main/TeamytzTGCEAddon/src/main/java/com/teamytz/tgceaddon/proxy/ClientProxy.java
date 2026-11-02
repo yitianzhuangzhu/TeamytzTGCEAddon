@@ -346,48 +346,8 @@ public class ClientProxy extends CommonProxy
     }
 
     /**
-     * 锁定武器瞄准框(屏幕中央方框):
-     * - 索敌中:白色方框闪烁
-     * - 已锁定:红色方框(不再闪烁)
+     * 锁定武器瞄准框已迁移到 HUD 框架（0.35.0）：
+     * 见 {@code client/hud/elements/LockOnReticleElement}，外观与原来完全一致。
+     * 这里不再直接 hook 渲染事件，避免与其它 HUD 内容抢图层。
      */
-    @SubscribeEvent
-    public static void onRenderGameOverlay(RenderGameOverlayEvent.Post event) {
-        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL) {
-            return;
-        }
-        Minecraft mc = Minecraft.getMinecraft();
-        EntityPlayer player = mc.player;
-        if (player == null) {
-            return;
-        }
-        ItemStack stack = player.getHeldItemMainhand();
-        if (!(stack.getItem() instanceof ItemLockOnWeapon)) {
-            return;
-        }
-        ItemLockOnWeapon.LockState state = ItemLockOnWeapon.getState(player);
-        if (!state.searching && !state.locked) {
-            return;
-        }
-        ScaledResolution res = event.getResolution();
-        int cx = res.getScaledWidth() / 2;
-        int cy = res.getScaledHeight() / 2;
-        int size = 18;
-
-        int color;
-        if (state.locked) {
-            color = 0xFFFF3B30; // 红:已锁定
-        } else {
-            // 白框透明度渐变闪烁:sin 波形在 35%~100% 之间平滑呼吸(不会完全消失)
-            double phase = (player.world.getTotalWorldTime() % 40) / 40.0D * Math.PI * 2.0D;
-            float alpha = 0.35f + 0.65f * (float) ((Math.sin(phase) + 1.0D) * 0.5D);
-            int a = (int) (alpha * 255.0F) & 0xFF;
-            color = (a << 24) | 0xFFFFFF;
-        }
-        int thick = 2;
-        // 四条边
-        Gui.drawRect(cx - size, cy - size, cx + size, cy - size + thick, color);
-        Gui.drawRect(cx - size, cy + size - thick, cx + size, cy + size, color);
-        Gui.drawRect(cx - size, cy - size, cx - size + thick, cy + size, color);
-        Gui.drawRect(cx + size - thick, cy - size, cx + size, cy + size, color);
-    }
 }

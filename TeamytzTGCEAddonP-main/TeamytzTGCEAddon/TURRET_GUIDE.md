@@ -901,3 +901,47 @@ protected boolean canSensorPerceive(EntityLivingBase target) {
 - **卡片 tooltip**：`ItemTurretCard.addInformation` 会多显示一行「索敌方式: 视觉/雷达」
   （语言键 `item.tgceaddon.turret_card.sensor` + `tgceaddon.turret.sensor.<id>`）
 - **调试日志**：心跳日志与「锁定目标」日志都带 `索敌=<id>`，排查时一眼看到这座炮塔按哪套逻辑找目标
+---
+
+## 17. 侦测系统（0.35.0）
+
+三种主动索敌的判定规则集中在 `entities/TurretSensors`，**敌我识别仍由炮塔自己的
+`isSuitableTarget` 负责**（传感器只回答"能不能感知到"，不打自己的主人/友军）。
+
+| 方式 | 探测范围 | 探测条件 | 目标优先级 | 需要视线? |
+|---|---|---|---|---|
+| 视觉 `visual` | **100 格** | 原版 `canEntityBeSeen` | 最近 | 是 |
+| 红外 `infrared` | **100 格** | 有热信号（`HeatSourceManager.getEntityHeat > 0`） | **热源最大**（`getEntityBaseHeat`） | 否 |
+| 雷达 `radar` | **400 格** | 空中目标（脚下 4 格内无方块）**且** 对炮塔有接近率 | 最近 | 否 |
+
+### 17.1 探测范围 ≠ 开火射程
+
+- `isSuitableTarget` 的距离判定改用 `TurretSensors.rangeOf(索敌方式)`（100/100/400）
+- 开火距离仍由各炮塔的 `getAttackRange()` 在开火 AI 里判定
+- 所以会出现"锁定了但没打"的中间态：目标在探测范围内、超出射程。这是预期行为。
+
+### 17.2 雷达的接近率（关键）
+
+`TurretSensors.getClosingRate` = 目标速度方向与"目标→炮塔"方向的夹角余弦：
+
+- **> 0.15** → 判定为在接近，可以锁定
+- **≈ 0**（炮塔摆在目标路线正侧方、目标垂直起降/垂直下落）→ **探测不到**
+- **< 0**（远离）→ 探测不到
+
+速度用位置差分算（每扫描一次更新一次轨迹），因为服务端玩家的 `motionX/Y/Z` 不可靠；
+轨迹缓存在 `TurretSensors.TRACKS`，`TRACE_TTL = 200` tick 过期。
+
+### 17.3 模块决定实际索敌方式
+
+`TurretSensors.resolve(turret)`：红框模块槽装了**雷达模块** → 雷达；装了**红外模块** → 红外；
+两个都没装 → 用 `TurretRegistry` 里该炮塔类型的默认值（罗兰=雷达，其余=视觉）。
+三个炮塔实体（`EntityBaseTurret` / `EntityBMPTTurret` / `EntityRolandTurret`）都覆写了
+`getSensorType()` 走这个解析。
+
+### 17.4 各炮塔的接入点
+
+| 炮塔 | 索敌代码 | 接入方式 |
+|---|---|---|
+| 普通/激光/激光Mk1/闪电/M1 | `EntityBaseTurret.scanForTarget` | 直接调用 `TurretSensors.canDetect` + `pickTarget` |
+| BMPT | 原版 `TurretEntityAINearestAttackableTarget` + 选择器 | 选择器里加 `canDetect`，`getTargetDistance()` 返回传感器范围 |
+| 罗兰 | 自定义 `AIRolandTargetSearch` | 扫描盒/筛选/优先级全走 `TurretSensors`，已有目标也要过 `canDetect` 才维持 |

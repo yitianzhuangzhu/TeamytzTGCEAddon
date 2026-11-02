@@ -498,7 +498,14 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
     }
 
     /** 卡片类型标识（见 {@link ITurretEntity}）：基座用它判断卡片与已生成炮塔是否一致 */
+    /**
+     * 实际生效的索敌方式（0.35.0）：装了雷达/红外传感器模块就以模块为准，
+     * 否则用注册表里该炮塔类型的默认值。见 {@link TurretSensors#resolve}。
+     */
     @Override
+    public TurretSensorType getSensorType() {
+        return TurretSensors.resolve(this);
+    }
     public String getTurretType() {
         return this.turretType;
     }
@@ -700,24 +707,24 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
             }
             this.scanTimer = 5;
             EntityLivingBase current = this.turret.getAttackTarget();
+            long now = this.turret.world.getTotalWorldTime();
             if (current != null && !current.isDead) {
-                return; // 已有目标,维持锁定(有效性由开火 AI 检查)
+                // 已有目标：雷达必须仍能探测到（空中目标 + 有接近率），否则放弃重新扫
+                if (TurretSensors.canDetect(this.turret.getSensorType(), this.turret, current, now)) {
+                    return; // 已有目标,维持锁定(有效性由开火 AI 检查)
+                }
+                this.turret.setAttackTarget(null);
             }
-            double range = ATTACK_RANGE;
+            // 雷达探测范围 400 格（开火距离仍由 ATTACK_RANGE 在开火 AI 里限制）
+            double range = TurretSensors.rangeOf(this.turret.getSensorType());
             AxisAlignedBB box = new AxisAlignedBB(
                     this.turret.posX - range, this.turret.posY - range, this.turret.posZ - range,
                     this.turret.posX + range, this.turret.posY + range, this.turret.posZ + range);
             List<EntityLivingBase> list = this.turret.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
-                    e -> e != null && e.isEntityAlive() && isValidTarget(e));
-            EntityLivingBase best = null;
-            double bestDist = Double.MAX_VALUE;
-            for (EntityLivingBase e : list) {
-                double d = e.getDistanceSq(this.turret);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = e;
-                }
-            }
+                    e -> e != null && e.isEntityAlive() && isValidTarget(e)
+                            && TurretSensors.canDetect(this.turret.getSensorType(), this.turret, e, now));
+            EntityLivingBase best = TurretSensors.pickTarget(this.turret.getSensorType(), this.turret, list);
+            double bestDist = best != null ? best.getDistanceSq(this.turret) : Double.MAX_VALUE;
             this.turret.setAttackTarget(best);
             // 索敌诊断(限频):锁定/无目标时输出,验证索敌 AI 是否运行、玩家是否在扫描范围内被看见
             if (TGCEAddon.DEBUG_IR) {
@@ -736,12 +743,13 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
             }
         }
 
-        /** 与开火 AI 相同的目标筛选(红石/距离/敌对/空中/俯仰角限制) */
+        /** 与开火 AI 相同的目标筛选(红石/敌对/俯仰角限制)；距离按**雷达探测范围**(400)判 */
         private boolean isValidTarget(EntityLivingBase entity) {
             if (!this.turret.isRedstoneAllowed()) {
                 return false;
             }
-            if (entity.getDistanceSq(this.turret) > ATTACK_RANGE * ATTACK_RANGE) {
+            double detectRange = TurretSensors.rangeOf(this.turret.getSensorType());
+            if (entity.getDistanceSq(this.turret) > detectRange * detectRange) {
                 return false;
             }
             boolean isTarget = false;

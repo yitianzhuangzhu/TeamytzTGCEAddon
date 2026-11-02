@@ -183,8 +183,14 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
                     if (!isRedstoneAllowed()) {
                         return false;
                     }
-                    // 超过开火射程的目标不锁定（射程外目标打不到，锁定只会导致炮塔空转晃动）
-                    if (((EntityLivingBase) entity).getDistanceSq(this) > ATTACK_RANGE * ATTACK_RANGE) {
+                    // 超过**探测范围**的目标不锁定（视觉 100 / 红外 100 / 雷达 400，见 TurretSensors）
+                    double detectRange = TurretSensors.rangeOf(getSensorType());
+                    if (((EntityLivingBase) entity).getDistanceSq(this) > detectRange * detectRange) {
+                        return false;
+                    }
+                    // 传感器探测条件（视觉=视线可达 / 红外=有热信号 / 雷达=空中目标+接近率）
+                    if (!TurretSensors.canDetect(getSensorType(), this, (EntityLivingBase) entity,
+                            this.world.getTotalWorldTime())) {
                         return false;
                     }
                     boolean isTarget = false;
@@ -236,11 +242,12 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
                     float reqPitch = getRequiredPitch((EntityLivingBase) entity);
                     return reqPitch >= -PITCH_MAX_UP && reqPitch <= PITCH_MAX_DOWN;
                 }, 20.0D) {
-            // 基类 getTargetDistance() 默认 16 格，远小于开火射程 64：
-            // 覆写为 ATTACK_RANGE，索敌 AABB 与 isSuitableTarget 的距离检查都会用它
+            // 基类 getTargetDistance() 默认 16 格，远小于探测范围：
+            // 覆写为**本炮塔索敌方式的探测范围**（视觉 100 / 红外 100 / 雷达 400），
+            // 索敌 AABB 用它；开火距离仍由 ATTACK_RANGE 在开火 AI 里限制。
             @Override
             protected double getTargetDistance() {
-                return ATTACK_RANGE;
+                return TurretSensors.rangeOf(EntityBMPTTurret.this.getSensorType());
             }
         };
         this.targetTasks.addTask(2, targetAI);
@@ -702,7 +709,14 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
     }
 
     /** 卡片类型标识（见 {@link ITurretEntity}）：基座用它判断卡片与已生成炮塔是否一致 */
+    /**
+     * 实际生效的索敌方式（0.35.0）：装了雷达/红外传感器模块就以模块为准，
+     * 否则用注册表里该炮塔类型的默认值。见 {@link TurretSensors#resolve}。
+     */
     @Override
+    public TurretSensorType getSensorType() {
+        return TurretSensors.resolve(this);
+    }
     public String getTurretType() {
         return this.turretType;
     }

@@ -302,32 +302,35 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             }
             this.scanTimer = SCAN_INTERVAL;
 
-            // 已有目标：先看是否仍然合格（射程/俯仰/目标类型/红石），再看能不能看见。
-            // 与原版 EntityAITarget 一致：短暂遮挡先留着（绕墙后会恢复），超过记忆窗口就放弃、重新索敌。
+            // 已有目标：先看是否仍然合格（探测范围/俯仰/目标类型/红石），再看传感器还能不能探测到。
+            // 与原版 EntityAITarget 一致：短暂丢失先留着（绕墙后会恢复），超过记忆窗口就放弃、重新索敌。
             EntityLivingBase current = EntityBaseTurret.this.turretTarget;
-            if (current != null && !current.isDead && isSuitableTarget(current)) {
-                if (canEntityBeSeen(current)) {
-                    this.unseenTicks = 0;
-                    return;                       // 看得见 → 维持锁定
-                }
-                if (++this.unseenTicks <= UNSEEN_MEMORY_TICKS) {
-                    return;                       // 短暂被挡：先留着
-                }
-                this.unseenTicks = 0;             // 长时间看不见 → 放弃，换能打的目标
-            } else {
+            if (current != null && !current.isDead && isSuitableTarget(current)
+                    && TurretSensors.canDetect(getSensorType(), EntityBaseTurret.this, current,
+                            EntityBaseTurret.this.world.getTotalWorldTime())) {
                 this.unseenTicks = 0;
+                return;                           // 传感器仍能探测到 → 维持锁定
             }
+            if (current != null && ++this.unseenTicks <= UNSEEN_MEMORY_TICKS) {
+                return;                           // 短暂丢失：先留着
+            }
+            this.unseenTicks = 0;
             scanForTarget();
         }
     }
 
     /**
-     * 扫描并锁定最近的有效目标（无有效目标则清空）。
-     * **新目标必须是看得见（视线可达）的**，与原版目标 AI 的 checkSight 行为一致 ——
-     * 否则会锁定墙后的目标、既不攻击也不换目标。俯仰够不着的目标由 isSuitableTarget 排除。
+     * 扫描并锁定有效目标（无有效目标则清空），按本炮塔的**索敌方式**（视觉/红外/雷达）走
+     * {@link TurretSensors} 的规则：
+     * <ul>
+     *   <li>探测范围：视觉 100 / 红外 100 / 雷达 400 格（不再用开火射程当索敌范围）</li>
+     *   <li>探测条件：视觉=视线可达；红外=有热信号；雷达=空中目标 + 有接近率</li>
+     *   <li>目标优先级：视觉/雷达取最近，红外取热源最大</li>
+     * </ul>
      */
     protected void scanForTarget() {
-        double range = getAttackRange();
+        TurretSensorType sensor = getSensorType();
+        double range = TurretSensors.rangeOf(sensor);
         if (range <= 0.0D) {
             if (this.turretTarget != null) {
                 this.turretTarget = null;
@@ -335,19 +338,16 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             }
             return;
         }
+        long now = this.world.getTotalWorldTime();
         AxisAlignedBB box = new AxisAlignedBB(
                 this.posX - range, this.posY - range, this.posZ - range,
                 this.posX + range, this.posY + range, this.posZ + range);
         List<EntityLivingBase> list = this.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
-                e -> e != null && e.isEntityAlive() && isSuitableTarget(e) && canEntityBeSeen(e));
-        EntityLivingBase best = null;
-        double bestDist = Double.MAX_VALUE;
-        for (EntityLivingBase e : list) {
-            double d = e.getDistanceSq(this);
-            if (d < bestDist) {
-                bestDist = d;
-                best = e;
-            }
+                e -> e != null && e.isEntityAlive() && isSuitableTarget(e)
+                        && TurretSensors.canDetect(sensor, this, e, now));
+        EntityLivingBase best = TurretSensors.pickTarget(sensor, this, list);
+        if (this.ticksExisted % 100 == 0) {
+            TurretSensors.pruneTracks(now);
         }
         this.turretTarget = best;
         // 同步给原版字段（HUD/仇恨/击杀归属等仍能看到目标）；变化时由 setAttackTarget 打日志
@@ -534,7 +534,8 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         if (!isRedstoneAllowed()) {
             return false;
         }
-        double range = getAttackRange();
+        // 探测距离按**索敌方式**算（视觉/红外 100、雷达 400），开火距离仍由 getAttackRange() 在开火 AI 里限制
+        double range = TurretSensors.rangeOf(getSensorType());
         if (entity.getDistanceSq(this) > range * range) {
             return false;
         }
@@ -979,7 +980,14 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         return master != null && master.isRedstoneEnabled();
     }
 
+    /**
+     * 实际生效的索敌方式（0.35.0）：装了雷达/红外传感器模块就以模块为准，
+     * 否则用注册表里该炮塔类型的默认值。见 {@link TurretSensors#resolve}。
+     */
     @Override
+    public TurretSensorType getSensorType() {
+        return TurretSensors.resolve(this);
+    }
     public String getTurretType() {
         return this.turretType;
     }

@@ -1,0 +1,247 @@
+package com.teamytz.tgceaddon.entities;
+
+import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
+import com.teamytz.tgceaddon.tracking.HeatSourceManager;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 炮塔侦测系统（0.35.0）—— 三种主动索敌方式的判定规则集中在这里。
+ *
+ * <table border="1">
+ *   <tr><th>方式</th><th>范围</th><th>探测条件</th><th>目标优先级</th></tr>
+ *   <tr><td>视觉 VISUAL</td><td>100 格</td><td>视线可达（原版 {@code canEntityBeSeen}）</td><td>最近</td></tr>
+ *   <tr><td>红外 INFRARED</td><td>100 格</td><td>有热信号（{@link HeatSourceManager#getEntityHeat} &gt; 0），不需要视线</td><td><b>热源最大</b></td></tr>
+ *   <tr><td>雷达 RADAR</td><td>400 格</td><td>空中目标（脚下 4 格内无方块）+ <b>对炮塔有接近率</b>，不需要视线</td><td>最近</td></tr>
+ * </table>
+ *
+ * <p><b>敌我识别不在这里</b>：所有者/友军/动物开关等由炮塔的 {@code isSuitableTarget} 统一判定，
+ * 传感器只负责"能不能感知到这个目标"，两者复合使用。</p>
+ *
+ * <p><b>雷达接近率</b>：目标速度方向与"目标→炮塔"方向的夹角余弦必须大于
+ * {@link #RADAR_MIN_CLOSING}。所以炮塔摆在目标行进路线的正侧方（速度几乎垂直于连线）、
+ * 或者目标垂直起降/垂直下落时，雷达探不到；只有朝炮塔靠近时才可能被锁定。</p>
+ */
+public final class TurretSensors {
+
+    /** 视觉探测范围（格） */
+    public static final double VISUAL_RANGE = 100.0D;
+    /** 红外探测范围（格） */
+    public static final double INFRARED_RANGE = 100.0D;
+    /** 雷达探测范围（格） */
+    public static final double RADAR_RANGE = 400.0D;
+    /** 雷达：目标脚下多少格内没有方块 → 视为空中目标 */
+    public static final int RADAR_AIR_CLEARANCE = 4;
+    /** 雷达：最小接近率（速度方向与连线方向的夹角余弦，0~1） */
+    public static final double RADAR_MIN_CLOSING = 0.15D;
+    /** 目标轨迹缓存存活时间（tick），超过就重建 */
+    private static final int TRACK_TTL = 200;
+    /** 低于这个速度（格/tick）视为静止，静止目标没有接近率 → 雷达探不到 */
+    private static final double MIN_TRACK_SPEED = 0.01D;
+
+    /** 实体 id → {x, y, z, lastTick}：算速度用（服务端玩家的 motion 字段不可靠） */
+    private static final Map<Integer, double[]> TRACKS = new HashMap<>();
+
+    private TurretSensors() {
+    }
+
+    /**
+     * 炮塔**实际生效**的索敌方式（0.35.0）：
+     * 装了传感器模块就以模块为准（雷达模块 &gt; 红外模块），没装则用注册表里该类型的默认值。
+     *
+     * <p>这样"红框那三个模块槽"才真正有用：红外模块 → 该炮塔改用红外感知；
+     * 雷达模块 → 改用雷达感知。头瞄模块（HMD）走的是玩家操控，不属于主动索敌。</p>
+     */
+    public static TurretSensorType resolve(ITurretEntity turret) {
+        if (turret == null) {
+            return TurretSensorType.VISUAL;
+        }
+        TurretBaseTileEntMaster master = turret.getMasterTile();
+        if (master != null) {
+            if (master.hasModule(TurretModule.RADAR)) {
+                return TurretSensorType.RADAR;
+            }
+            if (master.hasModule(TurretModule.INFRARED)) {
+                return TurretSensorType.INFRARED;
+            }
+        }
+        return TurretRegistry.sensorOf(turret.getTurretType());
+    }
+
+    /** 该索敌方式的有效探测范围（格） */
+    public static double rangeOf(TurretSensorType type) {
+        if (type == null) {
+            return VISUAL_RANGE;
+        }
+        switch (type) {
+            case INFRARED:
+                return INFRARED_RANGE;
+            case RADAR:
+                return RADAR_RANGE;
+            case VISUAL:
+            default:
+                return VISUAL_RANGE;
+        }
+    }
+
+    /**
+     * 传感器能否探测到该目标（**不含**敌我识别与射程判定）。
+     *
+     * @param turret 炮塔实体（视觉需要它做视线射线）
+     */
+    public static boolean canDetect(TurretSensorType type, EntityLivingBase turret, EntityLivingBase target, long tickNow) {
+        if (turret == null || target == null || !target.isEntityAlive()) {
+            return false;
+        }
+        if (type == null) {
+            type = TurretSensorType.VISUAL;
+        }
+        switch (type) {
+            case INFRARED:
+                return HeatSourceManager.getEntityHeat(target, turret.posX, turret.posY, turret.posZ) > 0.0F;
+            case RADAR:
+                return isAirTarget(target.world, target)
+                        && getClosingRate(turret, target, tickNow) >= RADAR_MIN_CLOSING;
+            case VISUAL:
+            default:
+                return turret.canEntityBeSeen(target);
+        }
+    }
+
+    /**
+     * 从候选里挑一个目标（按该传感器的优先级）。候选应当已经过距离与敌我识别过滤。
+     */
+    public static EntityLivingBase pickTarget(TurretSensorType type, EntityLivingBase turret, List<EntityLivingBase> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            return null;
+        }
+        if (type == TurretSensorType.INFRARED) {
+            // 红外：热源最大者优先；热值相同再取近的
+            EntityLivingBase best = null;
+            float bestHeat = -1.0F;
+            double bestDist = Double.MAX_VALUE;
+            for (EntityLivingBase e : candidates) {
+                float heat = HeatSourceManager.getEntityBaseHeat(e);
+                double dist = e.getDistanceSq(turret);
+                if (heat > bestHeat || (heat == bestHeat && dist < bestDist)) {
+                    bestHeat = heat;
+                    bestDist = dist;
+                    best = e;
+                }
+            }
+            return best;
+        }
+        // 视觉 / 雷达：取最近
+        EntityLivingBase best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (EntityLivingBase e : candidates) {
+            double d = e.getDistanceSq(turret);
+            if (d < bestDist) {
+                bestDist = d;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    // ==================================================================
+    // 雷达：空中目标 + 接近率
+    // ==================================================================
+
+    /** 目标脚下 {@link #RADAR_AIR_CLEARANCE} 格内没有方块 → 空中目标 */
+    public static boolean isAirTarget(World world, EntityLivingBase target) {
+        if (world == null || target == null) {
+            return false;
+        }
+        BlockPos base = new BlockPos(MathHelper.floor(target.posX), MathHelper.floor(target.posY), MathHelper.floor(target.posZ));
+        for (int i = 1; i <= RADAR_AIR_CLEARANCE; i++) {
+            BlockPos p = base.down(i);
+            if (!world.isBlockLoaded(p)) {
+                // 未加载区块：当作没有方块（高空目标常见）
+                continue;
+            }
+            IBlockState state = world.getBlockState(p);
+            if (!state.getMaterial().isReplaceable()) {
+                return false;   // 脚下有方块 → 不是空中目标
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 目标对炮塔的接近率：速度方向与"目标 → 炮塔"方向的夹角余弦。
+     *
+     * <p>正数=在靠近，0≈垂直掠过，负数=在远离。低于 {@link #MIN_TRACK_SPEED} 视为静止 → 返回 0。</p>
+     */
+    public static double getClosingRate(EntityLivingBase turret, EntityLivingBase target, long tickNow) {
+        double[] track = updateTrack(target, tickNow);
+        if (track == null) {
+            return 0.0D;
+        }
+        double vx = track[0];
+        double vy = track[1];
+        double vz = track[2];
+        double speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        if (speed < MIN_TRACK_SPEED) {
+            return 0.0D;
+        }
+        double dx = turret.posX - target.posX;
+        double dy = (turret.posY + turret.getEyeHeight()) - (target.posY + target.getEyeHeight() * 0.5D);
+        double dz = turret.posZ - target.posZ;
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 1.0E-4D) {
+            return 1.0D;
+        }
+        return (vx * dx + vy * dy + vz * dz) / (speed * len);
+    }
+
+    /**
+     * 更新并返回实体速度（格/tick）。第一次见到某个实体时只记录位置，返回 null。
+     */
+    private static double[] updateTrack(EntityLivingBase target, long tickNow) {
+        int id = target.getEntityId();
+        double[] last = TRACKS.get(id);
+        double[] result = null;
+        if (last != null) {
+            double dt = Math.max(1.0D, tickNow - last[3]);
+            if (tickNow - last[3] > TRACK_TTL) {
+                result = null;      // 太久没见：重建轨迹
+            } else {
+                result = new double[]{
+                        (target.posX - last[0]) / dt,
+                        (target.posY - last[1]) / dt,
+                        (target.posZ - last[2]) / dt
+                };
+            }
+        }
+        TRACKS.put(id, new double[]{target.posX, target.posY, target.posZ, tickNow});
+        return result;
+    }
+
+    /** 清理过期轨迹（由炮塔扫描顺带调用，避免长期占用内存） */
+    public static void pruneTracks(long tickNow) {
+        Iterator<Map.Entry<Integer, double[]>> it = TRACKS.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Integer, double[]> e = it.next();
+            if (tickNow - e.getValue()[3] > TRACK_TTL) {
+                it.remove();
+            }
+        }
+    }
+
+    /** 调试用：某目标当前速度（格/tick） */
+    public static Vec3d getTrackedVelocity(Entity entity) {
+        double[] t = TRACKS.get(entity.getEntityId());
+        return t == null ? Vec3d.ZERO : new Vec3d(t[0], t[1], t[2]);
+    }
+}
