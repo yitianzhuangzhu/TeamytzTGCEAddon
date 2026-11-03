@@ -7,6 +7,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
@@ -21,7 +22,7 @@ import java.util.Map;
  * <table border="1">
  *   <tr><th>方式</th><th>范围</th><th>探测条件</th><th>目标优先级</th></tr>
  *   <tr><td>视觉 VISUAL</td><td>100 格</td><td>视线可达（原版 {@code canEntityBeSeen}）</td><td>最近</td></tr>
- *   <tr><td>红外 INFRARED</td><td>100 格</td><td>有热信号（{@link HeatSourceManager#getEntityHeat} &gt; 0），不需要视线</td><td><b>热源最大</b></td></tr>
+ *   <tr><td>红外 INFRARED</td><td>100 格</td><td>有热信号（{@link HeatSourceManager#getEntityHeat} &gt; 0）+ 热信号未被不透明方块/液体挡住（玻璃、树叶可穿透）</td><td><b>热源最大</b></td></tr>
  *   <tr><td>雷达 RADAR</td><td>400 格</td><td>空中目标（脚下 4 格内无方块）+ <b>对炮塔有接近率</b>，不需要视线</td><td>最近</td></tr>
  * </table>
  *
@@ -108,10 +109,12 @@ public final class TurretSensors {
         }
         switch (type) {
             case INFRARED:
-                // 红外：只认热信号。**隐身不影响热信号** —— 这正是红外相对视觉的最大优势
-                return HeatSourceManager.getEntityHeat(target, turret.posX, turret.posY, turret.posZ) > 0.0F;
+                // 红外：只认热信号。**隐身不影响热信号**（相对视觉的最大优势）；
+                // 但热信号依然会被**不透明方块与液体**挡住，只有玻璃/树叶这类透明方块可以穿透。
+                return HeatSourceManager.getEntityHeat(target, turret.posX, turret.posY, turret.posZ) > 0.0F
+                        && hasHeatSight(turret, target);
             case RADAR:
-                // 雷达：空中目标 + 有接近率；同样不受隐身影响
+                // 雷达：空中目标 + 有接近率；不受隐身、也不受方块遮挡影响
                 return isAirTarget(target.world, target)
                         && getClosingRate(turret, target, tickNow) >= RADAR_MIN_CLOSING;
             case VISUAL:
@@ -159,6 +162,65 @@ public final class TurretSensors {
             }
         }
         return best;
+    }
+
+    // ==================================================================
+    // 红外：热信号穿透规则
+    // ==================================================================
+
+    /** 红外射线最多跨过几层透明方块 */
+    private static final int MAX_IR_RAY_STEPS = 16;
+
+    /**
+     * 红外的"热视线"：**不透明方块和液体挡住热信号，玻璃/树叶这类透明方块拦不住**。
+     *
+     * <p>实现上是一条会"跨过透明方块继续走"的射线：每命中一个方块，
+     * 判断它是否可穿透，可穿透就把起点推到命中点之后继续投射，直到命中不透明方块/液体
+     * （→ 挡热）或射线走完（→ 没挡）。</p>
+     */
+    public static boolean hasHeatSight(EntityLivingBase turret, EntityLivingBase target) {
+        if (turret == null || target == null || target.world == null) {
+            return false;
+        }
+        Vec3d from = new Vec3d(turret.posX, turret.posY + turret.getEyeHeight(), turret.posZ);
+        Vec3d to = new Vec3d(target.posX, target.posY + target.getEyeHeight() * 0.5D, target.posZ);
+        double total = from.distanceTo(to);
+        if (total < 0.05D) {
+            return true;
+        }
+        Vec3d dir = to.subtract(from).normalize();
+        Vec3d start = from;
+        for (int i = 0; i < MAX_IR_RAY_STEPS; i++) {
+            // stopOnLiquid=true：让液体也被返回，才能判定"液体挡住"
+            RayTraceResult hit = target.world.rayTraceBlocks(start, to, true, true, false);
+            if (hit == null || hit.typeOfHit != RayTraceResult.Type.BLOCK) {
+                return true;    // 一路没挡住
+            }
+            IBlockState state = target.world.getBlockState(hit.getBlockPos());
+            if (!isHeatSeeThrough(state)) {
+                return false;   // 不透明方块 或 液体 → 挡住热信号
+            }
+            // 透明方块：跨过命中点继续往后走
+            start = hit.hitVec.add(dir.scale(0.02D));
+            if (start.distanceTo(from) >= total - 0.01D) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 热信号能否穿过该方块：空气、玻璃、树叶、草、栅栏、玻璃板等非实心方块可以；
+     * 液体（水/岩浆）与不透明实心方块不行。
+     */
+    private static boolean isHeatSeeThrough(IBlockState state) {
+        if (state == null) {
+            return true;
+        }
+        if (state.getMaterial().isLiquid()) {
+            return false;
+        }
+        return !state.isOpaqueCube();
     }
 
     // ==================================================================

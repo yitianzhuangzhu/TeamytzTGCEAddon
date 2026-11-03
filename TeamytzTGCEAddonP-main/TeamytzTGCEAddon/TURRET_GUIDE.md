@@ -953,3 +953,18 @@ protected boolean canSensorPerceive(EntityLivingBase target) {
   `TurretSensors.isDecoy` 里排除。（本模组的 `EntityFlare` 继承 `Entity` 而非 `EntityLivingBase`，
   本来就进不了候选列表；这里再挡一道是为了将来/其它模组的诱饵。）
 - 红外因此定位为**辅助**感知：主力仍是视觉，红外负责"看得见热源、看不见人"的场景
+### 17.6 红外的穿透规则（0.35.2）
+
+红外**不穿墙**，但**能穿透透明方块**：
+
+| 遮挡物 | 红外能否探测到后方目标 |
+|---|---|
+| 不透明实心方块（石头/泥土/木板…） | **不能** |
+| 液体（水/岩浆） | **不能** |
+| 透明方块（玻璃、玻璃板、树叶、草、栅栏…） | **能** |
+
+实现：`TurretSensors.hasHeatSight` 是一条"会跨过透明方块继续走"的射线 ——
+每命中一个方块判断 `isHeatSeeThrough`（液体=false；`isOpaqueCube()==false` 的空气/玻璃/树叶=true），
+可穿透就把起点推到命中点之后继续投射，最多跨 16 层，直到命中不透明方块/液体（挡热）或走完全程（不挡）。
+
+对比：**视觉走原版 `canEntityBeSeen`，玻璃就会挡住**（原版行为），这也是红外在室内/温室场景的用武之地。
