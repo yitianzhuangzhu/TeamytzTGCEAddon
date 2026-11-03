@@ -945,3 +945,11 @@ protected boolean canSensorPerceive(EntityLivingBase target) {
 | 普通/激光/激光Mk1/闪电/M1 | `EntityBaseTurret.scanForTarget` | 直接调用 `TurretSensors.canDetect` + `pickTarget` |
 | BMPT | 原版 `TurretEntityAINearestAttackableTarget` + 选择器 | 选择器里加 `canDetect`，`getTargetDistance()` 返回传感器范围 |
 | 罗兰 | 自定义 `AIRolandTargetSearch` | 扫描盒/筛选/优先级全走 `TurretSensors`，已有目标也要过 `canDetect` 才维持 |
+### 17.5 隐身与诱饵（0.35.1）
+
+- **视觉看不到隐身**：`!target.isInvisible()` 是视觉的硬条件（原版隐身效果 = 看不见）
+- **红外/雷达能看到隐身**：两者都不看可见性 —— 这正是红外相对视觉的核心价值
+- **红外不锁热诱弹**：热诱弹基础热值 200（全场最高），若参与优先级会永远抢锁，已在
+  `TurretSensors.isDecoy` 里排除。（本模组的 `EntityFlare` 继承 `Entity` 而非 `EntityLivingBase`，
+  本来就进不了候选列表；这里再挡一道是为了将来/其它模组的诱饵。）
+- 红外因此定位为**辅助**感知：主力仍是视觉，红外负责"看得见热源、看不见人"的场景

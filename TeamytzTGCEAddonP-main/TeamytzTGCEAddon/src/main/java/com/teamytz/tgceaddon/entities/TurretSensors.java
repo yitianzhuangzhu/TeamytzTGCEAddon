@@ -108,13 +108,16 @@ public final class TurretSensors {
         }
         switch (type) {
             case INFRARED:
+                // 红外：只认热信号。**隐身不影响热信号** —— 这正是红外相对视觉的最大优势
                 return HeatSourceManager.getEntityHeat(target, turret.posX, turret.posY, turret.posZ) > 0.0F;
             case RADAR:
+                // 雷达：空中目标 + 有接近率；同样不受隐身影响
                 return isAirTarget(target.world, target)
                         && getClosingRate(turret, target, tickNow) >= RADAR_MIN_CLOSING;
             case VISUAL:
             default:
-                return turret.canEntityBeSeen(target);
+                // 视觉：原版方式 —— 隐身（隐身药水/效果）看不到，且必须视线可达
+                return !target.isInvisible() && turret.canEntityBeSeen(target);
         }
     }
 
@@ -126,11 +129,15 @@ public final class TurretSensors {
             return null;
         }
         if (type == TurretSensorType.INFRARED) {
-            // 红外：热源最大者优先；热值相同再取近的
+            // 红外：热源最大者优先；热值相同再取近的。
+            // **热诱弹不参与优先级**：它是干扰弹，热值最高（200）会永远抢占锁定，必须排除。
             EntityLivingBase best = null;
             float bestHeat = -1.0F;
             double bestDist = Double.MAX_VALUE;
             for (EntityLivingBase e : candidates) {
+                if (isDecoy(e)) {
+                    continue;
+                }
                 float heat = HeatSourceManager.getEntityBaseHeat(e);
                 double dist = e.getDistanceSq(turret);
                 if (heat > bestHeat || (heat == bestHeat && dist < bestDist)) {
@@ -157,6 +164,22 @@ public final class TurretSensors {
     // ==================================================================
     // 雷达：空中目标 + 接近率
     // ==================================================================
+
+    /**
+     * 是否是干扰弹（热诱弹）。红外优先级里必须排除：热诱弹热值最高（200），
+     * 不排除的话每发诱饵都会把炮塔的锁定全部抢走。
+     *
+     * <p>注意：本模组的 {@link EntityFlare} 继承 {@code Entity} 而不是 {@code EntityLivingBase}，
+     * 本来就进不了炮塔的候选列表；这里再挡一道，是为了将来诱饵变成 living 实体、
+     * 或整合包里别的模组的诱饵也能被排除。</p>
+     */
+    private static boolean isDecoy(Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        return entity instanceof EntityFlare
+                || entity.getClass().getSimpleName().toLowerCase().contains("flare");
+    }
 
     /** 目标脚下 {@link #RADAR_AIR_CLEARANCE} 格内没有方块 → 空中目标 */
     public static boolean isAirTarget(World world, EntityLivingBase target) {
