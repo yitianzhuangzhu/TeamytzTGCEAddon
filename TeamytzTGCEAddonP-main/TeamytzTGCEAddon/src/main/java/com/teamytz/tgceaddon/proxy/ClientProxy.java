@@ -194,6 +194,10 @@ public class ClientProxy extends CommonProxy
         // 普通炮塔的两种炮弹（0.27.0）：用实体模型画弹丸本身（科技枪画火箭弹的那套做法）
         RenderingRegistry.registerEntityRenderingHandler(HEShellProjectile.class, RenderHEShellProjectile::new);
         RenderingRegistry.registerEntityRenderingHandler(APFSDSShellProjectile.class, RenderAPFSDSShellProjectile::new);
+        // 会穿过树叶的普通子弹（0.36.0，M1 机枪用）：直接复用科技枪的子弹渲染器
+        RenderingRegistry.registerEntityRenderingHandler(
+                com.teamytz.tgceaddon.entities.projectiles.PenetratingBulletProjectile.class,
+                techguns.client.render.entities.projectiles.RenderGenericProjectile::new);
 
         // 测试光束枪的弹丸（0.29.0）：子类是 NDRProjectile，直接复用科技枪的 NDR 光束渲染器
         //（十字面片 + 螺旋缠绕带 + nukebeam.png 竖排 17 帧动画）

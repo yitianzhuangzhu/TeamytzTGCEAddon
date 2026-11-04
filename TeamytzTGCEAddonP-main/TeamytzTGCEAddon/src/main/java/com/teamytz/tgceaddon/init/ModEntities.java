@@ -353,5 +353,19 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("m1_turret 实体注册完成");
+
+        // 会穿过树叶的普通子弹（0.36.0）：M1 机枪用，继承科技枪 GenericProjectile 只加了方块穿透
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "penetrating_bullet"),
+            com.teamytz.tgceaddon.entities.projectiles.PenetratingBulletProjectile.class,
+            "penetrating_bullet",
+            3024,  // ID
+            TGCEAddon.MODID,
+            128,   // tracking range
+            10,    // update frequency
+            true   // 发送速度更新
+        );
+
+        TGCEAddon.getLogger().info("penetrating_bullet 实体注册完成");
     }
 }

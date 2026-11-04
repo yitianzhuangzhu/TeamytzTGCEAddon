@@ -21,6 +21,7 @@ public class ConfigHandler {
     private static final String CATEGORY_LIGHT = "光效";
     private static final String CATEGORY_IR = "红外";
     private static final String CATEGORY_GUN_ALERT = "枪声警觉";
+    private static final String CATEGORY_PROJECTILE = "弹丸穿透";
 
     private static Configuration config;
 
@@ -42,6 +43,8 @@ public class ConfigHandler {
     public static float gunshotAlertRadius = 32.0f;
     /** 按枪械单独配置警示半径(格式 modid:item:半径) */
     public static String[] gunshotAlertRadii = new String[0];
+    /** 可以被子弹/炮弹直接穿过去的方块（注册名，见 config "弹丸穿透" 分类） */
+    public static String[] penetrableBlocks = new String[0];
     /** 连续射击时同一玩家两次惊动的最小间隔(tick) */
     public static int gunshotRateLimit = 20;
     /** 开枪惊动生物时施加的威胁量 */
@@ -96,6 +99,14 @@ public class ConfigHandler {
         gunshotAlertThreat = config.getFloat("alertThreat", CATEGORY_GUN_ALERT,
                 50.0f, 0.0f, 200.0f,
                 "开枪惊动生物时施加的威胁量");
+
+        // ===== 弹丸穿透方块（0.36.0）=====
+        penetrableBlocks = config.getStringList("penetrableBlocks", CATEGORY_PROJECTILE,
+                new String[]{"minecraft:leaves", "minecraft:leaves2", "minecraft:vine",
+                        "minecraft:web", "minecraft:tallgrass", "minecraft:double_plant"},
+                "子弹/炮弹可以直接穿过去的方块（注册名）。默认各种树叶/藤蔓/蜘蛛网/草。\n"
+                        + "玻璃类方块不在此表也照样会被子弹击碎（单独机制）。\n"
+                        + "黑名单（永远不穿透）：高爆弹（HE/M1 HE）、烧穿方块的光束（激光/NDR 光束）");
 
         config.save();
 

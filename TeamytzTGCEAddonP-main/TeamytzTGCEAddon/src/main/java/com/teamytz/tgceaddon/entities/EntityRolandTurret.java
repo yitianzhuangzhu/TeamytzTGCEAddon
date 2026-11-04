@@ -204,6 +204,11 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
 
         // ===== 转向/回正(同 BMPT:独立字段累积,绕开 lookHelper 清零)=====
         EntityLivingBase tgt = this.getAttackTarget();
+        // 0.36.0：目标死亡立即清空（同 BMPT）
+        if (tgt != null && (!tgt.isEntityAlive() || tgt.isDead)) {
+            this.setAttackTarget(null);
+            tgt = null;
+        }
         if (tgt != null && hasPower && redstoneOk) {
             // 目标速度估计(位置差分,换目标时清零):用于前置量瞄准,提前量 = 速度 × 飞行时间一半
             updateTargetVelocity(tgt);

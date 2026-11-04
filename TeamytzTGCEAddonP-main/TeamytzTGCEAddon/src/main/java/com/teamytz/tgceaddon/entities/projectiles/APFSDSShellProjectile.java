@@ -176,6 +176,16 @@ public class APFSDSShellProjectile extends TurretShellProjectile {
         if (raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
             BlockPos pos = raytraceResultIn.getBlockPos();
             IBlockState state = this.world.getBlockState(pos);
+
+            // 0.36.0：白名单方块（树叶等）直接穿过去，不消耗"可破坏方块"次数；玻璃击碎后继续飞
+            if (BlockPenetration.isGlass(state)) {
+                BlockPenetration.shatterGlass(this.world, pos);
+                return;
+            }
+            if (BlockPenetration.isPenetrable(state)) {
+                return;
+            }
+
             float hardness = state.getBlockHardness(this.world, pos);
 
             boolean canPierce = hardness >= 0.0F

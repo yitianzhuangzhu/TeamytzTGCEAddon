@@ -982,3 +982,35 @@ protected boolean canSensorPerceive(EntityLivingBase target) {
 
 注意：红外/雷达"能开火"不等于"一定命中" —— 弹丸仍会被叶子/玻璃/墙挡住，
 它们只是不再因为遮挡而**拒绝扣扳机**（打出去撞在叶子上是正常的物理结果）。
+---
+
+## 18. 弹丸穿方块（0.36.0）
+
+`entities/projectiles/BlockPenetration` + 各弹丸的 `onHit` 覆写。
+
+| 类别 | 行为 |
+|---|---|
+| 白名单方块（config「弹丸穿透 → penetrableBlocks」） | **直接穿过**（默认：树叶 / 树叶2 / 藤蔓 / 蜘蛛网 / 高草 / 双高草） |
+| 玻璃类（`Material.GLASS` 或注册名含 glass/pane） | **击碎**（不掉落 + 破碎音效 + 粒子）后继续飞 —— 不需要配白名单 |
+| 黑名单：高爆弹 `HEShellProjectile` / `M1HEShellProjectile` | 不穿透（命中即爆炸） |
+| 黑名单：烧穿方块的光束 `TurretLaserBeamProjectile` / `ModeBeamProjectile` | 不穿透（有自己的烧穿逻辑） |
+| 液体 | 永不穿透 |
+
+接入的弹丸：
+
+| 弹丸 | 接入方式 |
+|---|---|
+| `PenetratingBulletProjectile`（M1 机枪，0.36.0 新增） | 继承科技枪 `GenericProjectile`，重写 `onHit` |
+| `BoltProjectile` / `CannonShellProjectile`（BMPT 机炮） | 重写 `onHit` |
+| `APFSDSShellProjectile` | 原有"按硬度破坏方块"之前先判白名单/玻璃 |
+
+改白名单只需编辑 `config/tgceaddon.cfg` 的「弹丸穿透」分类，**改完重进世界生效**（有缓存，按列表长度失效重建）。
+
+## 19. 死亡目标清理（0.36.0）
+
+击杀目标后"炮塔发愣/继续对尸体开火"的原因是：`turretTarget` 只在扫描 AI 重新扫描时才清理，
+中间有一段窗口期仍在瞄准/扣扳机。现在：
+
+- `EntityBaseTurret.onUpdate`：`turretTarget` 已死 → **同一 tick 立即清空**
+- `TurretAttackAI.shouldExecute`：目标已死 → 直接不开火
+- `EntityBMPTTurret` / `EntityRolandTurret` 的 `onUpdate`：`getAttackTarget()` 已死 → 立即清空

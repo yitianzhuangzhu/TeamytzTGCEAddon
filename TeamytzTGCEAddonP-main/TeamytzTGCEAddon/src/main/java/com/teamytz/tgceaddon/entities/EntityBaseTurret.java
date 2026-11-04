@@ -381,6 +381,13 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         // 放在 onUpdate 而不是 AI 里：AI 的 shouldExecute 在能量不足时会返回 false，
         // 若把转向放进去，炮塔会僵在原地（BMPT 踩过的坑）。
         EntityLivingBase target = this.turretTarget;
+        // 0.36.0：目标已经死亡就**立刻**清掉，不再"对着尸体转头/开火"。
+        // 以前只在扫描 AI 重新扫描时才清理，中间会卡一段（表现为击杀后炮塔发愣/继续打空气）。
+        if (target != null && (!target.isEntityAlive() || target.isDead)) {
+            this.turretTarget = null;
+            setAttackTarget(null);
+            target = null;
+        }
         if (this.manualFireCooldown > 0) {
             --this.manualFireCooldown;
         }
@@ -829,6 +836,10 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             // 用炮塔自己的目标字段（见 turretTarget 注释）：外部 mod 清空原版目标不影响开火
             EntityLivingBase target = turretTarget;
             if (target == null || !canFire()) {
+                return false;
+            }
+            // 0.36.0：目标已死就不开火（否则会朝尸体继续打，直到下一 tick 被清理）
+            if (!target.isEntityAlive() || target.isDead) {
                 return false;
             }
             double range = getAttackRange();

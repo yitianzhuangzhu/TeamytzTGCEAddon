@@ -1,6 +1,7 @@
 package com.teamytz.tgceaddon.entities.projectiles;
 
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.world.Explosion;
 import net.minecraft.world.World;
@@ -53,6 +54,27 @@ public class BoltProjectile extends GenericProjectile {
     protected void hitBlock(RayTraceResult raytraceResultIn) {
         // 击中方块时爆炸
         this.explode(raytraceResultIn.hitVec.x, raytraceResultIn.hitVec.y, raytraceResultIn.hitVec.z);
+    }
+
+    /**
+     * 方块穿透（0.36.0）：白名单方块（config「弹丸穿透」里的树叶等）直接穿过去，
+     * 玻璃则击碎后继续飞；其它方块保持原逻辑（命中即爆）。
+     */
+    @Override
+    protected void onHit(RayTraceResult raytraceResultIn) {
+        if (!this.world.isRemote && raytraceResultIn != null
+                && raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
+            BlockPos pos = raytraceResultIn.getBlockPos();
+            net.minecraft.block.state.IBlockState state = this.world.getBlockState(pos);
+            if (BlockPenetration.isGlass(state)) {
+                BlockPenetration.shatterGlass(this.world, pos);
+                return;
+            }
+            if (BlockPenetration.isPenetrable(state)) {
+                return;
+            }
+        }
+        super.onHit(raytraceResultIn);
     }
     
     protected void explode(double x, double y, double z) {

@@ -296,6 +296,11 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
         boolean hasPower = master.getEnergyStorage().getEnergyStored() > 0;
         boolean redstoneOk = isRedstoneAllowed();
         EntityLivingBase tgt = this.getAttackTarget();
+        // 0.36.0：目标死亡立即清空，避免对着尸体继续转头/开火
+        if (tgt != null && (!tgt.isEntityAlive() || tgt.isDead)) {
+            this.setAttackTarget(null);
+            tgt = null;
+        }
         if (this.manualFireCooldown > 0) {
             --this.manualFireCooldown;
         }
