@@ -307,7 +307,9 @@ public class EntityM1Turret extends EntityBaseTurret {
         if (Math.abs(MathHelper.wrapDegrees(this.mgPitch - wantPitch)) > PITCH_ALIGN_TOLERANCE) {
             return;
         }
-        if (!canEntityBeSeen(target) || isShotBlocked(target)) {
+        // 传感器能探测到 + 弹道没被挡（0.35.3：红外可穿透玻璃/树叶，不再硬性要求 canEntityBeSeen）
+        if (!TurretSensors.canDetect(getSensorType(), this, target, this.world.getTotalWorldTime())
+                || isShotBlocked(target)) {
             return;
         }
         if (this.tryFireMachineGun(target)) {

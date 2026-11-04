@@ -177,7 +177,11 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
         // isSuitableTarget 的距离检查都匹配射程——否则射程外/头顶远目标会被锁定、炮塔空转晃动
         TurretEntityAINearestAttackableTarget<EntityLivingBase> targetAI =
                 new TurretEntityAINearestAttackableTarget<EntityLivingBase>(
-                this, EntityLivingBase.class, 0, true, false,
+                // 第 4 个参数 shouldCheckSight：必须为 false（0.35.3）。
+                // 原版目标 AI 自己会做一次 canEntityBeSeen，那等于把"看得见"当硬条件，
+                // 红外（能穿透玻璃/树叶看热源）和雷达（无视遮挡）就永远锁不上目标 ——
+                // 传感器能否感知统一交给下面的选择器（TurretSensors.canDetect）判定。
+                this, EntityLivingBase.class, 0, false, false,
                 (entity) -> {
                     // 红石信号需求未满足时不索敌（炮塔原地待机）
                     if (!isRedstoneAllowed()) {
@@ -841,7 +845,9 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
                 resetFireState();
                 return;
             }
-            if (!this.turret.canEntityBeSeen(target)) {
+            // 传感器还能探测到才开火（视觉=视线；红外=热信号，玻璃/树叶不挡；雷达=无视遮挡）
+            if (!TurretSensors.canDetect(this.turret.getSensorType(), this.turret, target,
+                    this.turret.world.getTotalWorldTime())) {
                 resetFireState();
                 return;
             }

@@ -867,7 +867,11 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
                 this.aimSettleTicks = 0;
                 return;
             }
-            if (!canEntityBeSeen(target)) {
+            // 传感器还能探测到才开火（0.35.3）：视觉=视线可达；红外=热信号（玻璃/树叶不挡）；
+            // 雷达=只要还有雷达回波（无视遮挡）。以前这里是硬编码 canEntityBeSeen，
+            // 导致红外/雷达明明锁定了目标却永远不扣扳机（叶子/玻璃后面的目标"只转头不开火"）。
+            if (!TurretSensors.canDetect(getSensorType(), EntityBaseTurret.this, target,
+                    EntityBaseTurret.this.world.getTotalWorldTime())) {
                 this.aimSettleTicks = 0;
                 return;
             }
@@ -919,7 +923,23 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
      * 比 {@code canEntityBeSeen}（眼→眼）更贴近真实弹道：激光/闪电是命中即判定的光束，
      * 打中了中间的方块就完全打不到目标。
      */
+    /**
+     * 弹道是否被方块挡住（0.35.3 起按索敌方式区分）：
+     * <ul>
+     *   <li><b>视觉</b>：任何方块都算挡住（原版行为）</li>
+     *   <li><b>红外</b>：只有**不透明方块与液体**算挡住；玻璃、树叶这类透明方块不挡
+     *       （与热信号穿透规则一致，见 {@link TurretSensors#hasHeatSight}）</li>
+     *   <li><b>雷达</b>：不因遮挡拒绝开火（雷达本来就无视地形，能否命中交给弹道碰撞）</li>
+     * </ul>
+     */
     protected boolean isShotBlocked(EntityLivingBase target) {
+        TurretSensorType sensor = getSensorType();
+        if (sensor == TurretSensorType.RADAR) {
+            return false;
+        }
+        if (sensor == TurretSensorType.INFRARED) {
+            return !TurretSensors.hasHeatSight(this, target);
+        }
         Vec3d from = new Vec3d(this.posX, this.posY + this.getEyeHeight(), this.posZ);
         RayTraceResult hit = this.world.rayTraceBlocks(from, aimPointOf(target), false, true, false);
         return hit != null && hit.typeOfHit == RayTraceResult.Type.BLOCK;

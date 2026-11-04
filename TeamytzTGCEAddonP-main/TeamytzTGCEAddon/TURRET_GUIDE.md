@@ -968,3 +968,17 @@ protected boolean canSensorPerceive(EntityLivingBase target) {
 可穿透就把起点推到命中点之后继续投射，最多跨 16 层，直到命中不透明方块/液体（挡热）或走完全程（不挡）。
 
 对比：**视觉走原版 `canEntityBeSeen`，玻璃就会挡住**（原版行为），这也是红外在室内/温室场景的用武之地。
+### 17.7 开火门控也要跟着传感器走（0.35.3）
+
+0.35.0 只把**索敌**改成了传感器判定，**开火**这一层还留着两处硬编码的"看得见"：
+
+| 位置 | 旧逻辑 | 后果 | 现在 |
+|---|---|---|---|
+| `EntityBaseTurret.TurretAttackAI` | `if (!canEntityBeSeen(target)) 不开火` | 红外锁定了也永远不扣扳机（叶子/玻璃后"只转头"） | 改成 `TurretSensors.canDetect(getSensorType(), ...)` |
+| `EntityBaseTurret.isShotBlocked` | `rayTraceBlocks` 命中任何方块都算挡住 | 玻璃/树叶挡住弹道判定 | 按索敌方式区分：视觉=任何方块；红外=只有不透明方块/液体；雷达=不挡 |
+| `EntityM1Turret`（机枪） | `!canEntityBeSeen(target) \|\| isShotBlocked(target)` | 同上 | 同上改法 |
+| `EntityBMPTTurret` 目标 AI | 原版 `shouldCheckSight = true` | **红外/雷达根本锁不上**（原版 AI 自己做了一次视线检查） | 改成 `false`，探测统一交给选择器里的 `canDetect` |
+| `EntityBMPTTurret` 开火 AI | `!canEntityBeSeen(target)` | 锁定也不开火 | 改成 `canDetect` |
+
+注意：红外/雷达"能开火"不等于"一定命中" —— 弹丸仍会被叶子/玻璃/墙挡住，
+它们只是不再因为遮挡而**拒绝扣扳机**（打出去撞在叶子上是正常的物理结果）。
