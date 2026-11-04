@@ -1014,3 +1014,24 @@ protected boolean canSensorPerceive(EntityLivingBase target) {
 - `EntityBaseTurret.onUpdate`：`turretTarget` 已死 → **同一 tick 立即清空**
 - `TurretAttackAI.shouldExecute`：目标已死 → 直接不开火
 - `EntityBMPTTurret` / `EntityRolandTurret` 的 `onUpdate`：`getAttackTarget()` 已死 → 立即清空
+### 18.1 全子弹穿透（含玩家开枪，0.37.0）
+
+科技枪的 `penetration` 只是**护甲**穿透，方块穿透没有现成机制；玩家用的枪生成的是科技枪自己的
+`GenericProjectile`，改不了它的 `onHit`。因此改为**spawn 期替换**：
+
+`ProjectilePenetrationSwap`（监听 `EntityJoinWorldEvent`，仅服务端）：
+
+1. 只针对 **普通子弹**：类恰好是 `GenericProjectile`，或 `AdvancedBulletProjectile`
+2. 取消原实体，用反射读出 damage / speed / TTL / 伤害衰减 / penetration / blockdamage / shooter，
+   生成一个 `PenetratingBulletProjectile`（继承同一父类，只重写 `onHit`），motion 与位置照抄
+3. 替换失败（反射异常等）会打 warn 并**保留原弹丸**，不影响正常射击
+
+| 弹丸类型 | 是否穿方块 |
+|---|---|
+| 普通子弹（手枪/步枪/机枪/狙击枪，含玩家开枪） | **穿**（树叶等白名单 + 击碎玻璃） |
+| 炮塔机枪子弹（`PenetratingBulletProjectile`）、BMPT 机炮、APFSDS | **穿** |
+| 火箭弹 / 导弹（`RocketProjectile` / `GuidedMissileProjectile` …） | 被挡住 |
+| 高爆弹（HE / `GenericProjectileExplosive` / 榴弹） | 被挡住 |
+| 光束/激光/电弧（`LaserProjectile` / `AbstractBeamProjectile` / `NDRProjectile` / `TeslaProjectile`） | 被挡住 |
+
+因为只对上面两类做替换，**新增的、没见过的特殊弹丸默认是"被挡住"**（安全的失败方向）。
