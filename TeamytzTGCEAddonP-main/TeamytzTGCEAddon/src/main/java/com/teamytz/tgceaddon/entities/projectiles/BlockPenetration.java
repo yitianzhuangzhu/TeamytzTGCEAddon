@@ -38,15 +38,40 @@ public final class BlockPenetration {
     private BlockPenetration() {
     }
 
-    /** 该方块是否在白名单里（可被弹丸穿过） */
+    /**
+     * 该方块是否可以被弹丸穿过（0.36.1）。
+     *
+     * <p>判定顺序（任一命中即穿透）：</p>
+     * <ol>
+     *   <li><b>材质</b>：树叶 {@code Material.LEAVES}、藤蔓 {@code VINE}、植物 {@code PLANTS}、
+     *       蛛网 {@code WEB} —— 这一条保证**原版与所有模组的树叶**都能穿过，
+     *       不依赖注册名（0.36.0 只按注册名匹配，模组树叶/子类树叶会被漏掉）。</li>
+     *   <li><b>类型</b>：任何继承 {@code BlockLeaves} 的方块。</li>
+     *   <li><b>注册名</b>：包含 leaves / vine。</li>
+     *   <li><b>配置白名单</b>：config「弹丸穿透 → penetrableBlocks」里的注册名。</li>
+     * </ol>
+     * 液体永远不穿透。
+     */
     public static boolean isPenetrable(IBlockState state) {
         if (state == null) {
             return false;
         }
-        if (state.getMaterial().isLiquid()) {
+        Material mat = state.getMaterial();
+        if (mat.isLiquid()) {
             return false;
         }
-        return configuredNames().contains(blockId(state));
+        if (mat == Material.LEAVES || mat == Material.VINE || mat == Material.PLANTS || mat == Material.WEB) {
+            return true;
+        }
+        Block block = state.getBlock();
+        if (block instanceof net.minecraft.block.BlockLeaves) {
+            return true;
+        }
+        String id = blockId(state);
+        if (id.contains("leaves") || id.contains("vine")) {
+            return true;
+        }
+        return configuredNames().contains(id);
     }
 
     /** 是否玻璃类方块（会被子弹击碎，不需要配白名单） */
@@ -106,6 +131,10 @@ public final class BlockPenetration {
             }
             cachedNames = set;
             cachedLength = len;
+            // 首次加载时把生效的白名单打到日志里，方便排查"为什么某方块能/不能穿"
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                    "[穿透] 配置白名单 {} 项: {}（树叶/藤蔓/蛛网/植物按材质永久可穿，无需配置）",
+                    set.size(), set);
         }
         return cachedNames;
     }
