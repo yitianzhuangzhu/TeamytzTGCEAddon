@@ -121,6 +121,37 @@ public final class TurretSensors {
         }
         return null;
     }
+    /**
+     * 执行一次完整扫描（0.40.0）：**每种传感器各自收集自己的名单**，合成一个
+     * {@link TurretSensorScan} 交给炮塔。探测与目标选择从此是两步。
+     *
+     * @param owner      炮塔（读模块决定有哪些传感器）
+     * @param turretEntity 炮塔实体（视觉射线用）
+     * @param candidates 已通过敌我识别/俯仰等过滤的候选
+     * @param tickNow    服务端 tick
+     */
+    public static TurretSensorScan scan(ITurretEntity owner, EntityLivingBase turretEntity,
+                                        List<EntityLivingBase> candidates, long tickNow) {
+        TurretSensorScan result = new TurretSensorScan(maxRangeOf(owner));
+        if (turretEntity == null || candidates == null || candidates.isEmpty()) {
+            return result;
+        }
+        for (TurretSensorType sensor : activeSensors(owner)) {
+            double range = rangeOf(sensor);
+            for (EntityLivingBase e : candidates) {
+                if (e == null || !e.isEntityAlive()) {
+                    continue;
+                }
+                if (e.getDistanceSq(turretEntity) > range * range) {
+                    continue;   // 超出这一路自己的范围
+                }
+                if (canDetect(sensor, turretEntity, e, tickNow)) {
+                    result.add(sensor, e);
+                }
+            }
+        }
+        return result;
+    }
     /** 该炮塔当前的最大探测范围（多传感器叠加时取最远的） */
     public static double maxRangeOf(ITurretEntity turret) {
         double max = VISUAL_RANGE;

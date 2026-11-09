@@ -342,10 +342,12 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         AxisAlignedBB box = new AxisAlignedBB(
                 this.posX - range, this.posY - range, this.posZ - range,
                 this.posX + range, this.posY + range, this.posZ + range);
-        List<EntityLivingBase> list = this.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
-                e -> e != null && e.isEntityAlive() && isSuitableTarget(e)
-                        && TurretSensors.canDetectAny(this, this, e, now));
-        EntityLivingBase best = TurretSensors.pickTargetAny(this, this, list, now);
+        // ===== 第一步：探测（传感器各自收集名单，先只做敌我识别/俯仰过滤）=====
+        List<EntityLivingBase> candidates = this.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
+                e -> e != null && e.isEntityAlive() && isSuitableTarget(e));
+        TurretSensorScan scan = TurretSensors.scan(this, this, candidates, now);
+        // ===== 第二步：炮塔自己从名单里挑目标（策略见 TurretTargetSelector）=====
+        EntityLivingBase best = TurretTargetSelector.pick(this, scan, this.turretTarget, getAttackRange());
         if (this.ticksExisted % 100 == 0) {
             TurretSensors.pruneTracks(now);
         }

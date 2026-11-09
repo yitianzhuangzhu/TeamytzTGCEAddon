@@ -725,10 +725,11 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
             AxisAlignedBB box = new AxisAlignedBB(
                     this.turret.posX - range, this.turret.posY - range, this.turret.posZ - range,
                     this.turret.posX + range, this.turret.posY + range, this.turret.posZ + range);
-            List<EntityLivingBase> list = this.turret.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
-                    e -> e != null && e.isEntityAlive() && isValidTarget(e)
-                            && TurretSensors.canDetectAny(this.turret, this.turret, e, now));
-            EntityLivingBase best = TurretSensors.pickTargetAny(this.turret, this.turret, list, now);
+            List<EntityLivingBase> candidates = this.turret.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
+                    e -> e != null && e.isEntityAlive() && isValidTarget(e));
+            TurretSensorScan scan = TurretSensors.scan(this.turret, this.turret, candidates, now);
+            EntityLivingBase best = TurretTargetSelector.pick(this.turret, scan,
+                    this.turret.getAttackTarget(), ATTACK_RANGE);
             double bestDist = best != null ? best.getDistanceSq(this.turret) : Double.MAX_VALUE;
             this.turret.setAttackTarget(best);
             // 索敌诊断(限频):锁定/无目标时输出,验证索敌 AI 是否运行、玩家是否在扫描范围内被看见
@@ -743,7 +744,7 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
                             players++;
                         }
                     }
-                    TGCEAddon.getLogger().info("[罗兰][索敌] 扫描无目标 候选=" + list.size() + " 范围内玩家=" + players);
+                    TGCEAddon.getLogger().info("[罗兰][索敌] 扫描无目标 候选=" + candidates.size() + " 感知=" + scan.describe() + " 范围内玩家=" + players);
                 }
             }
         }

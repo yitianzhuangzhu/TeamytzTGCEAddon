@@ -1064,3 +1064,62 @@ protected boolean canSensorPerceive(EntityLivingBase target) {
 - 字段 `attackMobs`，默认 **true**（老存档读不到该键也按 true）
 - 关掉后三座炮塔（基类 / BMPT / 罗兰）都**不再把 `IMob` 当目标**
 - 动物开关（`attackAnimals`）与它互相独立：动物不是 `IMob`，敌对生物判定不看动物开关
+---
+
+## 21. 探测 / 选择 两阶段架构（0.40.0）
+
+把"**谁被探测到**"和"**打谁**"彻底拆开：
+
+```
+候选（已过敌我识别/俯仰过滤）
+   ↓  第一步：探测（每路传感器各扫各的）
+TurretSensorScan  ←  Map<传感器, 名单>
+   ↓  第二步：选择（炮塔自己决策）
+TurretTargetSelector.pick(...)
+   ↓
+turretTarget → 开火 AI
+```
+
+### 21.1 第一步：`TurretSensors.scan(...)`
+
+```java
+TurretSensorScan scan = TurretSensors.scan(turret, turretEntity, candidates, tickNow);
+```
+
+内部对 `activeSensors()`（红外 / 雷达 / 视觉，视觉永远在）**逐个**过滤：
+超出该路自身范围的跳过，`canDetect(该路, ...)` 通过就登记进 `scan`。
+
+`TurretSensorScan` 提供：
+- `of(传感器)` → 该路名单
+- `all()` → 合并去重总名单
+- `sensorOf(entity)` → 谁最先探测到它（优先级最高那路）
+- `describe()` → `INFRARED=2, VISUAL=1` 形式的调试串
+
+### 21.2 第二步：`TurretTargetSelector.pick(...)`
+
+炮塔自己的选择策略（以后要改策略只动这一个类）：
+1. **锁死不乱跳**：当前目标仍在名单里、活着、在火炮射程内 → 继续打
+2. 否则算威胁分（越小越优先）：
+   - 传感器优先级：红外（有热源）> 雷达 > 视觉
+   - **能进火炮射程的优先**
+   - 同等情况距离近的优先
+
+### 21.3 为什么要拆
+
+- 新传感器（被动雷达信号、玩家指导）只需往 `scan` 里填一路，**不用碰炮塔逻辑**
+- "看到了但打不到"和"能打到"由选择器统一权衡，不再散落在各处 `if`
+- `scan.describe()` 可直接进日志/HUD，排查"为什么没锁"变成看一行字
+
+### 21.4 接入情况
+
+| 炮塔 | 感知 | 选择 |
+|---|---|---|
+| 基类（普通/激光/Mk1/闪电/M1） | `TurretSensors.scan` | `TurretTargetSelector.pick` |
+| 罗兰 | `TurretSensors.scan` | `TurretTargetSelector.pick` |
+| BMPT | `canDetectAny`（原版 AI 逐实体判定，无法批量扫描） | 原版 AI 取最近 |
+
+### 21.5 按钮图标语义（同批修复）
+
+GUI 左侧三个开关按钮的贴图语义是：**绿勾 = 关闭 / 红准星 = 开启**（与 PVP 按钮一致）。
+0.38.x 里动物、敌对生物两个按钮画反了，0.40.0 已颠倒回来，常量也改名为
+`ICON_V_ATTACK` / `ICON_V_CHECK` 以免再混。

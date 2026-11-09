@@ -20,12 +20,12 @@ public class GuiButtonTargetAnimals extends GuiButtonExt {
 
     /** 图标内容矩形（贴图坐标 + 尺寸，实测） */
     private static final int ICON_U = 178;
-    private static final int ICON_V_ON = 5;
-    private static final int ICON_W_ON = 14;
-    private static final int ICON_H_ON = 12;
-    private static final int ICON_V_OFF = 20;
-    private static final int ICON_W_OFF = 14;
-    private static final int ICON_H_OFF = 13;
+    private static final int ICON_V_CHECK = 5;
+    private static final int ICON_W_CHECK = 14;
+    private static final int ICON_H_CHECK = 12;
+    private static final int ICON_V_ATTACK = 20;
+    private static final int ICON_W_ATTACK = 14;
+    private static final int ICON_H_ATTACK = 13;
 
     protected TurretBaseTileEntMaster tile;
 
@@ -46,9 +46,10 @@ public class GuiButtonTargetAnimals extends GuiButtonExt {
 
             Minecraft.getMinecraft().renderEngine.bindTexture(texture);
             boolean on = this.tile.attackAnimals;
-            int v = on ? ICON_V_ON : ICON_V_OFF;
-            int w = on ? ICON_W_ON : ICON_W_OFF;
-            int h = on ? ICON_H_ON : ICON_H_OFF;
+            // 贴图语义：绿勾 = 不攻击，红准星 = 攻击（与 PVP 按钮同一套），所以开启时画"关"那格
+            int v = on ? ICON_V_ATTACK : ICON_V_CHECK;
+            int w = on ? ICON_W_ATTACK : ICON_W_CHECK;
+            int h = on ? ICON_H_ATTACK : ICON_H_CHECK;
             this.drawTexturedModalRect(this.x + (this.width - w) / 2, this.y + (this.height - h) / 2,
                     ICON_U, v, w, h);
         }
