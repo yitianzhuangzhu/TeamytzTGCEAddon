@@ -8,13 +8,25 @@ import net.minecraftforge.fml.client.config.GuiButtonExt;
 import net.minecraftforge.fml.client.config.GuiUtils;
 
 /**
- * 炮塔 PVP 设置按钮（仿照科技枪 GuiButtonPvPSetting）
- * 图标取自 turret_base_gui.png：PVP 图标 UV (193, 6 + 16*mode)，16x16
+ * 炮塔 PVP 设置按钮（0..4 五种状态）。
+ *
+ * <p>0.38.1 起图标按贴图实际内容矩形绘制并在按钮里居中：五种状态的内容行分别是
+ * y=6 / 20 / 36 / 52 / 68（不是等距 16px），列 x=194..208；
+ * 旧的 {@code 6 + 16*mode} 会让状态 1~4 偏移 2~4 像素。</p>
  */
 public class GuiButtonPvPSetting extends GuiButtonExt {
 
     public static final ResourceLocation texture =
             new ResourceLocation(TGCEAddon.MODID, "textures/gui/turret_base_gui.png");
+
+    /** 五种状态的图标内容：{u, v, w, h}，实测 */
+    private static final int[][] ICONS = {
+            {194, 6, 15, 11},
+            {194, 20, 15, 12},
+            {194, 36, 15, 12},
+            {194, 52, 15, 12},
+            {194, 68, 15, 12}
+    };
 
     protected TurretBaseTileEntMaster tile;
 
@@ -34,8 +46,10 @@ public class GuiButtonPvPSetting extends GuiButtonExt {
             this.mouseDragged(mc, mouseX, mouseY);
 
             Minecraft.getMinecraft().renderEngine.bindTexture(texture);
-            byte mode = tile.getPvpSetting();
-            this.drawTexturedModalRect(this.x + 2, this.y + 2, 193, 6 + (16 * mode), 16, 16);
+            int mode = Math.max(0, Math.min(ICONS.length - 1, this.tile.getPvpSetting()));
+            int[] icon = ICONS[mode];
+            this.drawTexturedModalRect(this.x + (this.width - icon[2]) / 2, this.y + (this.height - icon[3]) / 2,
+                    icon[0], icon[1], icon[2], icon[3]);
         }
     }
 }
