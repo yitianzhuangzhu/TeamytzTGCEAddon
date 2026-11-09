@@ -23,8 +23,8 @@ public class GuiButtonAttackMobs extends GuiButtonExt {
 
     /** 图标在贴图里的坐标（按实际内容测出来的，不是 16×16 整格） */
     private static final int ICON_U = 196;
-    private static final int ICON_V_CHECK = 87;
-    private static final int ICON_V_ATTACK = 100;
+    private static final int ICON_V_CHECK = 87;   // 绿勾 = 开启
+    private static final int ICON_V_ATTACK = 100; // 红色 ✕ = 关闭
     private static final int ICON_W = 13;
     private static final int ICON_H = 12;
 
@@ -46,8 +46,8 @@ public class GuiButtonAttackMobs extends GuiButtonExt {
             this.mouseDragged(mc, mouseX, mouseY);
 
             Minecraft.getMinecraft().renderEngine.bindTexture(texture);
-            // 贴图语义：绿勾 = 不攻击，红框准星 = 攻击 —— 开启时画"攻击"那格
-            int v = this.tile.attackMobs ? ICON_V_ATTACK : ICON_V_CHECK;
+            // 贴图语义（用户确认）：绿勾 = 开启攻击，红色 ✕ = 关闭
+            int v = this.tile.attackMobs ? ICON_V_CHECK : ICON_V_ATTACK;
             // 13×12 的图标在 20×20 按钮里居中
             this.drawTexturedModalRect(this.x + (this.width - ICON_W) / 2,
                     this.y + (this.height - ICON_H) / 2, ICON_U, v, ICON_W, ICON_H);

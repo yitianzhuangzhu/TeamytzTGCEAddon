@@ -47,9 +47,10 @@ public class GuiButtonTargetAnimals extends GuiButtonExt {
             Minecraft.getMinecraft().renderEngine.bindTexture(texture);
             boolean on = this.tile.attackAnimals;
             // 贴图语义：绿勾 = 不攻击，红准星 = 攻击（与 PVP 按钮同一套），所以开启时画"关"那格
-            int v = on ? ICON_V_ATTACK : ICON_V_CHECK;
-            int w = on ? ICON_W_ATTACK : ICON_W_CHECK;
-            int h = on ? ICON_H_ATTACK : ICON_H_CHECK;
+            // 贴图语义（用户确认）：绿勾 = 开启攻击，红色 = 关闭
+            int v = on ? ICON_V_CHECK : ICON_V_ATTACK;
+            int w = on ? ICON_W_CHECK : ICON_W_ATTACK;
+            int h = on ? ICON_H_CHECK : ICON_H_ATTACK;
             this.drawTexturedModalRect(this.x + (this.width - w) / 2, this.y + (this.height - h) / 2,
                     ICON_U, v, w, h);
         }

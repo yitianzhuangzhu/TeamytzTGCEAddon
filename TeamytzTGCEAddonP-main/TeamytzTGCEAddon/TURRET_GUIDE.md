@@ -1118,8 +1118,14 @@ TurretSensorScan scan = TurretSensors.scan(turret, turretEntity, candidates, tic
 | 罗兰 | `TurretSensors.scan` | `TurretTargetSelector.pick` |
 | BMPT | `canDetectAny`（原版 AI 逐实体判定，无法批量扫描） | 原版 AI 取最近 |
 
-### 21.5 按钮图标语义（同批修复）
+### 21.5 按钮图标语义（0.40.1 定稿）
 
-GUI 左侧三个开关按钮的贴图语义是：**绿勾 = 关闭 / 红准星 = 开启**（与 PVP 按钮一致）。
-0.38.x 里动物、敌对生物两个按钮画反了，0.40.0 已颠倒回来，常量也改名为
-`ICON_V_ATTACK` / `ICON_V_CHECK` 以免再混。
+**绿勾 = 开启（会攻击），红色 ✕ = 关闭**（用户确认的口径）：
+
+| 按钮 | 开启（true） | 关闭（false） |
+|---|---|---|
+| 攻击动物 `attackAnimals` | 猪 + 绿勾 (u=178, v=5, 14×12) | 猪 + 红色准星 (u=178, v=20, 14×13) |
+| 攻击敌对生物 `attackMobs` | 僵尸 + 绿勾 (u=196, v=87, 13×11) | 僵尸 + 红色 ✕ (u=196, v=100, 13×12) |
+
+实现里常量命名为 `ICON_V_CHECK`（开）与 `ICON_V_ATTACK`（关时用的红色格），
+**不要**再按"准星=攻击"去推断 —— 贴图里的准星样式只出现在"关闭"态。
