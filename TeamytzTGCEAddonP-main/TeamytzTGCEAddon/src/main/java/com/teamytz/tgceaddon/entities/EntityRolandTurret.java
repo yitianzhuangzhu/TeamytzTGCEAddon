@@ -758,8 +758,10 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
                 return false;
             }
             boolean isTarget = false;
+            // 敌对生物：是否攻击由 GUI 按钮控制（0.38.0，默认开）
             if (entity instanceof IMob) {
-                isTarget = true;
+                TurretBaseTileEntMaster mobMaster = this.turret.getMasterTile();
+                isTarget = mobMaster == null || mobMaster.getAttackMobs();
             } else {
                 TurretBaseTileEntMaster master = this.turret.getMasterTile();
                 if (master != null) {

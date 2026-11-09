@@ -66,10 +66,14 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
     // ===== 按钮 ID（沿用科技枪：SECURITY=1, REDSTONE=2, 之后为我们扩展）=====
     public static final int BUTTON_ID_TARGET_ANIMALS = ButtonConstants.BUTTON_ID_REDSTONE + 1;
     public static final int BUTTON_ID_PVP_SETTING = ButtonConstants.BUTTON_ID_REDSTONE + 2;
+    /** 是否攻击敌对生物（0.38.0，GUI 左侧第三个按钮） */
+    public static final int BUTTON_ID_ATTACK_MOBS = BUTTON_ID_PVP_SETTING + 1;
 
     // ===== 索敌设置 =====
     /** 是否攻击动物（GUI 动物按钮切换） */
     public boolean attackAnimals = false;
+    /** 是否攻击敌对生物（IMob）。默认开；关掉后炮塔不再主动攻击僵尸/骷髅这类敌对生物 */
+    public boolean attackMobs = true;
     /** PVP 设置：0=不攻击玩家，4=攻击所有其他玩家（GUI PVP 按钮切换） */
     protected byte pvpsetting = 0;
 
@@ -362,6 +366,11 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
             if (!this.world.isRemote) {
                 this.needUpdate();
             }
+        } else if (id == BUTTON_ID_ATTACK_MOBS && this.isOwnedByPlayer(ply)) {
+            this.attackMobs = !this.attackMobs;
+            if (!this.world.isRemote) {
+                this.needUpdate();
+            }
         } else if (id == BUTTON_ID_PVP_SETTING && this.isOwnedByPlayer(ply)) {
             // 简化版 PVP 切换（与科技枪无 FTB 时一致）：0 <-> 4
             this.pvpsetting = (byte) (this.pvpsetting == 0 ? 4 : 0);
@@ -369,6 +378,11 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
                 this.needUpdate();
             }
         }
+    }
+
+    /** 是否攻击敌对生物 */
+    public boolean getAttackMobs() {
+        return this.attackMobs;
     }
 
     public byte getPvpSetting() {
@@ -606,6 +620,7 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
             tags.setByte("multiblockDirection", (byte) this.multiblockDirection.getIndex());
         }
         tags.setBoolean("attackAnimals", this.attackAnimals);
+        tags.setBoolean("attackMobs", this.attackMobs);
         tags.setByte("pvpsetting", this.pvpsetting);
         tags.setBoolean("playerPlaced", this.playerPlaced);
         if (this.mountedTurretUUID != null) {
@@ -621,6 +636,8 @@ public class TurretBaseTileEntMaster extends BasicPoweredTileEnt implements ITic
             this.multiblockDirection = EnumFacing.getFront(tags.getByte("multiblockDirection"));
         }
         this.attackAnimals = tags.getBoolean("attackAnimals");
+        // 老存档没有这个键时按"开"处理（保持原有行为）
+        this.attackMobs = !tags.hasKey("attackMobs") || tags.getBoolean("attackMobs");
         this.pvpsetting = tags.getByte("pvpsetting");
         this.playerPlaced = tags.getBoolean("playerPlaced");
         if (tags.hasKey("mountedTurretUUID")) {

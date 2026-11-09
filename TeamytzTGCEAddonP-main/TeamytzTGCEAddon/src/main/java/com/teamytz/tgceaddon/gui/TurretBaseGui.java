@@ -103,6 +103,8 @@ public class TurretBaseGui extends PoweredTileEntGui {
         this.mc.getTextureManager().bindTexture(OwnedTileEntGui.security_texture);
         this.drawTexturedModalRect(k - 27, l + 65, 195, 0, 27, 30);
         this.drawTexturedModalRect(k - 27, l + 95, 195, 0, 27, 30);
+        // 0.38.0 是否攻击敌对生物
+        this.drawTexturedModalRect(k - 27, l + 125, 195, 0, 27, 30);
 
         // ===== RF 能量条 =====
         drawDefaultEnergyBar();
@@ -114,6 +116,8 @@ public class TurretBaseGui extends PoweredTileEntGui {
         super.initGui();
         this.buttonList.add(new GuiButtonTargetAnimals(
                 TurretBaseTileEntMaster.BUTTON_ID_TARGET_ANIMALS, this.guiLeft - 22, this.guiTop + 70, 20, 20, this.tileent));
+        this.buttonList.add(new com.teamytz.tgceaddon.gui.widgets.GuiButtonAttackMobs(
+                TurretBaseTileEntMaster.BUTTON_ID_ATTACK_MOBS, this.guiLeft - 22, this.guiTop + 130, 20, 20, this.tileent));
         this.buttonList.add(new GuiButtonPvPSetting(
                 TurretBaseTileEntMaster.BUTTON_ID_PVP_SETTING, this.guiLeft - 22, this.guiTop + 100, 20, 20, this.tileent));
     }

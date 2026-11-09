@@ -198,9 +198,10 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
                         return false;
                     }
                     boolean isTarget = false;
-                    // 敌对生物直接打
+                    // 敌对生物：是否攻击由 GUI 按钮控制（0.38.0，默认开）
                     if (entity instanceof IMob) {
-                        isTarget = true;
+                        TurretBaseTileEntMaster mobMaster = getMasterTile();
+                        isTarget = mobMaster == null || mobMaster.getAttackMobs();
                     } else {
                         TurretBaseTileEntMaster master = getMasterTile();
                         if (master != null) {

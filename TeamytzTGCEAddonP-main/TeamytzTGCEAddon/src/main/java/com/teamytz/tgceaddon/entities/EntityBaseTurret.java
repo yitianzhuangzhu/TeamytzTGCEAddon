@@ -551,8 +551,10 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
         if (reqPitch < -getTargetPitchMaxUp() || reqPitch > getTargetPitchMaxDown()) {
             return false;
         }
+        // 敌对生物：是否攻击由 GUI 按钮「是否攻击敌对生物」控制（0.38.0，默认开）
         if (entity instanceof IMob) {
-            return true;
+            TurretBaseTileEntMaster m = getMasterTile();
+            return m == null || m.getAttackMobs();
         }
         TurretBaseTileEntMaster master = getMasterTile();
         if (master == null) {

@@ -1035,3 +1035,32 @@ protected boolean canSensorPerceive(EntityLivingBase target) {
 | 光束/激光/电弧（`LaserProjectile` / `AbstractBeamProjectile` / `NDRProjectile` / `TeslaProjectile`） | 被挡住 |
 
 因为只对上面两类做替换，**新增的、没见过的特殊弹丸默认是"被挡住"**（安全的失败方向）。
+---
+
+## 20. GUI 左侧配置按钮（0.38.0）
+
+炮塔基座 GUI 左侧一列是"炮塔行为开关"，每个开关 = 背景槽 + 按钮（图标取自
+`textures/gui/turret_base_gui.png` 右侧图标列）：
+
+| 槽位（相对 GUI 左上角） | 按钮 ID | 按钮类 | 作用 | 图标 UV |
+|---|---|---|---|---|
+| (k-27, l+35) | — | 科技枪自带 | 安全设置 | — |
+| (k-27, l+5) | — | 科技枪自带 | 红石控制 | — |
+| (k-27, l+65) | `BUTTON_ID_TARGET_ANIMALS` | `GuiButtonTargetAnimals` | 是否攻击动物 | (176, 6/22) |
+| (k-27, l+95) | `BUTTON_ID_PVP_SETTING` | `GuiButtonPvPSetting` | 是否攻击玩家（0/4 切换） | (193, 6+16*mode) |
+| **(k-27, l+125)** | **`BUTTON_ID_ATTACK_MOBS`** | **`GuiButtonAttackMobs`** | **是否攻击敌对生物** | **(196, 87) 开 / (196, 100) 关** |
+
+### 20.1 新增一个开关的步骤
+
+1. `TurretBaseTileEntMaster`：加 `BUTTON_ID_xxx`（= 上一个 +1）、状态字段、`buttonClicked` 分支（记得 `needUpdate()`）、
+   `getXxx()` 访问器、`writeToNBT/readFromNBT` 存取（老存档缺键时按"保持原行为"的默认值处理）
+2. 新建 `GuiButtonXxx extends GuiButtonExt`，照抄 `GuiButtonAttackMobs`：画 `BUTTON_TEXTURES` 背景 +
+   `bindTexture(turret_base_gui)` + `drawTexturedModalRect`
+3. `TurretBaseGui`：背景槽 `drawTexturedModalRect(k - 27, l + <y>, 195, 0, 27, 30)` + `buttonList.add(...)`
+4. 在 AI 的目标筛选里读这个开关（`isSuitableTarget` / BMPT 选择器 / 罗兰选择器）
+
+### 20.2 是否攻击敌对生物
+
+- 字段 `attackMobs`，默认 **true**（老存档读不到该键也按 true）
+- 关掉后三座炮塔（基类 / BMPT / 罗兰）都**不再把 `IMob` 当目标**
+- 动物开关（`attackAnimals`）与它互相独立：动物不是 `IMob`，敌对生物判定不看动物开关
