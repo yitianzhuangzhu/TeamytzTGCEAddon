@@ -57,11 +57,11 @@ public final class TurretSensors {
     }
 
     /**
-     * 炮塔**实际生效**的索敌方式（0.35.0）：
-     * 装了传感器模块就以模块为准（雷达模块 &gt; 红外模块），没装则用注册表里该类型的默认值。
+     * 炮塔**实际生效**的索敌方式（仅用于显示/日志）。
      *
-     * <p>这样"红框那三个模块槽"才真正有用：红外模块 → 该炮塔改用红外感知；
-     * 雷达模块 → 改用雷达感知。头瞄模块（HMD）走的是玩家操控，不属于主动索敌。</p>
+     * <p>0.39.0 起模块是**叠加**而不是替换，所以这只是"主传感器"：
+     * 装了模块就以模块为准（雷达模块 &gt; 红外模块），否则用注册表里该类型的默认值。
+     * 真正的探测判定请用 {@link #canDetectAny} / {@link #pickTargetAny}。</p>
      */
     public static TurretSensorType resolve(ITurretEntity turret) {
         if (turret == null) {
@@ -77,6 +77,95 @@ public final class TurretSensors {
             }
         }
         return TurretRegistry.sensorOf(turret.getTurretType());
+    }
+
+    /**
+     * 该炮塔当前**同时生效**的全部传感器（0.39.0）。
+     *
+     * <p>顺序 = 优先级：红外 &gt; 雷达 &gt; 视觉。**视觉永远存在** ——
+     * 装模块是"多一种感知手段"，不是"换掉眼睛"。装雷达模块的炮塔仍然看得见地面目标，
+     * 同时还能用雷达锁定 400 格内的空中近飞目标。</p>
+     */
+    public static List<TurretSensorType> activeSensors(ITurretEntity turret) {
+        List<TurretSensorType> list = new java.util.ArrayList<>(3);
+        if (turret == null) {
+            list.add(TurretSensorType.VISUAL);
+            return list;
+        }
+        TurretBaseTileEntMaster master = turret.getMasterTile();
+        if (master != null && master.hasModule(TurretModule.INFRARED)) {
+            list.add(TurretSensorType.INFRARED);
+        }
+        if (master != null && master.hasModule(TurretModule.RADAR)) {
+            list.add(TurretSensorType.RADAR);
+        }
+        // 注册表里默认就是雷达的炮塔（罗兰）即使没装模块也是雷达，但视觉依旧保留
+        list.add(TurretSensorType.VISUAL);
+        if (TurretRegistry.sensorOf(turret.getTurretType()) == TurretSensorType.RADAR
+                && !list.contains(TurretSensorType.RADAR)) {
+            list.add(0, TurretSensorType.RADAR);
+        }
+        return list;
+    }
+
+    /** 返回第一个能探测到该目标的传感器（按优先级顺序），都不行返回 null */
+    public static TurretSensorType detectingSensor(ITurretEntity owner, EntityLivingBase turretEntity,
+                                                  EntityLivingBase target, long tickNow) {
+        if (turretEntity == null || target == null) {
+            return null;
+        }
+        for (TurretSensorType t : activeSensors(owner)) {
+            if (canDetect(t, turretEntity, target, tickNow)) {
+                return t;
+            }
+        }
+        return null;
+    }
+    /** 该炮塔当前的最大探测范围（多传感器叠加时取最远的） */
+    public static double maxRangeOf(ITurretEntity turret) {
+        double max = VISUAL_RANGE;
+        for (TurretSensorType t : activeSensors(turret)) {
+            max = Math.max(max, rangeOf(t));
+        }
+        return max;
+    }
+
+    /** 任意一路传感器能探测到即可（模块叠加语义） */
+    public static boolean canDetectAny(ITurretEntity owner, EntityLivingBase turretEntity,
+                                       EntityLivingBase target, long tickNow) {
+        if (turretEntity == null || target == null) {
+            return false;
+        }
+        for (TurretSensorType t : activeSensors(owner)) {
+            if (canDetect(t, turretEntity, target, tickNow)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 从候选里挑目标：按传感器优先级（红外 → 雷达 → 视觉）逐个尝试，
+     * 每个传感器只在自己能探测到的候选里按它的规则挑（红外取最热、其余取最近）。
+     */
+    public static EntityLivingBase pickTargetAny(ITurretEntity owner, EntityLivingBase turretEntity,
+                                                List<EntityLivingBase> candidates, long tickNow) {
+        if (candidates == null || candidates.isEmpty()) {
+            return null;
+        }
+        for (TurretSensorType t : activeSensors(owner)) {
+            List<EntityLivingBase> subset = new java.util.ArrayList<>();
+            for (EntityLivingBase e : candidates) {
+                if (canDetect(t, turretEntity, e, tickNow)) {
+                    subset.add(e);
+                }
+            }
+            EntityLivingBase best = pickTarget(t, turretEntity, subset);
+            if (best != null) {
+                return best;
+            }
+        }
+        return null;
     }
 
     /** 该索敌方式的有效探测范围（格） */

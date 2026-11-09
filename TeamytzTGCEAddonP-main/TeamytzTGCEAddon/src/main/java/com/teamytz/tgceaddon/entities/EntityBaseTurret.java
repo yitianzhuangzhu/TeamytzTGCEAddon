@@ -306,7 +306,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             // 与原版 EntityAITarget 一致：短暂丢失先留着（绕墙后会恢复），超过记忆窗口就放弃、重新索敌。
             EntityLivingBase current = EntityBaseTurret.this.turretTarget;
             if (current != null && !current.isDead && isSuitableTarget(current)
-                    && TurretSensors.canDetect(getSensorType(), EntityBaseTurret.this, current,
+                    && TurretSensors.canDetectAny(EntityBaseTurret.this, EntityBaseTurret.this, current,
                             EntityBaseTurret.this.world.getTotalWorldTime())) {
                 this.unseenTicks = 0;
                 return;                           // 传感器仍能探测到 → 维持锁定
@@ -330,7 +330,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
      */
     protected void scanForTarget() {
         TurretSensorType sensor = getSensorType();
-        double range = TurretSensors.rangeOf(sensor);
+        double range = TurretSensors.maxRangeOf(this);
         if (range <= 0.0D) {
             if (this.turretTarget != null) {
                 this.turretTarget = null;
@@ -344,8 +344,8 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
                 this.posX + range, this.posY + range, this.posZ + range);
         List<EntityLivingBase> list = this.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
                 e -> e != null && e.isEntityAlive() && isSuitableTarget(e)
-                        && TurretSensors.canDetect(sensor, this, e, now));
-        EntityLivingBase best = TurretSensors.pickTarget(sensor, this, list);
+                        && TurretSensors.canDetectAny(this, this, e, now));
+        EntityLivingBase best = TurretSensors.pickTargetAny(this, this, list, now);
         if (this.ticksExisted % 100 == 0) {
             TurretSensors.pruneTracks(now);
         }
@@ -444,7 +444,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             }
             TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType
                     + " tick=" + this.ticksExisted
-                    + " 索敌=" + getSensorType().getId()
+                    + " 索敌=" + TurretSensors.activeSensors(this)
                     + " AI已注册=" + this.aiReady
                     + " 目标=" + (target != null ? target.getName() : "无")
                     + " 附近生物=" + near + " 通过筛选=" + pass
@@ -495,7 +495,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
                 TGCEAddon.getLogger().info("[debug][炮塔] " + this.turretType + " 锁定目标 "
                         + target.getName() + " 距离="
                         + String.format("%.1f", MathHelper.sqrt(target.getDistanceSq(this)))
-                        + " 索敌=" + getSensorType().getId()
+                        + " 索敌=" + TurretSensors.activeSensors(this)
                         + " 能量=" + (master != null ? master.getEnergyStorage().getEnergyStored() : -1)
                         + " 已成形=" + (master != null && master.isFormed())
                         + " 红石允许=" + isRedstoneAllowed()
@@ -542,7 +542,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             return false;
         }
         // 探测距离按**索敌方式**算（视觉/红外 100、雷达 400），开火距离仍由 getAttackRange() 在开火 AI 里限制
-        double range = TurretSensors.rangeOf(getSensorType());
+        double range = TurretSensors.maxRangeOf(this);
         if (entity.getDistanceSq(this) > range * range) {
             return false;
         }
@@ -883,7 +883,7 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
             // 传感器还能探测到才开火（0.35.3）：视觉=视线可达；红外=热信号（玻璃/树叶不挡）；
             // 雷达=只要还有雷达回波（无视遮挡）。以前这里是硬编码 canEntityBeSeen，
             // 导致红外/雷达明明锁定了目标却永远不扣扳机（叶子/玻璃后面的目标"只转头不开火"）。
-            if (!TurretSensors.canDetect(getSensorType(), EntityBaseTurret.this, target,
+            if (!TurretSensors.canDetectAny(EntityBaseTurret.this, EntityBaseTurret.this, target,
                     EntityBaseTurret.this.world.getTotalWorldTime())) {
                 this.aimSettleTicks = 0;
                 return;
@@ -946,7 +946,9 @@ public abstract class EntityBaseTurret extends EntityCreature implements ITurret
      * </ul>
      */
     protected boolean isShotBlocked(EntityLivingBase target) {
-        TurretSensorType sensor = getSensorType();
+        // 用"真正探测到它的那一路传感器"决定遮挡规则（0.39.0 传感器叠加后不能再只看主传感器）
+        TurretSensorType sensor = TurretSensors.detectingSensor(this, this, target,
+                this.world.getTotalWorldTime());
         if (sensor == TurretSensorType.RADAR) {
             return false;
         }

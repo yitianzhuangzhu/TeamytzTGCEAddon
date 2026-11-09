@@ -188,12 +188,12 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
                         return false;
                     }
                     // 超过**探测范围**的目标不锁定（视觉 100 / 红外 100 / 雷达 400，见 TurretSensors）
-                    double detectRange = TurretSensors.rangeOf(getSensorType());
+                    double detectRange = TurretSensors.maxRangeOf(this);
                     if (((EntityLivingBase) entity).getDistanceSq(this) > detectRange * detectRange) {
                         return false;
                     }
                     // 传感器探测条件（视觉=视线可达 / 红外=有热信号 / 雷达=空中目标+接近率）
-                    if (!TurretSensors.canDetect(getSensorType(), this, (EntityLivingBase) entity,
+                    if (!TurretSensors.canDetectAny(this, this, (EntityLivingBase) entity,
                             this.world.getTotalWorldTime())) {
                         return false;
                     }
@@ -252,7 +252,7 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
             // 索敌 AABB 用它；开火距离仍由 ATTACK_RANGE 在开火 AI 里限制。
             @Override
             protected double getTargetDistance() {
-                return TurretSensors.rangeOf(EntityBMPTTurret.this.getSensorType());
+                return TurretSensors.maxRangeOf(EntityBMPTTurret.this);
             }
         };
         this.targetTasks.addTask(2, targetAI);
@@ -852,7 +852,7 @@ public class EntityBMPTTurret extends EntityCreature implements ITurretEntity, I
                 return;
             }
             // 传感器还能探测到才开火（视觉=视线；红外=热信号，玻璃/树叶不挡；雷达=无视遮挡）
-            if (!TurretSensors.canDetect(this.turret.getSensorType(), this.turret, target,
+            if (!TurretSensors.canDetectAny(this.turret, this.turret, target,
                     this.turret.world.getTotalWorldTime())) {
                 resetFireState();
                 return;

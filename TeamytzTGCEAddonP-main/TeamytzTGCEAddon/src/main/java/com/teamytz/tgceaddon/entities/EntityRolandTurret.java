@@ -715,20 +715,20 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
             long now = this.turret.world.getTotalWorldTime();
             if (current != null && !current.isDead) {
                 // 已有目标：雷达必须仍能探测到（空中目标 + 有接近率），否则放弃重新扫
-                if (TurretSensors.canDetect(this.turret.getSensorType(), this.turret, current, now)) {
+                if (TurretSensors.canDetectAny(this.turret, this.turret, current, now)) {
                     return; // 已有目标,维持锁定(有效性由开火 AI 检查)
                 }
                 this.turret.setAttackTarget(null);
             }
             // 雷达探测范围 400 格（开火距离仍由 ATTACK_RANGE 在开火 AI 里限制）
-            double range = TurretSensors.rangeOf(this.turret.getSensorType());
+            double range = TurretSensors.maxRangeOf(this.turret);
             AxisAlignedBB box = new AxisAlignedBB(
                     this.turret.posX - range, this.turret.posY - range, this.turret.posZ - range,
                     this.turret.posX + range, this.turret.posY + range, this.turret.posZ + range);
             List<EntityLivingBase> list = this.turret.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
                     e -> e != null && e.isEntityAlive() && isValidTarget(e)
-                            && TurretSensors.canDetect(this.turret.getSensorType(), this.turret, e, now));
-            EntityLivingBase best = TurretSensors.pickTarget(this.turret.getSensorType(), this.turret, list);
+                            && TurretSensors.canDetectAny(this.turret, this.turret, e, now));
+            EntityLivingBase best = TurretSensors.pickTargetAny(this.turret, this.turret, list, now);
             double bestDist = best != null ? best.getDistanceSq(this.turret) : Double.MAX_VALUE;
             this.turret.setAttackTarget(best);
             // 索敌诊断(限频):锁定/无目标时输出,验证索敌 AI 是否运行、玩家是否在扫描范围内被看见
@@ -753,7 +753,7 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
             if (!this.turret.isRedstoneAllowed()) {
                 return false;
             }
-            double detectRange = TurretSensors.rangeOf(this.turret.getSensorType());
+            double detectRange = TurretSensors.maxRangeOf(this.turret);
             if (entity.getDistanceSq(this.turret) > detectRange * detectRange) {
                 return false;
             }
