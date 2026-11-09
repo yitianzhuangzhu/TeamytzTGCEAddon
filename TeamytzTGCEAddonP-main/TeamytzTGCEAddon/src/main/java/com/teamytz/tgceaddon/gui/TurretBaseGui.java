@@ -110,6 +110,24 @@ public class TurretBaseGui extends PoweredTileEntGui {
         drawDefaultEnergyBar();
     }
 
+    // ===== 能量条位置：按新 GUI 贴图对齐（0.38.3）=====
+    // 父类默认画在 (8, 17)，新贴图里电量条的槽位在 (9, 13)、48 高 —— 和其它槽位一样是"右 1 上 4"。
+    private static final int ENERGY_BAR_X = 9;
+    private static final int ENERGY_BAR_Y = 13;
+    private static final int ENERGY_BAR_W = 4;
+    private static final int ENERGY_BAR_H = 48;
+
+    @Override
+    protected void drawDefaultEnergyBar() {
+        drawEnergyBar(guiLeft, guiTop, ENERGY_BAR_X, ENERGY_BAR_Y, 251, 1, ENERGY_BAR_W, ENERGY_BAR_H);
+    }
+
+    @Override
+    protected void drawDefaultEnergyTooltip(int mouseX, int mouseY) {
+        // 悬停判定跟着条子一起挪，否则鼠标对不上
+        drawEnergyTooltip(mouseX, mouseY, ENERGY_BAR_X, ENERGY_BAR_Y, ENERGY_BAR_W, ENERGY_BAR_H);
+    }
+
     // ===== 添加动物瞄准 / PVP 设置按钮 =====
     @Override
     public void initGui() {
