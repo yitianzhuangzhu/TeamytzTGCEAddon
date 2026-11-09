@@ -51,12 +51,12 @@ public class TurretBaseContainer extends RedstoneTileContainer {
     public static final int CONTAINER_MACHINE_SLOTS = CONTAINER_MODULE3 + 1;
 
     /** 升级卡槽屏幕坐标（与旧 GUI 一致） */
-    public static final int UPGRADE_SLOT_X = 85;
-    public static final int UPGRADE_SLOT_Y = 42;
+    public static final int UPGRADE_SLOT_X = 86;
+    public static final int UPGRADE_SLOT_Y = 38;
 
     /** 传感器模块槽屏幕坐标 */
-    public static final int MODULE_SLOT_X = 116;
-    public static final int MODULE_SLOT_Y1 = 17;
+    public static final int MODULE_SLOT_X = 117;
+    public static final int MODULE_SLOT_Y1 = 13;
     public static final int MODULE_SLOT_DY = 18;
 
     protected final TurretBaseTileEntMaster tile;
@@ -74,7 +74,7 @@ public class TurretBaseContainer extends RedstoneTileContainer {
             // 3x3 弹药输入槽（与科技枪炮台一致：18,17 起）
             for (int i = 0; i < 3; i++) {
                 for (int j = 0; j < 3; j++) {
-                    this.addSlotToContainer(new SlotMachineInput(handler, TurretBaseTileEntMaster.SLOT_INPUT1 + (i * 3) + j, 18 + 18 * i, 17 + 18 * j) {
+                    this.addSlotToContainer(new SlotMachineInput(handler, TurretBaseTileEntMaster.SLOT_INPUT1 + (i * 3) + j, 19 + 18 * i, 13 + 18 * j) {
                         @Override
                         public String getSlotTexture() {
                             return SlotTG.AMMOSLOT_TEX.toString();
@@ -84,7 +84,7 @@ public class TurretBaseContainer extends RedstoneTileContainer {
             }
 
             // 卡片槽（85,19）
-            this.addSlotToContainer(new SlotTurretCard(handler, TurretBaseTileEntMaster.SLOT_CARD, 85, 19));
+            this.addSlotToContainer(new SlotTurretCard(handler, TurretBaseTileEntMaster.SLOT_CARD, 86, 15));
 
             // 升级卡槽（85,42，原防护板槽位）：只放通用升级卡
             this.addSlotToContainer(new SlotTurretUpgrade(handler, TurretBaseTileEntMaster.SLOT_UPGRADE,
@@ -101,6 +101,13 @@ public class TurretBaseContainer extends RedstoneTileContainer {
         }
 
         this.addDefaultPlayerInventorySlots(player);
+        // 0.38.2：新 GUI 贴图把整个槽位网格右移 1、上移 4；玩家背包用的是科技枪通用布局，
+        // 这里对刚加进来的 36 个玩家槽补偏移，保证和贴图对齐。
+        for (int i = CONTAINER_MACHINE_SLOTS; i < this.inventorySlots.size(); i++) {
+            Slot s = this.inventorySlots.get(i);
+            s.xPos += 1;
+            s.yPos -= 4;
+        }
     }
 
     @Override

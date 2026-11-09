@@ -32,18 +32,18 @@ public class TurretBaseGui extends PoweredTileEntGui {
             TGCEAddon.MODID, "textures/gui/turret_base_gui.png");
 
     // 卡片槽屏幕坐标（与 Container 中 Slot 位置一致）
-    public static final int SLOT_CARD_X = 85;
-    public static final int SLOT_CARD_Y = 19;
+    public static final int SLOT_CARD_X = 86;
+    public static final int SLOT_CARD_Y = 15;
 
     // ===== 传感器图标位（GUI 蓝框那一列）=====
     /** GUI 内图标位左上角（与贴图里那三个 17×17 格子重合） */
-    private static final int MODULE_ICON_GUI_X = 152;
-    private static final int MODULE_ICON_GUI_Y1 = 17;
+    private static final int MODULE_ICON_GUI_X = 153;
+    private static final int MODULE_ICON_GUI_Y1 = 13;
     private static final int MODULE_ICON_GUI_DY = 18;
     /** 图标表在贴图里的位置：灰白列 / 彩色列 / 首行 y / 行距 / 单格尺寸 */
-    private static final int MODULE_ICON_GRAY_U = 220;
-    private static final int MODULE_ICON_COLORED_U = 239;
-    private static final int MODULE_ICON_V0 = 95;
+    private static final int MODULE_ICON_GRAY_U = 221;
+    private static final int MODULE_ICON_COLORED_U = 240;
+    private static final int MODULE_ICON_V0 = 91;
     private static final int MODULE_ICON_DY = 20;
     private static final int MODULE_ICON_SIZE = 17;
 
