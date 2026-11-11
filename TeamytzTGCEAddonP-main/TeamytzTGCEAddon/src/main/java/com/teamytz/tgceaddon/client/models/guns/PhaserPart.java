@@ -96,6 +96,27 @@ public class PhaserPart {
         }
     }
 
+    /**
+     * 便捷构造（给代码生成器用）：UV 用**扁平数组**传入，长度 24 = 6 面 × [u1,v1,u2,v2]。
+     * 面顺序固定为 down / up / north / south / west / east。
+     */
+    public PhaserPart(float ox, float oy, float oz, float rx, float ry, float rz,
+                      float x0, float y0, float z0, float x1, float y1, float z1,
+                      float[] flatUv) {
+        this(ox, oy, oz, rx, ry, rz, x0, y0, z0, x1, y1, z1, toFaceArray(flatUv));
+    }
+
+    private static float[][] toFaceArray(float[] flat) {
+        float[][] faces = new float[6][4];
+        for (int f = 0; f < 6; f++) {
+            int base = f * 4;
+            faces[f][0] = flat[base];
+            faces[f][1] = flat[base + 1];
+            faces[f][2] = flat[base + 2];
+            faces[f][3] = flat[base + 3];
+        }
+        return faces;
+    }
     private void setFace(int face, float ax, float ay, float az, float bx, float by, float bz,
                          float cx, float cy, float cz, float dx, float dy, float dz, float[] uv) {
         // 0.45.0 关键：**UV 零面积的面直接跳过**。
@@ -103,7 +124,7 @@ public class PhaserPart {
         // 画出来等于整个面都采样同一个像素 —— 于是出现"建模里根本没有的颜色"，
         // 再和相邻面共面打架就变成闪动色块。原版把这些面当退化面处理，这里直接不画。
         float uvArea = Math.abs((uv[2] - uv[0]) * (uv[3] - uv[1]));
-        if (uvArea < 1.0E-6F) {
+        if (uvArea < 1.0E-9F) {
             this.skipFace[face] = true;
             return;
         }
@@ -114,11 +135,12 @@ public class PhaserPart {
         v[9] = dx; v[10] = dy; v[11] = dz;
 
         float[] t = this.uvs[face];
-        // uv 以 16 格为整体贴图 → 归一化
-        t[0] = uv[0] / 16.0F; t[1] = uv[1] / 16.0F;
-        t[2] = uv[0] / 16.0F; t[3] = uv[3] / 16.0F;
-        t[4] = uv[2] / 16.0F; t[5] = uv[3] / 16.0F;
-        t[6] = uv[2] / 16.0F; t[7] = uv[1] / 16.0F;
+        // 0.47.0：传入的 uv 已经是**归一化(0..1)** —— 生成器直接按 Blockbench 像素 / resolution 算好，
+        // 所以这里不再做 /16，避免又一层换算导致错位。
+        t[0] = uv[0]; t[1] = uv[1];
+        t[2] = uv[0]; t[3] = uv[3];
+        t[4] = uv[2]; t[5] = uv[3];
+        t[6] = uv[2]; t[7] = uv[1];
 
         // 绕序校正（0.43.2）：开启背面剔除后，四边形必须**从外面看是逆时针**，
         // 否则该面会被当成背面剔掉（或与相邻方块的内侧面共面闪烁）。

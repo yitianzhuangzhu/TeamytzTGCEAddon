@@ -69,6 +69,7 @@ public class ItemPhaserRifle extends GenericGunModeBase {
         this.setCrossHair(EnumCrosshairStyle.TRI);
 
         // 枪体贴图（本枪用原版 item 模型渲染，这份路径给科技枪的 HUD/调试用）
+        // 贴图：客户端首帧会被 PhaserTexture 替换成"边缘扩散"版本（同一 ResourceLocation）
         this.setTexture(new ResourceLocation(TGCEAddon.MODID, "textures/items/phaser_rifle"));
 
         this.setModes(

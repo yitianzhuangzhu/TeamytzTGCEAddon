@@ -258,12 +258,6 @@ public class ModItems
             {
                 ((ItemCommandLineMissileLauncher) item).registerModel();
             }
-            else if (item instanceof com.teamytz.tgceaddon.item.weapon.ItemPhaserRifle)
-            {
-                // 0.46.0：走**原版模型渲染**（Blockbench 导出的 json 直接烘焙，UV 与原版完全一致），
-                // 按 NBT 档位切换模型（geardisplay 指示元素在各自 json 里）
-                ((com.teamytz.tgceaddon.item.weapon.ItemPhaserRifle) item).initModel();
-            }
             else if (item instanceof ItemTurretUpgrade)
             {
                 ModelLoader.setCustomModelResourceLocation(item, 0,
