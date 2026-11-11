@@ -155,7 +155,10 @@ public class ModelPhaserRifle extends ModelMultipart {
         //   rotateAngleY = -90°       → 把「长轴 Z」的模型转成科技枪的「长轴 X」
         //   再 Y 取反                 → Blockbench 的 Y 向上 → 科技枪模型的 Y 向下
         GlStateManager.pushMatrix();
-        GlStateManager.disableCull();
+        // 0.43.2：**不再关背面剔除**。
+        // 之前为了配合镜像把剔除关掉，结果相邻方块的"内侧面"也都被画出来：
+        // 共面 + 不同 UV → 深度打架，表现为闪烁、还会显出别的方块的颜色。
+        // 现在 PhaserPart 里按外法线自动校正了绕序，剔除是安全的（与原版模型一致）。
         GlStateManager.rotate(-90.0F, 0.0F, 1.0F, 0.0F);
         // 用「绕 Z 转 180°」而不是 scale(1,-1,1)：两者都能把 Y 翻成向下，
         // 但 scale 是**镜像**（会左右镜像模型），rotate 是**旋转**（只翻上下，不镜像）。
@@ -174,7 +177,6 @@ public class ModelPhaserRifle extends ModelMultipart {
             p.render(this, scale);
         }
 
-        GlStateManager.enableCull();
         GlStateManager.popMatrix();
     }
 }

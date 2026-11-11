@@ -84,6 +84,23 @@ public class PhaserPart {
         t[2] = uv[0] / 16.0F; t[3] = uv[3] / 16.0F;
         t[4] = uv[2] / 16.0F; t[5] = uv[3] / 16.0F;
         t[6] = uv[2] / 16.0F; t[7] = uv[1] / 16.0F;
+
+        // 绕序校正（0.43.2）：开启背面剔除后，四边形必须**从外面看是逆时针**，
+        // 否则该面会被当成背面剔掉（或与相邻方块的内侧面共面闪烁）。
+        // 用叉积算出当前绕序的法线，与期望的外法线比较，方向相反就反转顶点顺序（UV 同时对应重排）。
+        float[] expected = NORMALS[face];
+        float[] d1 = {v[3] - v[0], v[4] - v[1], v[5] - v[2]};
+        float[] d2 = {v[6] - v[0], v[7] - v[1], v[8] - v[2]};
+        float nx = d1[1] * d2[2] - d1[2] * d2[1];
+        float ny = d1[2] * d2[0] - d1[0] * d2[2];
+        float nz = d1[0] * d2[1] - d1[1] * d2[0];
+        if (nx * expected[0] + ny * expected[1] + nz * expected[2] < 0.0F) {
+            // 反转顶点顺序 p0,p1,p2,p3 -> p3,p2,p1,p0
+            float[] nv = {v[9], v[10], v[11], v[6], v[7], v[8], v[3], v[4], v[5], v[0], v[1], v[2]};
+            System.arraycopy(nv, 0, v, 0, 12);
+            float[] nt = {t[6], t[7], t[4], t[5], t[2], t[3], t[0], t[1]};
+            System.arraycopy(nt, 0, t, 0, 8);
+        }
     }
 
     /** 与原版 ModelRenderer.render 相同的变换，然后画 6 个面 */
