@@ -144,9 +144,14 @@ public class ModelPhaserRifle extends ModelMultipart {
         // Blockbench 导出的模型：Y 轴向上、枪管沿 -Z，长度 41 格在 Z 轴上；
         // 科技枪的枪模型：Y 轴向下、枪管沿 -X。两者差一个「绕 Y 转 90° + Y 轴取反」。
         // 镜像会让三角形绕序反过来，所以这里临时关掉背面剔除。
+        // 朝向约定照抄我们自己的 ModelBolter：
+        //   rotationPoint (0, 9, 0)  → translate
+        //   rotateAngleY = -90°       → 把「长轴 Z」的模型转成科技枪的「长轴 X」
+        //   再 Y 取反                 → Blockbench 的 Y 向上 → 科技枪模型的 Y 向下
         GlStateManager.pushMatrix();
         GlStateManager.disableCull();
-        GlStateManager.rotate(90.0F, 0.0F, 1.0F, 0.0F);
+        GlStateManager.translate(0.0F, 9.0F * scale, 0.0F);
+        GlStateManager.rotate(-90.0F, 0.0F, 1.0F, 0.0F);
         GlStateManager.scale(1.0F, -1.0F, 1.0F);
 
         // 基础机身

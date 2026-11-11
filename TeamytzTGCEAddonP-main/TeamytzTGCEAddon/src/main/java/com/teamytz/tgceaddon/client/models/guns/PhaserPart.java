@@ -79,6 +79,8 @@ public class PhaserPart {
             return;
         }
         GlStateManager.pushMatrix();
+        // 顶点是**绝对模型坐标**，所以绕旋转点转 = T(pivot) · R · T(-pivot)
+        // （0.42.1 之前只做了 T(pivot) 就用绝对坐标画，等于把旋转点加了两遍，模型整个炸开）
         GlStateManager.translate(this.pivotX * scale, this.pivotY * scale, this.pivotZ * scale);
         if (this.rotZ != 0.0F) {
             GlStateManager.rotate(this.rotZ * 57.295776F, 0.0F, 0.0F, 1.0F);
@@ -89,6 +91,7 @@ public class PhaserPart {
         if (this.rotX != 0.0F) {
             GlStateManager.rotate(this.rotX * 57.295776F, 1.0F, 0.0F, 0.0F);
         }
+        GlStateManager.translate(-this.pivotX * scale, -this.pivotY * scale, -this.pivotZ * scale);
         drawQuads(scale);
         GlStateManager.popMatrix();
     }
