@@ -96,18 +96,30 @@ public class PhaserPart {
         GlStateManager.popMatrix();
     }
 
-    /** 相对旋转原点画盒子（与 addBox 的偏移语义一致） */
+    /** 6 个面的法线：0=down 1=up 2=north 3=south 4=west 5=east（与原版 ModelBox 一致） */
+    private static final float[][] NORMALS = {
+            {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}
+    };
+
+    /**
+     * 相对旋转原点画盒子。
+     *
+     * <p><b>必须带法线</b>（{@code OLDMODEL_POSITION_TEX_NORMAL}，和原版 {@code ModelBox} 一致）：
+     * 只画 POSITION_TEX 的话，fixed-function 光照会沿用**上一次**的法线 ——
+     * 既让枪本身发暗，又把这个错误法线泄漏到后续渲染（拿着这把枪时整个画面偏暗，0.42.6 修的就是这个）。</p>
+     */
     private void drawQuads(float scale) {
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
-        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
+        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.OLDMODEL_POSITION_TEX_NORMAL);
         for (int f = 0; f < 6; f++) {
             float[] v = this.vertices[f];
             float[] t = this.uvs[f];
-            buf.pos(v[0] * scale, v[1] * scale, v[2] * scale).tex(t[0], t[1]).endVertex();
-            buf.pos(v[3] * scale, v[4] * scale, v[5] * scale).tex(t[2], t[3]).endVertex();
-            buf.pos(v[6] * scale, v[7] * scale, v[8] * scale).tex(t[4], t[5]).endVertex();
-            buf.pos(v[9] * scale, v[10] * scale, v[11] * scale).tex(t[6], t[7]).endVertex();
+            float nx = NORMALS[f][0], ny = NORMALS[f][1], nz = NORMALS[f][2];
+            buf.pos(v[0] * scale, v[1] * scale, v[2] * scale).tex(t[0], t[1]).normal(nx, ny, nz).endVertex();
+            buf.pos(v[3] * scale, v[4] * scale, v[5] * scale).tex(t[2], t[3]).normal(nx, ny, nz).endVertex();
+            buf.pos(v[6] * scale, v[7] * scale, v[8] * scale).tex(t[4], t[5]).normal(nx, ny, nz).endVertex();
+            buf.pos(v[9] * scale, v[10] * scale, v[11] * scale).tex(t[6], t[7]).normal(nx, ny, nz).endVertex();
         }
         tess.draw();
     }
