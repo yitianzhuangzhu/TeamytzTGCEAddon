@@ -173,6 +173,10 @@ public class ModelPhaserRifle extends ModelMultipart {
         // （Blockbench 常见做法），共面的两个面深度相同 → 谁也赢不了 → 闪烁 + 串色。
         // 给每个部件一个递增的 polygon offset，任何共面的两个面就**总有固定胜负**：
         // 后面画的赢（深度更靠近观察者），画面稳定，不会再左右互换。
+        // 0.45.1：开启 alpha test。这张贴图 72% 的像素是 RGB(0,0,0) 且 alpha=0，
+        // 不开 alpha test 的话那些透明像素会被当作**纯黑**画出来 —— 就是"模型里没有的颜色"。
+        GlStateManager.enableAlpha();
+        GlStateManager.alphaFunc(org.lwjgl.opengl.GL11.GL_GREATER, 0.1F);
         GlStateManager.enablePolygonOffset();
         int drawn = 0;
         for (PhaserPart p : baseParts) {
@@ -186,6 +190,7 @@ public class ModelPhaserRifle extends ModelMultipart {
         }
         GlStateManager.doPolygonOffset(0.0F, 0.0F);
         GlStateManager.disablePolygonOffset();
+        GlStateManager.alphaFunc(org.lwjgl.opengl.GL11.GL_GREATER, 0.1F);   // 恢复原版默认值
 
         GlStateManager.popMatrix();
     }
