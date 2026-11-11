@@ -107,8 +107,8 @@ tgceaddon.hmd.equipped=头瞄控制器已装备：按「头瞄控制开关」键
 tgceaddon.hmd.no_turret=没有可控制的炮塔（需自己的炮塔 + 头瞄模块 + 96 格内）
 tgceaddon.hmd.fire_failed=炮塔没能开火（检查冷却/能量/弹药，或看日志）
 
-death.attack.tgceaddon.phaser=%1$s 被相位光束分解了
-death.attack.tgceaddon.phaser.player=%1$s 被 %2$s 的相位武器分解了
+death.attack.tgceaddon.phaser=%1$s 被相位光束给分解了
+death.attack.tgceaddon.phaser.player=%1$s 被 %2$s 给分解了
 
 # ===== 0.41.0 相位步枪（伤害类型：相位 phaser）=====
 item.tgceaddon.phaser_rifle.name=相位步枪

@@ -258,11 +258,6 @@ public class ModItems
             {
                 ((ItemCommandLineMissileLauncher) item).registerModel();
             }
-            else if (item instanceof com.teamytz.tgceaddon.item.weapon.ItemPhaserRifle)
-            {
-                // 相位步枪：基础模型 + 三档 geardisplay 变体（ItemMeshDefinition 按 NBT 档位切换）
-                ((com.teamytz.tgceaddon.item.weapon.ItemPhaserRifle) item).initModel();
-            }
             else if (item instanceof ItemTurretUpgrade)
             {
                 ModelLoader.setCustomModelResourceLocation(item, 0,

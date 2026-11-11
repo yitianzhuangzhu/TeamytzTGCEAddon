@@ -1,0 +1,152 @@
+package com.teamytz.tgceaddon.client.models.guns;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.teamytz.tgceaddon.TGCEAddon;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.ModelBase;
+import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
+import net.minecraft.entity.Entity;
+import net.minecraft.util.ResourceLocation;
+import techguns.client.models.ModelMultipart;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 相位步枪枪体模型（0.42.0）—— 科技枪 {@link ModelMultipart} 结构，可用科技枪的枪械渲染器
+ * （后坐力动画 / 枪口火光 / 换弹动作）。
+ *
+ * <p>模型数据**运行时从 Blockbench 导出的 json 读取**（{@code models/item/phaser_rifle.json}），
+ * 所以美术改模型不用重新生成 Java 代码。每个 element 用一个 {@link PhaserPart}（逐面 UV）。</p>
+ *
+ * <p>{@code geardisplay} 组里的 {@code kill / knock / mining} 三个 element 是档位指示灯，
+ * 由静态字段 {@link #currentMode} 决定画哪一个（渲染器在画之前根据物品 NBT 档位设置）。</p>
+ */
+public class ModelPhaserRifle extends ModelMultipart {
+
+    /** 渲染器每次绘制前设置：0=击晕(knock) 1=击杀(kill) 2=挖掘(mining) */
+    public static int currentMode = 0;
+
+    private static final String[] MODE_PART_NAMES = {"knock", "kill", "mining"};
+
+    private final List<PhaserPart> baseParts = new ArrayList<>();
+    private final List<PhaserPart>[] modeParts = new List[3];
+
+    public ModelPhaserRifle() {
+        this.textureWidth = 64;
+        this.textureHeight = 64;
+        for (int i = 0; i < modeParts.length; i++) {
+            modeParts[i] = new ArrayList<>();
+        }
+        load();
+    }
+
+    private void load() {
+        try {
+            ResourceLocation loc = new ResourceLocation(TGCEAddon.MODID, "models/item/phaser_rifle.json");
+            InputStreamReader reader = new InputStreamReader(
+                    Minecraft.getMinecraft().getResourceManager().getResource(loc).getInputStream(),
+                    StandardCharsets.UTF_8);
+            JsonObject root = new JsonParser().parse(reader).getAsJsonObject();
+            reader.close();
+
+            JsonArray elements = root.getAsJsonArray("elements");
+            for (JsonElement el : elements) {
+                JsonObject e = el.getAsJsonObject();
+                String name = e.has("name") ? e.get("name").getAsString() : "";
+                PhaserPart part = buildPart(e);
+                int modeIndex = modeIndexOf(name);
+                if (modeIndex >= 0) {
+                    modeParts[modeIndex].add(part);
+                } else {
+                    baseParts.add(part);
+                }
+            }
+            TGCEAddon.getLogger().info("[相位步枪] 模型加载完成：基础 {} 件，档位指示 {} / {} / {}",
+                    baseParts.size(), modeParts[0].size(), modeParts[1].size(), modeParts[2].size());
+        } catch (Throwable t) {
+            TGCEAddon.getLogger().error("[相位步枪] 模型加载失败", t);
+        }
+    }
+
+    private static int modeIndexOf(String elementName) {
+        for (int i = 0; i < MODE_PART_NAMES.length; i++) {
+            if (MODE_PART_NAMES[i].equals(elementName)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private PhaserPart buildPart(JsonObject e) {
+        JsonArray from = e.getAsJsonArray("from");
+        JsonArray to = e.getAsJsonArray("to");
+        float x0 = from.get(0).getAsFloat(), y0 = from.get(1).getAsFloat(), z0 = from.get(2).getAsFloat();
+        float x1 = to.get(0).getAsFloat(), y1 = to.get(1).getAsFloat(), z1 = to.get(2).getAsFloat();
+
+        float ox = (x0 + x1) / 2.0F, oy = (y0 + y1) / 2.0F, oz = (z0 + z1) / 2.0F;
+        float rx = 0.0F, ry = 0.0F, rz = 0.0F;
+        if (e.has("rotation")) {
+            JsonObject r = e.getAsJsonObject("rotation");
+            float angle = r.get("angle").getAsFloat();
+            String axis = r.get("axis").getAsString();
+            if (r.has("origin")) {
+                JsonArray o = r.getAsJsonArray("origin");
+                ox = o.get(0).getAsFloat();
+                oy = o.get(1).getAsFloat();
+                oz = o.get(2).getAsFloat();
+            }
+            if ("x".equalsIgnoreCase(axis)) {
+                rx = (float) Math.toRadians(angle);
+            } else if ("y".equalsIgnoreCase(axis)) {
+                ry = (float) Math.toRadians(angle);
+            } else if ("z".equalsIgnoreCase(axis)) {
+                rz = (float) Math.toRadians(angle);
+            }
+        }
+
+        float[][] faces = new float[6][4];
+        JsonObject faceObj = e.getAsJsonObject("faces");
+        faces[0] = readUv(faceObj, "down");
+        faces[1] = readUv(faceObj, "up");
+        faces[2] = readUv(faceObj, "north");
+        faces[3] = readUv(faceObj, "south");
+        faces[4] = readUv(faceObj, "west");
+        faces[5] = readUv(faceObj, "east");
+
+        return new PhaserPart(ox, oy, oz, rx, ry, rz, x0, y0, z0, x1, y1, z1, faces);
+    }
+
+    /** 缺面（不画）= UV 全 0，退化成不可见 */
+    private static float[] readUv(JsonObject faceObj, String face) {
+        if (faceObj == null || !faceObj.has(face)) {
+            return new float[]{0.0F, 0.0F, 0.0F, 0.0F};
+        }
+        JsonArray uv = faceObj.getAsJsonObject(face).getAsJsonArray("uv");
+        return new float[]{
+                uv.get(0).getAsFloat(), uv.get(1).getAsFloat(),
+                uv.get(2).getAsFloat(), uv.get(3).getAsFloat()
+        };
+    }
+
+    @Override
+    public void render(Entity entityIn, float limbSwing, float limbSwingAmount, float ageInTicks,
+                       float netHeadYaw, float headPitch, float scale, int ammoLeft,
+                       float reloadProgress, TransformType transformType, int part,
+                       float fireProgress, float chargeProgress) {
+        // 基础机身
+        for (PhaserPart p : baseParts) {
+            p.render(this, scale);
+        }
+        // 当前档位指示灯（geardisplay）
+        int mode = Math.max(0, Math.min(modeParts.length - 1, currentMode));
+        for (PhaserPart p : modeParts[mode]) {
+            p.render(this, scale);
+        }
+    }
+}

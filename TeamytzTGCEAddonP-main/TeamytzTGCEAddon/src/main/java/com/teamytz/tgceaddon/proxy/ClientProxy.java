@@ -338,6 +338,21 @@ public class ClientProxy extends CommonProxy
                                 {-0.23f, -0.08f, -0.05f} //frame
                         }).setMuzzleFXPos3P(0.15f, -0.77f).setRecoilAnim(GunAnimation.swayRecoil, 0.025f, 0.75f));
 
+        // 相位步枪（0.42.0）：走科技枪的枪械渲染器，保留后坐力/枪口火光/换弹动画；
+        // 模型是 ModelMultipart 结构（ModelPhaserRifle），geardisplay 档位灯由 RenderPhaserRifle 切换
+        ItemRenderHack.registerItemRenderer(ModItems.phaserRifle,
+                new com.teamytz.tgceaddon.client.render.item.RenderPhaserRifle(
+                        new com.teamytz.tgceaddon.client.models.guns.ModelPhaserRifle(), 1)
+                        .setBaseTranslation(1f, -0.2f, RenderItemBase.SCALE * 1.5f - 0.09f)
+                        .setBaseScale(1.2f).setGUIScale(0.32f)
+                        .setMuzzleFx(ScreenEffect.muzzleFlashNukeBeam, 0f, 0.19f, -1.4f, 0.65f, 0f)
+                        .setTransformTranslations(new float[][]{
+                                {0.1f, 0.02f, -0.05f},   //First Person
+                                {-0.01f, 0.04f, 0.25f},  //Third Person
+                                {0.11f, -0.08f, 0.1f},   //GUI
+                                {0f, 0f, 0.15f},         //Ground
+                                {-0.23f, -0.08f, -0.05f} //frame
+                        }).setMuzzleFXPos3P(0.15f, -0.77f).setRecoilAnim(GunAnimation.swayRecoil, 0.025f, 0.75f));
         // 注册鞘翅喷气背包背部槽渲染(自定义模型,粒子喷口位置针对鞘翅飞行姿态修正)
         AdditionalSlotRenderRegistry.register(ModItems.elytraJetpack,
                 new RenderAdditionalSlotItem(new ModelElytraJetpack(0), "techguns", "textures/armors/jetpack", 4));

@@ -107,7 +107,7 @@ tgceaddon.hmd.equipped=Head Tracker equipped: press the head-tracking toggle key
 tgceaddon.hmd.no_turret=No controllable turrets (yours + HMD module + within 96 blocks)
 tgceaddon.hmd.fire_failed=Turret did not fire (cooldown/energy/ammo - check the log)
 
-death.attack.tgceaddon.phaser=%1$s was phased out of existence
+death.attack.tgceaddon.phaser=%1$s was phased out by a phaser beam
 death.attack.tgceaddon.phaser.player=%1$s was phased out by %2$s
 
 # ===== 0.41.0 Phaser Rifle (damage type: phaser) =====

@@ -1,0 +1,111 @@
+package com.teamytz.tgceaddon.client.models.guns;
+
+import net.minecraft.client.model.ModelBase;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import org.lwjgl.opengl.GL11;
+
+/**
+ * 逐面 UV 的盒体部件（0.42.0）—— 给科技枪 {@code ModelMultipart} 用的"方块"。
+ *
+ * <p>为什么不用原版 {@code ModelRenderer}/{@code ModelBox}：原版按"贴图偏移 + 自动 UV"算，
+ * 而 Blockbench 的**逐面 UV**（box_uv=false）导出的是每个面各自的 UV 矩形，
+ * 用原版方式会贴错图。这里直接按面画四边形。</p>
+ *
+ * <p>变换顺序与原版 {@code ModelRenderer.render} 一致：平移旋转点 → 绕 Z → 绕 Y → 绕 X，
+ * 所以 Blockbench 里看到的旋转结果能 1:1 复现。</p>
+ */
+public class PhaserPart {
+
+    /** 每个面 4 个顶点，每个顶点 3 个分量（6 面 × 4 顶点 × 3） */
+    private final float[][] vertices = new float[6][12];
+    /** 每个面 4 组 UV（6 面 × 4 顶点 × 2） */
+    private final float[][] uvs = new float[6][8];
+
+    private final float pivotX;
+    private final float pivotY;
+    private final float pivotZ;
+    private final float rotX;
+    private final float rotY;
+    private final float rotZ;
+
+    public boolean showModel = true;
+
+    /**
+     * @param ox,oy,oz 旋转原点（模型坐标）
+     * @param rx,ry,rz 旋转角度（弧度）
+     * @param faces    每面：{u1,v1,u2,v2}（贴图 16 格归一，取值 0..16）
+     */
+    public PhaserPart(float ox, float oy, float oz, float rx, float ry, float rz,
+                      float x0, float y0, float z0, float x1, float y1, float z1,
+                      float[][] faces) {
+        this.pivotX = ox;
+        this.pivotY = oy;
+        this.pivotZ = oz;
+        this.rotX = rx;
+        this.rotY = ry;
+        this.rotZ = rz;
+
+        // 0=down 1=up 2=north 3=south 4=west 5=east（与原版 ModelBox 一致）
+        setFace(0, x0, y0, z1, x1, y0, z1, x1, y0, z0, x0, y0, z0, faces[0]);
+        setFace(1, x0, y1, z1, x0, y1, z0, x1, y1, z0, x1, y1, z1, faces[1]);
+        setFace(2, x0, y1, z0, x0, y0, z0, x1, y0, z0, x1, y1, z0, faces[2]);
+        setFace(3, x1, y1, z1, x1, y0, z1, x0, y0, z1, x0, y1, z1, faces[3]);
+        setFace(4, x0, y1, z1, x0, y0, z1, x0, y0, z0, x0, y1, z0, faces[4]);
+        setFace(5, x1, y1, z0, x1, y0, z0, x1, y0, z1, x1, y1, z1, faces[5]);
+    }
+
+    private void setFace(int face, float ax, float ay, float az, float bx, float by, float bz,
+                         float cx, float cy, float cz, float dx, float dy, float dz, float[] uv) {
+        float[] v = this.vertices[face];
+        v[0] = ax; v[1] = ay; v[2] = az;
+        v[3] = bx; v[4] = by; v[5] = bz;
+        v[6] = cx; v[7] = cy; v[8] = cz;
+        v[9] = dx; v[10] = dy; v[11] = dz;
+
+        float[] t = this.uvs[face];
+        // uv 以 16 格为整体贴图 → 归一化
+        t[0] = uv[0] / 16.0F; t[1] = uv[1] / 16.0F;
+        t[2] = uv[0] / 16.0F; t[3] = uv[3] / 16.0F;
+        t[4] = uv[2] / 16.0F; t[5] = uv[3] / 16.0F;
+        t[6] = uv[2] / 16.0F; t[7] = uv[1] / 16.0F;
+    }
+
+    /** 与原版 ModelRenderer.render 相同的变换，然后画 6 个面 */
+    public void render(ModelBase model, float scale) {
+        if (!this.showModel) {
+            return;
+        }
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(this.pivotX * scale, this.pivotY * scale, this.pivotZ * scale);
+        if (this.rotZ != 0.0F) {
+            GlStateManager.rotate(this.rotZ * 57.295776F, 0.0F, 0.0F, 1.0F);
+        }
+        if (this.rotY != 0.0F) {
+            GlStateManager.rotate(this.rotY * 57.295776F, 0.0F, 1.0F, 0.0F);
+        }
+        if (this.rotX != 0.0F) {
+            GlStateManager.rotate(this.rotX * 57.295776F, 1.0F, 0.0F, 0.0F);
+        }
+        drawQuads(scale);
+        GlStateManager.popMatrix();
+    }
+
+    /** 相对旋转原点画盒子（与 addBox 的偏移语义一致） */
+    private void drawQuads(float scale) {
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buf = tess.getBuffer();
+        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
+        for (int f = 0; f < 6; f++) {
+            float[] v = this.vertices[f];
+            float[] t = this.uvs[f];
+            buf.pos(v[0] * scale, v[1] * scale, v[2] * scale).tex(t[0], t[1]).endVertex();
+            buf.pos(v[3] * scale, v[4] * scale, v[5] * scale).tex(t[2], t[3]).endVertex();
+            buf.pos(v[6] * scale, v[7] * scale, v[8] * scale).tex(t[4], t[5]).endVertex();
+            buf.pos(v[9] * scale, v[10] * scale, v[11] * scale).tex(t[6], t[7]).endVertex();
+        }
+        tess.draw();
+    }
+}
