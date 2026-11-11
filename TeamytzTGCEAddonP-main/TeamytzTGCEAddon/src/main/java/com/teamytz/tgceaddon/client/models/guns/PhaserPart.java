@@ -32,6 +32,8 @@ public class PhaserPart {
     private final float rotZ;
 
     public boolean showModel = true;
+    /** 本面是否跳过：零厚度的"平面"元素会有一对面完全共面，都画会 z-fighting 闪（0.43.1） */
+    private final boolean[] skipFace = new boolean[6];
 
     /**
      * @param ox,oy,oz 旋转原点（模型坐标）
@@ -55,6 +57,17 @@ public class PhaserPart {
         setFace(3, x1, y1, z1, x1, y0, z1, x0, y0, z1, x0, y1, z1, faces[3]);
         setFace(4, x0, y1, z1, x0, y0, z1, x0, y0, z0, x0, y1, z0, faces[4]);
         setFace(5, x1, y1, z0, x1, y0, z0, x1, y0, z1, x1, y1, z1, faces[5]);
+
+        // 零厚度（平面）元素：一对正反面完全重合，只保留一个，否则会闪烁/像叠了两层
+        if (Math.abs(z1 - z0) < 1.0E-4F) {
+            this.skipFace[2] = true;    // 去掉 north，只画 south
+        }
+        if (Math.abs(y1 - y0) < 1.0E-4F) {
+            this.skipFace[1] = true;    // 去掉 up，只画 down
+        }
+        if (Math.abs(x1 - x0) < 1.0E-4F) {
+            this.skipFace[4] = true;    // 去掉 west，只画 east
+        }
     }
 
     private void setFace(int face, float ax, float ay, float az, float bx, float by, float bz,
@@ -113,6 +126,9 @@ public class PhaserPart {
         BufferBuilder buf = tess.getBuffer();
         buf.begin(GL11.GL_QUADS, DefaultVertexFormats.OLDMODEL_POSITION_TEX_NORMAL);
         for (int f = 0; f < 6; f++) {
+            if (this.skipFace[f]) {
+                continue;
+            }
             float[] v = this.vertices[f];
             float[] t = this.uvs[f];
             float nx = NORMALS[f][0], ny = NORMALS[f][1], nz = NORMALS[f][2];
