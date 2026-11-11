@@ -347,7 +347,7 @@ public class ClientProxy extends CommonProxy
                         // ModelPhaserRifle.GRIP_X/Y/Z 负责，这里只管整体偏移与缩放（0.42.4）
                         .setBaseTranslation(RenderItemBase.SCALE * 0.5f, -0.1f, 0f)
                         // 0.42.5：整体放大一点；第一人称往上、往前挪
-                        .setBaseScale(1.6f).setGUIScale(0.55f)   // 0.42.6：再放大一档（原来 1.15 仍偏小）
+                        .setBaseScale(2.1f).setGUIScale(0.62f)   // 0.43.0：再放大（1.6 仍偏小）
                         .setMuzzleFx(ScreenEffect.muzzleFlashNukeBeam, 0f, 0.19f, -1.4f, 0.65f, 0f)
                         .setTransformTranslations(new float[][]{
                                 {0f, 0.04f, -0.06f},     //First Person：Y+ 向上、Z- 向前

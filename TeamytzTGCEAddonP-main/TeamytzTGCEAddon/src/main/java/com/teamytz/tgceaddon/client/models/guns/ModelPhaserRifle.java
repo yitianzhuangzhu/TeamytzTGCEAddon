@@ -53,7 +53,9 @@ public class ModelPhaserRifle extends ModelMultipart {
 
     private void load() {
         try {
-            ResourceLocation loc = new ResourceLocation(TGCEAddon.MODID, "models/item/phaser_rifle.json");
+            // 注意：必须读**完整**模型（含 geardisplay 的 kill/knock/mining）；
+            // models/item/phaser_rifle.json 是剔除了指示元素的 item 变体，读它会没有档位灯
+            ResourceLocation loc = new ResourceLocation(TGCEAddon.MODID, "models/gun/phaser_rifle.json");
             InputStreamReader reader = new InputStreamReader(
                     Minecraft.getMinecraft().getResourceManager().getResource(loc).getInputStream(),
                     StandardCharsets.UTF_8);
