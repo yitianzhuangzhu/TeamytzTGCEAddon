@@ -76,6 +76,7 @@ public class ModelPhaserRifle extends ModelMultipart {
             }
             TGCEAddon.getLogger().info("[相位步枪] 模型加载完成：基础 {} 件，档位指示 {} / {} / {}",
                     baseParts.size(), modeParts[0].size(), modeParts[1].size(), modeParts[2].size());
+            logDegenerateGeometry(elements);
         } catch (Throwable t) {
             TGCEAddon.getLogger().error("[相位步枪] 模型加载失败", t);
         }
@@ -178,5 +179,24 @@ public class ModelPhaserRifle extends ModelMultipart {
         }
 
         GlStateManager.popMatrix();
+    }
+
+    /**
+     * 诊断：把**完全重合**的元素（同一 from/to）打出来。
+     * 这类元素会互相 z-fighting（闪烁 + 显示出对方颜色），是"建模里没有的颜色"的典型来源。
+     */
+    private void logDegenerateGeometry(JsonArray elements) {
+        java.util.Map<String, String> seen = new java.util.HashMap<>();
+        for (JsonElement el : elements) {
+            JsonObject e = el.getAsJsonObject();
+            String name = e.has("name") ? e.get("name").getAsString() : "(未命名)";
+            String key = e.get("from").toString() + "->" + e.get("to").toString();
+            String prev = seen.get(key);
+            if (prev != null) {
+                TGCEAddon.getLogger().warn("[相位步枪] 元素完全重合（会闪烁）：{} 与 {}", prev, name);
+            } else {
+                seen.put(key, name);
+            }
+        }
     }
 }

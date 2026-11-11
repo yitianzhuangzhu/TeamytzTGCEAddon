@@ -5,32 +5,33 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.world.World;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.event.world.WorldEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
- * 相位击晕：**临时移除生物 AI**（0.44.0）。
+ * 相位击晕：**临时移除生物 AI**（0.44.1）。
  *
- * <p>需求：相位武器的击晕档命中后，非玩家生物在 {@value #STUN_TICKS} tick（5 秒）内「AI 被移除」，
- * 时间到了自动恢复；**玩家保持原样**（失明/缓慢/挖掘疲劳 + 0.5 伤害）。</p>
+ * <p>需求：相位武器的击晕档命中后，非玩家生物在 5 秒内「AI 被移除」，到时自动恢复；
+ * <b>玩家保持原样</b>（失明/缓慢/挖掘疲劳 + 伤害）。</p>
  *
- * <p>实现要点：</p>
+ * <h3>0.44.1 修的两个坑</h3>
  * <ul>
- *   <li>用 {@code EntityLiving.setNoAI(true)} —— 这是原版自带的"停 AI"开关，
- *       既停寻路/攻击，也停目标选择，且不会影响生物的血量、掉落与死亡逻辑。</li>
- *   <li>同时清空攻击目标（{@code setAttackTarget(null)}），否则恢复 AI 的瞬间它会立刻扑过来。</li>
- *   <li>刷新式计时：命中一次就重置为满时长（和原来药水效果"每次命中刷新"的手感一致）。</li>
- *   <li>用 {@link WeakHashMap} 记录，实体被卸载/死亡不会造成泄漏；
- *       另外监听死亡/世界卸载事件立即恢复，避免尸体或多世界串状态。</li>
+ *   <li><b>弱引用被回收</b>：原来用 {@code WeakHashMap<EntityLiving, Long>} 做键，
+ *       记录可能被 GC 掉，AI 就永远停着。现在改成 <b>实体 id → 到期 tick</b> 的强引用表，
+ *       到期再用 {@code world.getEntityByID} 找回实体。</li>
+ *   <li><b>光束续命</b>：光束实体存活期间会每 tick 重复命中并刷新计时，
+ *       所以"停火"后还在飞的光束会继续续命。现在加 {@link #MAX_TICKS} 硬上限，
+ *       并在恢复时打印日志，能直观确认恢复逻辑执行了。</li>
  * </ul>
  */
 @Mod.EventBusSubscriber(modid = TGCEAddon.MODID)
@@ -39,8 +40,15 @@ public class PhaserStun {
     /** 击晕时长（tick）：5 秒 */
     public static final int STUN_TICKS = 100;
 
-    /** 实体 → 恢复时刻（world.getTotalWorldTime()） */
-    private static final Map<EntityLiving, Long> STUNNED = new WeakHashMap<>();
+    /** 单次击晕的硬上限（tick）：防止被无限刷新导致永久冻住 */
+    public static final int MAX_TICKS = 300;
+
+    /** 实体 id → 到期 tick */
+    private static final Map<Integer, Long> STUNNED = new HashMap<>();
+    /** 实体 id → 所在世界（到期找回实体） */
+    private static final Map<Integer, World> STUN_WORLD = new HashMap<>();
+    /** 实体 id → 首次被击晕的 tick（用于 MAX_TICKS） */
+    private static final Map<Integer, Long> STUN_START = new HashMap<>();
 
     /**
      * 对目标施加相位击晕。
@@ -51,11 +59,9 @@ public class PhaserStun {
         if (target == null || target.isDead) {
             return false;
         }
-        // 玩家保持原样：仍然走药水效果 + 伤害
         if (target instanceof EntityPlayer) {
-            return false;
+            return false;   // 玩家保持原样
         }
-        // 只处理"有 AI"的生物；被其他模组做成非 EntityLiving 的生物实体不强行改
         if (!(target instanceof EntityLiving)) {
             return false;
         }
@@ -64,70 +70,106 @@ public class PhaserStun {
             return false;
         }
 
+        int id = living.getEntityId();
+        long now = living.world.getTotalWorldTime();
+        long end = now + STUN_TICKS;
+
+        Long start = STUN_START.get(id);
+        if (start == null) {
+            STUN_START.put(id, now);
+        } else {
+            long hardEnd = start + MAX_TICKS;
+            if (end > hardEnd) {
+                end = hardEnd;
+            }
+        }
+
+        boolean first = !STUNNED.containsKey(id);
         living.setNoAI(true);
         living.setAttackTarget(null);
         living.setRevengeTarget(null);
-        STUNNED.put(living, living.world.getTotalWorldTime() + STUN_TICKS);
+        STUNNED.put(id, end);
+        STUN_WORLD.put(id, living.world);
+        if (first) {
+            TGCEAddon.getLogger().info("[相位] 击晕开始（移除 AI {} tick）：{}（id={}）",
+                    STUN_TICKS, living.getName(), id);
+        }
         return true;
     }
 
-    /** 是否处于击晕中（供其它逻辑查询，例如 HUD 或防重复施加） */
     public static boolean isStunned(EntityLivingBase entity) {
-        return entity instanceof EntityLiving && STUNNED.containsKey(entity);
+        return entity != null && STUNNED.containsKey(entity.getEntityId());
     }
 
-    /** 每 tick 检查到期的实体并恢复 AI（服务端） */
+    /** 立即解除某实体的击晕（供其它逻辑调用） */
+    public static void release(EntityLivingBase entity) {
+        if (entity instanceof EntityLiving && entity.world != null && !entity.world.isRemote) {
+            restore((EntityLiving) entity);
+        }
+    }
+
+    private static void restore(EntityLiving living) {
+        living.setNoAI(false);
+        int id = living.getEntityId();
+        STUNNED.remove(id);
+        STUN_WORLD.remove(id);
+        STUN_START.remove(id);
+    }
+
+    /** 每 tick 检查到期（服务端） */
     @SubscribeEvent
     public void onWorldTick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.world.isRemote || STUNNED.isEmpty()) {
             return;
         }
-        long now = event.world.getTotalWorldTime();
-        List<EntityLiving> expired = new ArrayList<>();
-        for (Iterator<Map.Entry<EntityLiving, Long>> it = STUNNED.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<EntityLiving, Long> e = it.next();
-            EntityLiving living = e.getKey();
-            if (living == null || living.isDead) {
-                it.remove();
-                continue;
+        World world = event.world;
+        long now = world.getTotalWorldTime();
+        List<Integer> due = new ArrayList<>();
+        for (Iterator<Map.Entry<Integer, Long>> it = STUNNED.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Integer, Long> e = it.next();
+            World w = STUN_WORLD.get(e.getKey());
+            if (w != null && w != world) {
+                continue;   // 实体在别的世界，交给那个世界 tick 处理
             }
             if (now >= e.getValue()) {
-                expired.add(living);
+                due.add(e.getKey());
                 it.remove();
             }
         }
-        for (EntityLiving living : expired) {
-            living.setNoAI(false);
-            if (living.isAIDisabled()) {
-                // 双保险：某些模组会自己再置一次，这里强制回正
+        for (Integer id : due) {
+            Entity entity = world.getEntityByID(id);
+            if (entity instanceof EntityLiving) {
+                EntityLiving living = (EntityLiving) entity;
                 living.setNoAI(false);
+                TGCEAddon.getLogger().info("[相位] 击晕结束，恢复 AI：{}（id={}）", living.getName(), id);
             }
+            STUN_WORLD.remove(id);
+            STUN_START.remove(id);
         }
     }
 
-    /** 生物死亡：立刻清掉记录（AI 状态随实体一起消失，不用再恢复） */
+    /** 生物死亡：清掉记录 */
     @SubscribeEvent
     public void onLivingDeath(LivingDeathEvent event) {
-        if (event.getEntityLiving() instanceof EntityLiving) {
-            STUNNED.remove(event.getEntityLiving());
+        EntityLivingBase e = event.getEntityLiving();
+        if (e != null) {
+            STUNNED.remove(e.getEntityId());
+            STUN_WORLD.remove(e.getEntityId());
+            STUN_START.remove(e.getEntityId());
         }
     }
 
-    /** 世界卸载：清空记录，避免跨世界/重进存档残留 */
+    /** 世界卸载：清空（下次进入时 AI 由存档/实体重建，不需要我们维护） */
     @SubscribeEvent
     public void onWorldUnload(WorldEvent.Unload event) {
         if (!event.getWorld().isRemote) {
             STUNNED.clear();
+            STUN_WORLD.clear();
+            STUN_START.clear();
         }
     }
 
-    /** 调试用：当前被击晕的实体数 */
     public static int stunnedCount() {
         return STUNNED.size();
     }
-
-    static {
-        TGCEAddon.getLogger().info("[相位] 击晕机制：非玩家生物移除 AI {} tick，玩家保持药水效果", STUN_TICKS);
-    }
-
 }

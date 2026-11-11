@@ -34,6 +34,8 @@ public class PhaserPart {
     public boolean showModel = true;
     /** 本面是否跳过：零厚度的"平面"元素会有一对面完全共面，都画会 z-fighting 闪（0.43.1） */
     private final boolean[] skipFace = new boolean[6];
+    /** 是否为"零厚度"平面元素：这类元素极易与相邻面共面打架，绘制时加 polygon offset（0.44.1） */
+    private boolean flat;
 
     /**
      * @param ox,oy,oz 旋转原点（模型坐标）
@@ -61,12 +63,15 @@ public class PhaserPart {
         // 零厚度（平面）元素：一对正反面完全重合，只保留一个，否则会闪烁/像叠了两层
         if (Math.abs(z1 - z0) < 1.0E-4F) {
             this.skipFace[2] = true;    // 去掉 north，只画 south
+            this.flat = true;
         }
         if (Math.abs(y1 - y0) < 1.0E-4F) {
             this.skipFace[1] = true;    // 去掉 up，只画 down
+            this.flat = true;
         }
         if (Math.abs(x1 - x0) < 1.0E-4F) {
             this.skipFace[4] = true;    // 去掉 west，只画 east
+            this.flat = true;
         }
     }
 
@@ -122,7 +127,17 @@ public class PhaserPart {
             GlStateManager.rotate(this.rotX * 57.295776F, 1.0F, 0.0F, 0.0F);
         }
         GlStateManager.translate(-this.pivotX * scale, -this.pivotY * scale, -this.pivotZ * scale);
-        drawQuads(scale);
+        if (this.flat) {
+            // 零厚度平面常与相邻方块的某个面**完全共面** → 深度打架：闪烁 + 串出别的方块颜色。
+            // polygon offset 把平面在深度上往观察者方向偏一点，是这类问题在 OpenGL 里的标准解法。
+            GlStateManager.enablePolygonOffset();
+            GlStateManager.doPolygonOffset(-1.0F, -8.0F);
+            drawQuads(scale);
+            GlStateManager.doPolygonOffset(0.0F, 0.0F);
+            GlStateManager.disablePolygonOffset();
+        } else {
+            drawQuads(scale);
+        }
         GlStateManager.popMatrix();
     }
 
