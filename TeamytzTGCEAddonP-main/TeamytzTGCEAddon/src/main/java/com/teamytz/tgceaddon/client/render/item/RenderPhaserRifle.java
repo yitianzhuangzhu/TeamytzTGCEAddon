@@ -25,7 +25,13 @@ public class RenderPhaserRifle extends RenderGunBase90 {
     public void renderItem(TransformType type, ItemStack stack, EntityLivingBase entity, boolean offhand) {
         if (stack != null && !stack.isEmpty() && stack.getItem() instanceof ItemPhaserRifle) {
             GunMode mode = ((ItemPhaserRifle) stack.getItem()).getMode(stack);
-            ModelPhaserRifle.currentMode = modeIndex(mode);
+            int idx = modeIndex(mode);
+            if (idx != ModelPhaserRifle.currentMode) {
+                // 诊断日志：确认渲染器确实收到了档位变化（排查"换挡模型不变"）
+                com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                        "[相位步枪] 渲染档位切换 -> {}（mode={}）", idx, mode == null ? "null" : mode.id);
+            }
+            ModelPhaserRifle.currentMode = idx;
         } else {
             ModelPhaserRifle.currentMode = 0;
         }

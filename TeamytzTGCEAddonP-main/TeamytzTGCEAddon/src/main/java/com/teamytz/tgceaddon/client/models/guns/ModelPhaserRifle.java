@@ -152,7 +152,9 @@ public class ModelPhaserRifle extends ModelMultipart {
         GlStateManager.disableCull();
         GlStateManager.translate(0.0F, 9.0F * scale, 0.0F);
         GlStateManager.rotate(-90.0F, 0.0F, 1.0F, 0.0F);
-        GlStateManager.scale(1.0F, -1.0F, 1.0F);
+        // 用「绕 Z 转 180°」而不是 scale(1,-1,1)：两者都能把 Y 翻成向下，
+        // 但 scale 是**镜像**（会左右镜像模型），rotate 是**旋转**（只翻上下+左右，不镜像）。
+        GlStateManager.rotate(180.0F, 0.0F, 0.0F, 1.0F);
 
         // 基础机身
         for (PhaserPart p : baseParts) {
