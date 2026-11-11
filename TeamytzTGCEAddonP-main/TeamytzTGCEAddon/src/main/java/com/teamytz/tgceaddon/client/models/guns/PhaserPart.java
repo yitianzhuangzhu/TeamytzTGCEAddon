@@ -60,7 +60,9 @@ public class PhaserPart {
         setFace(4, x0, y1, z1, x0, y0, z1, x0, y0, z0, x0, y1, z0, faces[4]);
         setFace(5, x1, y1, z0, x1, y0, z0, x1, y0, z1, x1, y1, z1, faces[5]);
 
-        // 零厚度（平面）元素：一对正反面完全重合，只保留一个，否则会闪烁/像叠了两层
+        // 零厚度（平面）元素：一对正反面完全重合，只保留一个，否则会闪烁/像叠了两层。
+        // 另外沿保留面的法线**外移一点点**（0.02 模型格），让它离开背景平面 —— 
+        // 三个档位指示灯在模型里是"完全重合的同一个盒子"，只外移才不会和机身面打架。
         if (Math.abs(z1 - z0) < 1.0E-4F) {
             this.skipFace[2] = true;    // 去掉 north，只画 south
             this.flat = true;
@@ -72,6 +74,25 @@ public class PhaserPart {
         if (Math.abs(x1 - x0) < 1.0E-4F) {
             this.skipFace[4] = true;    // 去掉 west，只画 east
             this.flat = true;
+        }
+        if (this.flat) {
+            pushOutAlongNormal(0.02F);
+        }
+    }
+
+    /** 把保留的那一面沿自身法线外移，避免与背景共面（0.44.2） */
+    private void pushOutAlongNormal(float amount) {
+        for (int f = 0; f < 6; f++) {
+            if (this.skipFace[f]) {
+                continue;
+            }
+            float[] v = this.vertices[f];
+            float[] n = NORMALS[f];
+            for (int i = 0; i < 12; i += 3) {
+                v[i] += n[0] * amount;
+                v[i + 1] += n[1] * amount;
+                v[i + 2] += n[2] * amount;
+            }
         }
     }
 

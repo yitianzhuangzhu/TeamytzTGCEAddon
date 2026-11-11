@@ -116,9 +116,9 @@ public class PhaserStun {
         STUN_START.remove(id);
     }
 
-    /** 每 tick 检查到期（服务端） */
+    /** 每 tick 检查到期（服务端）。<b>必须是 static</b>：@Mod.EventBusSubscriber 注册的是 Class，只扫描静态 @SubscribeEvent。 */
     @SubscribeEvent
-    public void onWorldTick(TickEvent.WorldTickEvent event) {
+    public static void onWorldTick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.world.isRemote || STUNNED.isEmpty()) {
             return;
         }
@@ -150,7 +150,7 @@ public class PhaserStun {
 
     /** 生物死亡：清掉记录 */
     @SubscribeEvent
-    public void onLivingDeath(LivingDeathEvent event) {
+    public static void onLivingDeath(LivingDeathEvent event) {
         EntityLivingBase e = event.getEntityLiving();
         if (e != null) {
             STUNNED.remove(e.getEntityId());
@@ -161,7 +161,7 @@ public class PhaserStun {
 
     /** 世界卸载：清空（下次进入时 AI 由存档/实体重建，不需要我们维护） */
     @SubscribeEvent
-    public void onWorldUnload(WorldEvent.Unload event) {
+    public static void onWorldUnload(WorldEvent.Unload event) {
         if (!event.getWorld().isRemote) {
             STUNNED.clear();
             STUN_WORLD.clear();
