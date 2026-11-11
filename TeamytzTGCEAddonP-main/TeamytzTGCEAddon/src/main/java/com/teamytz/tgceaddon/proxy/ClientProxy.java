@@ -199,10 +199,10 @@ public class ClientProxy extends CommonProxy
                 com.teamytz.tgceaddon.entities.projectiles.PenetratingBulletProjectile.class,
                 techguns.client.render.entities.projectiles.RenderGenericProjectile::new);
 
-        // 测试光束枪的弹丸（0.29.0）：子类是 NDRProjectile，直接复用科技枪的 NDR 光束渲染器
-        //（十字面片 + 螺旋缠绕带 + nukebeam.png 竖排 17 帧动画）
+        // 相位光束弹丸（0.48.0）：改用自定义渲染器 —— **只画中间射线**，
+        // 去掉科技枪 RenderNDRProjectile 自带的一圈圈螺旋缠绕带
         RenderingRegistry.registerEntityRenderingHandler(ModeBeamProjectile.class,
-                RenderNDRProjectile::new);
+                com.teamytz.tgceaddon.client.render.entities.RenderModeBeam::new);
 
         TGCEAddon.getLogger().info("实体渲染器注册完成");
     }
@@ -349,7 +349,7 @@ public class ClientProxy extends CommonProxy
                         // 0.42.5：整体放大一点；第一人称往上、往前挪
                         // 0.45.2：缩回 1.3 并把握持点往前推 —— 2.1 倍时第一人称摄像机钻进了枪内部
                         .setBaseScale(1.3f).setGUIScale(0.55f)
-                        .setMuzzleFx(ScreenEffect.muzzleFlashNukeBeam, 0f, 0.19f, -1.4f, 0.65f, 0f)
+                        // 0.48.0：**去掉枪口圆形特效**（不调用 setMuzzleFx），只保留光束本体
                         .setTransformTranslations(new float[][]{
                                 {0f, 0.0f, -0.20f},      //First Person：往前推离摄像机，避免镜头穿模
                                 {0f, 0f, 0.04f},         //Third Person
