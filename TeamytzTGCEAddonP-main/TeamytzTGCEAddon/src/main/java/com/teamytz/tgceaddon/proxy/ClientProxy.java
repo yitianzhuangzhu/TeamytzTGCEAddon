@@ -346,10 +346,11 @@ public class ClientProxy extends CommonProxy
                         // 手持参数照抄爆弹枪（同为步枪尺度，已验证居中）；握持点由模型里的
                         // ModelPhaserRifle.GRIP_X/Y/Z 负责，这里只管整体偏移与缩放（0.42.4）
                         .setBaseTranslation(RenderItemBase.SCALE * 0.5f, -0.1f, 0f)
-                        .setBaseScale(1.0f).setGUIScale(0.45f)
+                        // 0.42.5：整体放大一点；第一人称往上、往前挪
+                        .setBaseScale(1.15f).setGUIScale(0.45f)
                         .setMuzzleFx(ScreenEffect.muzzleFlashNukeBeam, 0f, 0.19f, -1.4f, 0.65f, 0f)
                         .setTransformTranslations(new float[][]{
-                                {0f, -0.08f, 0f},        //First Person
+                                {0f, 0.04f, -0.06f},     //First Person：Y+ 向上、Z- 向前
                                 {0f, 0f, 0.04f},         //Third Person
                                 {0.03f, 0.01f, 0f},      //GUI
                                 {0f, 0f, 0f},            //Ground
