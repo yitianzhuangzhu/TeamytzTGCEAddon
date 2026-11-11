@@ -343,15 +343,17 @@ public class ClientProxy extends CommonProxy
         ItemRenderHack.registerItemRenderer(ModItems.phaserRifle,
                 new com.teamytz.tgceaddon.client.render.item.RenderPhaserRifle(
                         new com.teamytz.tgceaddon.client.models.guns.ModelPhaserRifle(), 1)
-                        .setBaseTranslation(1f, -0.2f, RenderItemBase.SCALE * 1.5f - 0.09f)
-                        .setBaseScale(1.2f).setGUIScale(0.32f)
+                        // 手持参数照抄爆弹枪（同为步枪尺度，已验证居中）；握持点由模型里的
+                        // ModelPhaserRifle.GRIP_X/Y/Z 负责，这里只管整体偏移与缩放（0.42.4）
+                        .setBaseTranslation(RenderItemBase.SCALE * 0.5f, -0.1f, 0f)
+                        .setBaseScale(1.0f).setGUIScale(0.45f)
                         .setMuzzleFx(ScreenEffect.muzzleFlashNukeBeam, 0f, 0.19f, -1.4f, 0.65f, 0f)
                         .setTransformTranslations(new float[][]{
-                                {0.1f, 0.02f, -0.05f},   //First Person
-                                {-0.01f, 0.04f, 0.25f},  //Third Person
-                                {0.11f, -0.08f, 0.1f},   //GUI
-                                {0f, 0f, 0.15f},         //Ground
-                                {-0.23f, -0.08f, -0.05f} //frame
+                                {0f, -0.08f, 0f},        //First Person
+                                {0f, 0f, 0.04f},         //Third Person
+                                {0.03f, 0.01f, 0f},      //GUI
+                                {0f, 0f, 0f},            //Ground
+                                {-0.07f, -0.03f, -0.11f} //frame
                         }).setMuzzleFXPos3P(0.15f, -0.77f).setRecoilAnim(GunAnimation.swayRecoil, 0.025f, 0.75f));
         // 注册鞘翅喷气背包背部槽渲染(自定义模型,粒子喷口位置针对鞘翅飞行姿态修正)
         AdditionalSlotRenderRegistry.register(ModItems.elytraJetpack,

@@ -30,6 +30,10 @@ import java.util.List;
  */
 public class ModelPhaserRifle extends ModelMultipart {
 
+    /** 握把在模型(json)坐标里的位置：把这三点平移到原点，枪才落在手心。调这三个数即可左右/上下/前后挪枪。 */
+    public static final float GRIP_X = 7.5F;
+    public static final float GRIP_Y = 8.5F;
+    public static final float GRIP_Z = 14.0F;
     /** 渲染器每次绘制前设置：0=击晕(knock) 1=击杀(kill) 2=挖掘(mining) */
     public static int currentMode = 0;
 
@@ -150,11 +154,13 @@ public class ModelPhaserRifle extends ModelMultipart {
         //   再 Y 取反                 → Blockbench 的 Y 向上 → 科技枪模型的 Y 向下
         GlStateManager.pushMatrix();
         GlStateManager.disableCull();
-        GlStateManager.translate(0.0F, 9.0F * scale, 0.0F);
         GlStateManager.rotate(-90.0F, 0.0F, 1.0F, 0.0F);
         // 用「绕 Z 转 180°」而不是 scale(1,-1,1)：两者都能把 Y 翻成向下，
-        // 但 scale 是**镜像**（会左右镜像模型），rotate 是**旋转**（只翻上下+左右，不镜像）。
+        // 但 scale 是**镜像**（会左右镜像模型），rotate 是**旋转**（只翻上下，不镜像）。
         GlStateManager.rotate(180.0F, 0.0F, 0.0F, 1.0F);
+        // 科技枪的枪模型以**原点为握持点**；我们的模型握把在 json 坐标 (7.5, 8.5, 14) 附近，
+        // 所以把这一点平移到原点，枪才会落在手心（0.42.4）。
+        GlStateManager.translate(-GRIP_X * scale, -GRIP_Y * scale, -GRIP_Z * scale);
 
         // 基础机身
         for (PhaserPart p : baseParts) {
