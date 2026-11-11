@@ -97,13 +97,16 @@ public class ModeBeamProjectile extends NDRProjectile {
                 if (this.mode.hitDamage > 0.0f) {
                     target.attackEntityFrom(src, this.mode.hitDamage);
                 }
-                // 三个效果每次命中都刷新时长，所以离开光束后还会残留一小段
-                target.addPotionEffect(new PotionEffect(MobEffects.BLINDNESS,
-                        this.mode.stunDuration, this.mode.stunAmplifier, false, true));
-                target.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS,
-                        this.mode.stunDuration, this.mode.stunAmplifier, false, true));
-                target.addPotionEffect(new PotionEffect(MobEffects.MINING_FATIGUE,
-                        this.mode.stunDuration, this.mode.stunAmplifier, false, true));
+                // 0.44.0：非玩家生物 → **临时移除 AI**（5 秒后自动恢复），不再上药水；
+                // 玩家保持原样（失明/缓慢/挖掘疲劳，每次命中刷新）。
+                if (!com.teamytz.tgceaddon.damagesystem.PhaserStun.apply(target)) {
+                    target.addPotionEffect(new PotionEffect(MobEffects.BLINDNESS,
+                            this.mode.stunDuration, this.mode.stunAmplifier, false, true));
+                    target.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS,
+                            this.mode.stunDuration, this.mode.stunAmplifier, false, true));
+                    target.addPotionEffect(new PotionEffect(MobEffects.MINING_FATIGUE,
+                            this.mode.stunDuration, this.mode.stunAmplifier, false, true));
+                }
                 break;
 
             case KILL: {
