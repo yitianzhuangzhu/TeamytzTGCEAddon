@@ -98,6 +98,15 @@ public class PhaserPart {
 
     private void setFace(int face, float ax, float ay, float az, float bx, float by, float bz,
                          float cx, float cy, float cz, float dx, float dy, float dz, float[] uv) {
+        // 0.45.0 关键：**UV 零面积的面直接跳过**。
+        // Blockbench 会把「不使用贴图 / 关闭」的面上导出成 uv=[0,0,0,0] / [0,0,0,0.75] 这种零面积 UV，
+        // 画出来等于整个面都采样同一个像素 —— 于是出现"建模里根本没有的颜色"，
+        // 再和相邻面共面打架就变成闪动色块。原版把这些面当退化面处理，这里直接不画。
+        float uvArea = Math.abs((uv[2] - uv[0]) * (uv[3] - uv[1]));
+        if (uvArea < 1.0E-6F) {
+            this.skipFace[face] = true;
+            return;
+        }
         float[] v = this.vertices[face];
         v[0] = ax; v[1] = ay; v[2] = az;
         v[3] = bx; v[4] = by; v[5] = bz;
