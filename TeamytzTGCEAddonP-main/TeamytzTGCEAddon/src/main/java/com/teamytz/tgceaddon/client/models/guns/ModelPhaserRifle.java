@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.teamytz.tgceaddon.TGCEAddon;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBase;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
@@ -139,6 +140,15 @@ public class ModelPhaserRifle extends ModelMultipart {
                        float netHeadYaw, float headPitch, float scale, int ammoLeft,
                        float reloadProgress, TransformType transformType, int part,
                        float fireProgress, float chargeProgress) {
+        // ===== 坐标系对齐（0.42.1）=====
+        // Blockbench 导出的模型：Y 轴向上、枪管沿 -Z，长度 41 格在 Z 轴上；
+        // 科技枪的枪模型：Y 轴向下、枪管沿 -X。两者差一个「绕 Y 转 90° + Y 轴取反」。
+        // 镜像会让三角形绕序反过来，所以这里临时关掉背面剔除。
+        GlStateManager.pushMatrix();
+        GlStateManager.disableCull();
+        GlStateManager.rotate(90.0F, 0.0F, 1.0F, 0.0F);
+        GlStateManager.scale(1.0F, -1.0F, 1.0F);
+
         // 基础机身
         for (PhaserPart p : baseParts) {
             p.render(this, scale);
@@ -148,5 +158,8 @@ public class ModelPhaserRifle extends ModelMultipart {
         for (PhaserPart p : modeParts[mode]) {
             p.render(this, scale);
         }
+
+        GlStateManager.enableCull();
+        GlStateManager.popMatrix();
     }
 }
