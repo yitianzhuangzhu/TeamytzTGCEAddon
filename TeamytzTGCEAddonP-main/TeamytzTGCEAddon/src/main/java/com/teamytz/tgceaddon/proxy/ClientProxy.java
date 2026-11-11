@@ -338,8 +338,10 @@ public class ClientProxy extends CommonProxy
                                 {-0.23f, -0.08f, -0.05f} //frame
                         }).setMuzzleFXPos3P(0.15f, -0.77f).setRecoilAnim(GunAnimation.swayRecoil, 0.025f, 0.75f));
 
-        // 相位步枪（0.42.0）：走科技枪的枪械渲染器，保留后坐力/枪口火光/换弹动画；
-        // 模型是 ModelMultipart 结构（ModelPhaserRifle），geardisplay 档位灯由 RenderPhaserRifle 切换
+        // 相位步枪（0.46.0）：先切回**原版模型渲染**（Blockbench json 直接烘焙，UV 与原版/Blockbench 完全一致，
+        // 按 NBT 档位在 phaser_rifle[_stun|_kill|_mine].json 之间切换）。
+        // 科技枪渲染器（后坐力/枪口火光）暂时停用，代码保留，确认贴图无误后再决定是否恢复。
+        /*
         ItemRenderHack.registerItemRenderer(ModItems.phaserRifle,
                 new com.teamytz.tgceaddon.client.render.item.RenderPhaserRifle(
                         new com.teamytz.tgceaddon.client.models.guns.ModelPhaserRifle(), 1)
@@ -357,6 +359,7 @@ public class ClientProxy extends CommonProxy
                                 {0f, 0f, 0f},            //Ground
                                 {-0.07f, -0.03f, -0.11f} //frame
                         }).setMuzzleFXPos3P(0.15f, -0.77f).setRecoilAnim(GunAnimation.swayRecoil, 0.025f, 0.75f));
+        */
         // 注册鞘翅喷气背包背部槽渲染(自定义模型,粒子喷口位置针对鞘翅飞行姿态修正)
         AdditionalSlotRenderRegistry.register(ModItems.elytraJetpack,
                 new RenderAdditionalSlotItem(new ModelElytraJetpack(0), "techguns", "textures/armors/jetpack", 4));
