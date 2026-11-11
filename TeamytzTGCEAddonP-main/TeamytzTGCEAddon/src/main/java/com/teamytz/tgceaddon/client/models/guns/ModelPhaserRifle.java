@@ -168,15 +168,24 @@ public class ModelPhaserRifle extends ModelMultipart {
         // 所以把这一点平移到原点，枪才会落在手心（0.42.4）。
         GlStateManager.translate(-GRIP_X * scale, -GRIP_Y * scale, -GRIP_Z * scale);
 
-        // 基础机身
+        // 基础机身 + 当前档位指示灯
+        // 0.44.3：**逐部件深度偏移**。这个模型里有 21 对元素体积互相穿插、33 处共面
+        // （Blockbench 常见做法），共面的两个面深度相同 → 谁也赢不了 → 闪烁 + 串色。
+        // 给每个部件一个递增的 polygon offset，任何共面的两个面就**总有固定胜负**：
+        // 后面画的赢（深度更靠近观察者），画面稳定，不会再左右互换。
+        GlStateManager.enablePolygonOffset();
+        int drawn = 0;
         for (PhaserPart p : baseParts) {
+            GlStateManager.doPolygonOffset(-1.0F, -2.0F * (++drawn));
             p.render(this, scale);
         }
-        // 当前档位指示灯（geardisplay）
         int mode = Math.max(0, Math.min(modeParts.length - 1, currentMode));
         for (PhaserPart p : modeParts[mode]) {
+            GlStateManager.doPolygonOffset(-1.0F, -2.0F * (++drawn));
             p.render(this, scale);
         }
+        GlStateManager.doPolygonOffset(0.0F, 0.0F);
+        GlStateManager.disablePolygonOffset();
 
         GlStateManager.popMatrix();
     }
