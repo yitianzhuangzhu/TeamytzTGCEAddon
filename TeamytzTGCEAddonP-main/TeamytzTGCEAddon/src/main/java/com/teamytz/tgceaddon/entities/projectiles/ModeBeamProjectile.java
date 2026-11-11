@@ -87,7 +87,8 @@ public class ModeBeamProjectile extends NDRProjectile {
             return;
         }
 
-        TGDamageSource src = TGDamageSource.causeEnergyDamage(this, this.shooter, DeathType.LASER);
+        // 0.41.0：相位伤害类型（独立于 energy，走 death.attack.tgceaddon.phaser）
+        TGDamageSource src = com.teamytz.tgceaddon.damagesystem.PhaserDamage.cause(this, this.shooter);
         src.armorPenetration = this.armorPenetration;
         src.setNoKnockback();
 

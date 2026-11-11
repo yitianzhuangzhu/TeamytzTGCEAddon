@@ -92,6 +92,8 @@ public class ModItems
     public static Item flareLauncher;
     // 测试光束枪 - 右键换挡(击晕/击杀/挖掘),套 NDR 模型;模式基类 GenericGunModeBase 的首个实例
     public static Item testBeamer;
+    // 相位步枪（0.41.0）：取代测试光束枪，伤害类型为独立的「相位」
+    public static Item phaserRifle;
     // 炮塔传感器模块(0.32.0):放入炮塔基座的升级槽,GUI 图标从黑白切彩色(索敌机制下一步实现)
     public static Item turretModuleRadar;
     public static Item turretModuleInfrared;
@@ -156,6 +158,10 @@ public class ModItems
         flareLauncher = registerItem(new ItemFlareLauncher("flare_launcher"));
         // 注册测试光束枪(0.29.0):右键换挡 击晕/击杀/挖掘,套科技枪 Nuclear Death Ray 的模型与贴图
         testBeamer = registerItem(new ItemTestBeamer("test_beamer"));
+        // 相位步枪：同机制，独立「相位」伤害类型 + 新模型/贴图（按档位切换 geardisplay）
+        phaserRifle = registerItem(new com.teamytz.tgceaddon.item.weapon.ItemPhaserRifle("phaser_rifle"));
+        // 测试光束枪退居幕后：不再出现在创造栏（相位步枪取代它）
+        testBeamer.setCreativeTab(null);
         // 注册炮塔传感器模块(0.32.0):雷达 / 红外 / 头瞄 —— 放进炮塔基座升级槽后 GUI 图标切彩色
         turretModuleRadar = registerItem(new ItemTurretModule("turret_module_radar",
                 com.teamytz.tgceaddon.entities.TurretModule.RADAR));
@@ -251,6 +257,11 @@ public class ModItems
             else if (item instanceof ItemCommandLineMissileLauncher)
             {
                 ((ItemCommandLineMissileLauncher) item).registerModel();
+            }
+            else if (item instanceof com.teamytz.tgceaddon.item.weapon.ItemPhaserRifle)
+            {
+                // 相位步枪：基础模型 + 三档 geardisplay 变体（ItemMeshDefinition 按 NBT 档位切换）
+                ((com.teamytz.tgceaddon.item.weapon.ItemPhaserRifle) item).initModel();
             }
             else if (item instanceof ItemTurretUpgrade)
             {
