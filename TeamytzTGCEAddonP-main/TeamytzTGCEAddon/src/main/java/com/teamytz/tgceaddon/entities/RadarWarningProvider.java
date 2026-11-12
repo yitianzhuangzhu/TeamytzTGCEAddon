@@ -46,6 +46,8 @@ public class RadarWarningProvider {
     private static final int MAX_CONTACTS = 16;
 
     private static long lastScan = Long.MIN_VALUE;
+    /** 每个玩家上次的接触点数量（诊断日志用） */
+    private static final java.util.Map<String, Integer> lastCounts = new java.util.HashMap<>();
 
     /** 玩家是否装备了 RWR 天线 */
     public static boolean hasReceiver(EntityPlayer player) {
@@ -84,6 +86,13 @@ public class RadarWarningProvider {
             RadarWarningMessage msg = scan(world, player, now);
             if (msg != null) {
                 PacketHandler.sendTo(msg, (EntityPlayerMP) player);
+                // 诊断（0.51.2）：接触点数量变化时打一行，方便确认"为什么没显示"
+                Integer prev = lastCounts.get(player.getName());
+                if (prev == null || prev.intValue() != msg.bearing.length) {
+                    lastCounts.put(player.getName(), msg.bearing.length);
+                    TGCEAddon.getLogger().info("[RWR] {} 接触点={}（RLD=雷达照射 / MSL=雷达制导导弹）",
+                            player.getName(), msg.bearing.length);
+                }
             }
         }
     }
@@ -108,14 +117,16 @@ public class RadarWarningProvider {
             byte type = -1;
             boolean incoming = false;
 
-            // ===== 雷达照射 =====
+            // ===== 雷达照射（0.51.2 修正）=====
+            // 这里**不能**用 TurretSensors.canDetect(RADAR,...)：那是"炮塔能不能把它当目标"的规则
+            // （要求空中目标 + 接近率 ≥0.15），站地上的玩家永远不满足，于是 RWR 永远不响。
+            // RWR 关心的是"我有没有被雷达波照到"：只要该炮塔的雷达在工作、且在雷达作用距离内即可。
             if (e instanceof ITurretEntity && e instanceof EntityLivingBase) {
                 ITurretEntity turret = (ITurretEntity) e;
-                EntityLivingBase turretEntity = (EntityLivingBase) e;
                 boolean radarActive = TurretSensors.activeSensors(turret)
                         .contains(TurretSensorType.RADAR);
-                if (radarActive && TurretSensors.canDetect(TurretSensorType.RADAR,
-                        turretEntity, player, now)) {
+                double radarRange = TurretSensors.rangeOf(TurretSensorType.RADAR);
+                if (radarActive && dist <= Math.min(radarRange, MAX_RANGE)) {
                     type = RadarWarningMessage.TYPE_RADAR;
                 }
             }
