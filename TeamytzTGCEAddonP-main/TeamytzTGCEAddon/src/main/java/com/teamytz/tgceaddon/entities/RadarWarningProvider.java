@@ -66,7 +66,9 @@ public class RadarWarningProvider {
         }
         World world = event.world;
         long now = world.getTotalWorldTime();
-        if (now - lastScan < INTERVAL) {
+        // 0.52.1 修复：lastScan 初值是 Long.MIN_VALUE，直接 now - lastScan 会**整数溢出**成负数，
+        // 于是"距离上次扫描多久"永远算成很小 → 扫描一次都不会执行（RWR 完全没反应）。
+        if (lastScan != Long.MIN_VALUE && now - lastScan < INTERVAL) {
             return;
         }
         lastScan = now;
@@ -81,6 +83,26 @@ public class RadarWarningProvider {
                 // 条件不满足：发一个空包，客户端立刻清空（不用等过期）
                 PacketHandler.sendTo(RadarWarningMessage.empty(), (EntityPlayerMP) player);
                 continue;
+            }
+            if (now % 100L == 0L) {
+                // 诊断：每 5 秒说明一次"为什么有/没有告警"
+                int turrets = 0, radarOn = 0, los = 0;
+                double closest = -1;
+                for (Entity e : world.loadedEntityList) {
+                    if (!(e instanceof ITurretEntity)) continue;
+                    turrets++;
+                    double d = e.getDistance(player.posX, player.posY, player.posZ);
+                    if (closest < 0 || d < closest) closest = d;
+                    if (!TurretSensors.activeSensors((ITurretEntity) e).contains(TurretSensorType.RADAR)) continue;
+                    radarOn++;
+                    if (d <= TurretSensors.rangeOf(TurretSensorType.RADAR) && e instanceof EntityLivingBase
+                            && ((EntityLivingBase) e).canEntityBeSeen(player)) los++;
+                }
+                TGCEAddon.getLogger().info("[RWR][诊断] {} 装备:天线={} 头瞄={} | 炮塔={} 其中雷达={} 视线内={} 最近={}"
+                        + "格 | 接收上限={}格 雷达距离={}格",
+                        player.getName(), hasReceiver(player), hasHeadTracker(player),
+                        turrets, radarOn, los, String.format("%.1f", closest),
+                        (int) MAX_RANGE, (int) TurretSensors.rangeOf(TurretSensorType.RADAR));
             }
             RadarWarningMessage msg = scan(world, player, now);
             if (msg != null) {
