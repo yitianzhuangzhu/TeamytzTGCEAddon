@@ -43,7 +43,7 @@ public final class TurretSensors {
     public static final double RADAR_RANGE = 400.0D;
     /** 雷达：目标脚下多少格内没有方块/液体 → 视为空中目标（0.53.2：4 → 3 格，液体也算地面） */
     public static final int RADAR_AIR_CLEARANCE = 3;
-    /** 雷达：最小接近率（速度方向与连线方向的夹角余弦，0~1） */
+    /** 雷达：最小**接近速度**（格/tick，0.15 = 3 格/秒）。0.54.1 起不再用夹角余弦 */
     public static final double RADAR_MIN_CLOSING = 0.15D;
     /** 目标轨迹缓存存活时间（tick），超过就重建 */
     private static final int TRACK_TTL = 200;
@@ -408,7 +408,12 @@ public final class TurretSensors {
         if (len < 1.0E-4D) {
             return 1.0D;
         }
-        return (vx * dx + vy * dy + vz * dz) / (speed * len);
+        // 0.54.1：返回**接近速度**（格/tick），而不是夹角余弦。
+        // 旧实现除以 (speed*len) 得到归一化余弦：只要朝炮塔方向稍微漂一点，
+        // 余弦就接近 1 → 悬停/微飘的目标也会被判定为"高速接近"并锁定。
+        // 改成速度在"目标→炮塔"方向上的投影后，静止/悬停 ≈ 0，
+        // 必须真正大于 3 格/秒（0.15 格/tick）才会被雷达锁定。
+        return (vx * dx + vy * dy + vz * dz) / len;
     }
 
     /**

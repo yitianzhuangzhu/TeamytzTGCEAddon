@@ -142,7 +142,7 @@ public class RwrElement implements HudElement {
             double a = i * 2.0D * Math.PI / segments;
             double x = cx + Math.sin(a) * radius;
             double y = cy - Math.cos(a) * radius;
-            drawThickLine(prevX, prevY, x, y, 2.5D, color);
+            drawThickLine(prevX, prevY, x, y, 1.2D, color);   // 0.54.1：从 2.5 调细到 1.2
             prevX = x;
             prevY = y;
         }
