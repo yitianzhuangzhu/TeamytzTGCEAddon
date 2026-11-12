@@ -31,6 +31,8 @@ public class ItemRWR extends Item implements IBauble {
     public static final String NAME = "rwr_antenna";
 
     public ItemRWR(String name) {
+        // 必须设注册名：否则 Forge 注册时会因 null-name 直接崩溃（0.51.1 修复）
+        this.setRegistryName(new net.minecraft.util.ResourceLocation(TGCEAddon.MODID, name));
         this.setUnlocalizedName(TGCEAddon.MODID + "." + name);
         this.setCreativeTab(ModCreativeTabs.TAB_TGCEADDON);
         this.setMaxStackSize(1);

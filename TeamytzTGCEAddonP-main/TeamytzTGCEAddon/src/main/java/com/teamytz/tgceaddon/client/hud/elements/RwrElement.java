@@ -91,7 +91,8 @@ public class RwrElement implements HudElement {
             double mx = cx + Math.sin(rel) * r;
             double my = cy - Math.cos(rel) * r;
 
-            int color = missile ? (flash ? 0xFFFF4444 : 0xFFFFAA00) : GREEN;
+            // 0.51.1：导弹标记也用同一个绿色，不再红/橙闪
+            int color = GREEN;
             // 标记点
             drawFilledRect((int) mx - 1, (int) my - 1, 3, 3, color);
             drawLine(mx - 3, my, mx + 3, my, color);
@@ -111,9 +112,9 @@ public class RwrElement implements HudElement {
             int w = font.getStringWidth(text) + 8;
             int bx = cx - w / 2;
             int by = cy - RADIUS - 22;
-            int boxColor = flash ? 0xFFFF4444 : 0x80FF4444;
+            int boxColor = flash ? GREEN : 0x8033FF66;
             drawBoxed(bx, by, w, 12, boxColor);
-            font.drawStringWithShadow(text, bx + 4, by + 2, 0xFFFF6666);
+            font.drawStringWithShadow(text, bx + 4, by + 2, GREEN);
             GlStateManager.disableTexture2D();
         }
 

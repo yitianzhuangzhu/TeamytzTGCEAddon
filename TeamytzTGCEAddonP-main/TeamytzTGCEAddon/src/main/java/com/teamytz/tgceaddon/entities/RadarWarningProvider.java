@@ -120,10 +120,15 @@ public class RadarWarningProvider {
                 }
             }
 
-            // ===== 导弹 =====
+            // ===== 导弹（0.51.1：**只认雷达制导**的）=====
+            // RWR 是雷达告警接收机：只有被雷达照射 / 雷达制导的威胁才会响。
+            //   罗兰导弹（RolandMissileProjectile / RolandMissileProjectileNuke）雷达制导 → 触发
+            //   红外热追踪导弹（IRMissileProjectile 等）→ 不触发（以后由红外感应模块负责）
             if (type < 0) {
-                String cls = e.getClass().getSimpleName().toLowerCase();
-                if (cls.contains("missile") || cls.contains("rocket")) {
+                String cls = e.getClass().getSimpleName();
+                boolean radarGuided = cls.startsWith("RolandMissile");
+                boolean irGuided = cls.startsWith("IRMissile") || cls.contains("HeatSeek");
+                if (radarGuided && !irGuided) {
                     type = RadarWarningMessage.TYPE_MISSILE;
                     Vec3d toPlayer = ppos.subtract(new Vec3d(e.posX, e.posY, e.posZ));
                     Vec3d vel = new Vec3d(e.motionX, e.motionY, e.motionZ);
