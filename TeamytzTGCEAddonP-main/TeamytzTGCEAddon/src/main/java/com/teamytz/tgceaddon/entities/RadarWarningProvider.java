@@ -1,0 +1,164 @@
+package com.teamytz.tgceaddon.entities;
+
+import com.teamytz.tgceaddon.TGCEAddon;
+import com.teamytz.tgceaddon.init.ModItems;
+import com.teamytz.tgceaddon.network.PacketHandler;
+import com.teamytz.tgceaddon.network.RadarWarningMessage;
+
+import baubles.api.BaublesApi;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * RWR 雷达告警的**服务端扫描器**（0.51.0）。
+ *
+ * <p>每 {@value #INTERVAL} tick 对每个玩家扫描一次：</p>
+ * <ol>
+ *   <li>**前置条件**：玩家必须同时佩戴 **RWR 天线**（CHARM 栏）与 **头瞄模块**（HEAD 栏）。
+ *       任一缺失 → 不发送任何接触点，客户端会因数据过期而自动隐藏告警盘。</li>
+ *   <li>**RLD（雷达）**：{@link TurretSensors} 判定该炮塔的雷达**正在照射**该玩家的炮塔，
+ *       距离 ≤ {@value #MAX_RANGE}。方位用世界角度 atan2(dx,dz)。</li>
+ *   <li>**MSL（导弹）**：距离 ≤ {@value #MAX_RANGE} 的导弹类实体；
+ *       速度朝向玩家时标记为"接近中"，HUD 会用这个点闪"敌导弹"。</li>
+ * </ol>
+ *
+ * <p>为什么用"被雷达照射"而不是"炮塔存在"：RWR 是被动接收机，
+ * 只有真的被雷达波扫到才会响 —— 视觉/红外索敌的炮塔不会触发告警。</p>
+ */
+@Mod.EventBusSubscriber(modid = TGCEAddon.MODID)
+public class RadarWarningProvider {
+
+    /** 扫描间隔（tick） */
+    public static final int INTERVAL = 10;
+    /** RWR 最大接收距离（格） */
+    public static final float MAX_RANGE = 500.0F;
+    /** 单次最多发送的接触点数 */
+    private static final int MAX_CONTACTS = 16;
+
+    private static long lastScan = Long.MIN_VALUE;
+
+    /** 玩家是否装备了 RWR 天线 */
+    public static boolean hasReceiver(EntityPlayer player) {
+        return ModItems.rwrAntenna != null && BaublesApi.isBaubleEquipped(player, ModItems.rwrAntenna) != -1;
+    }
+
+    /** 玩家是否装备了头瞄模块（RWR 的依赖） */
+    public static boolean hasHeadTracker(EntityPlayer player) {
+        return ModItems.headTracker != null && BaublesApi.isBaubleEquipped(player, ModItems.headTracker) != -1;
+    }
+
+    @SubscribeEvent
+    public static void onWorldTick(TickEvent.WorldTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.world.isRemote) {
+            return;
+        }
+        World world = event.world;
+        long now = world.getTotalWorldTime();
+        if (now - lastScan < INTERVAL) {
+            return;
+        }
+        lastScan = now;
+        if (world.playerEntities.isEmpty()) {
+            return;
+        }
+        for (EntityPlayer player : new ArrayList<>(world.playerEntities)) {
+            if (!(player instanceof EntityPlayerMP)) {
+                continue;
+            }
+            if (!hasReceiver(player) || !hasHeadTracker(player)) {
+                // 条件不满足：发一个空包，客户端立刻清空（不用等过期）
+                PacketHandler.sendTo(new RadarWarningMessage(new float[0], new float[0],
+                        new byte[0], new boolean[0]), (EntityPlayerMP) player);
+                continue;
+            }
+            RadarWarningMessage msg = scan(world, player, now);
+            if (msg != null) {
+                PacketHandler.sendTo(msg, (EntityPlayerMP) player);
+            }
+        }
+    }
+
+    /** 扫描一次，收集所有接触点 */
+    private static RadarWarningMessage scan(World world, EntityPlayer player, long now) {
+        List<Float> bearings = new ArrayList<>();
+        List<Float> distances = new ArrayList<>();
+        List<Byte> types = new ArrayList<>();
+        List<Boolean> incomingFlags = new ArrayList<>();
+
+        Vec3d ppos = new Vec3d(player.posX, player.posY, player.posZ);
+
+        for (Entity e : new ArrayList<>(world.loadedEntityList)) {
+            if (e == player || e.isDead) {
+                continue;
+            }
+            double dist = e.getDistance(player.posX, player.posY, player.posZ);
+            if (dist > MAX_RANGE || dist < 0.5D) {
+                continue;
+            }
+            byte type = -1;
+            boolean incoming = false;
+
+            // ===== 雷达照射 =====
+            if (e instanceof ITurretEntity && e instanceof EntityLivingBase) {
+                ITurretEntity turret = (ITurretEntity) e;
+                EntityLivingBase turretEntity = (EntityLivingBase) e;
+                boolean radarActive = TurretSensors.activeSensors(turret)
+                        .contains(TurretSensorType.RADAR);
+                if (radarActive && TurretSensors.canDetect(TurretSensorType.RADAR,
+                        turretEntity, player, now)) {
+                    type = RadarWarningMessage.TYPE_RADAR;
+                }
+            }
+
+            // ===== 导弹 =====
+            if (type < 0) {
+                String cls = e.getClass().getSimpleName().toLowerCase();
+                if (cls.contains("missile") || cls.contains("rocket")) {
+                    type = RadarWarningMessage.TYPE_MISSILE;
+                    Vec3d toPlayer = ppos.subtract(new Vec3d(e.posX, e.posY, e.posZ));
+                    Vec3d vel = new Vec3d(e.motionX, e.motionY, e.motionZ);
+                    incoming = vel.dotProduct(toPlayer) > 0.0D || e.motionX == 0.0D;
+                }
+            }
+
+            if (type < 0) {
+                continue;
+            }
+
+            // 世界方位：atan2(dx, dz)（+Z 为 0，顺时针增加）
+            double dx = e.posX - player.posX;
+            double dz = e.posZ - player.posZ;
+            bearings.add((float) Math.atan2(dx, dz));
+            distances.add((float) dist);
+            types.add(type);
+            incomingFlags.add(incoming);
+
+            if (bearings.size() >= MAX_CONTACTS) {
+                break;
+            }
+        }
+
+        int n = bearings.size();
+        float[] b = new float[n];
+        float[] d = new float[n];
+        byte[] t = new byte[n];
+        boolean[] in = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            b[i] = bearings.get(i);
+            d[i] = distances.get(i);
+            t[i] = types.get(i);
+            in[i] = incomingFlags.get(i);
+        }
+        return new RadarWarningMessage(b, d, t, in);
+    }
+}

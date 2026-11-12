@@ -1,0 +1,175 @@
+package com.teamytz.tgceaddon.client.hud.elements;
+
+import com.teamytz.tgceaddon.client.RwrClientState;
+import com.teamytz.tgceaddon.client.hud.HudElement;
+import com.teamytz.tgceaddon.network.RadarWarningMessage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.GlStateManager;
+
+/**
+ * RWR 雷达告警盘（0.51.0）。
+ *
+ * <p>屏幕**左侧中部**的绿色告警圈，只在被雷达照射 / 有来袭导弹时出现：</p>
+ * <ul>
+ *   <li>圆心 = 玩家自己，圆的上方 = 玩家正前方</li>
+ *   <li>目标离玩家越远，标记越靠近圆周（500 格 = 圆周）</li>
+ *   <li>雷达 → 标 {@code RLD}；导弹 → 标 {@code MSL}，并在圈上方闪"敌导弹"框</li>
+ * </ul>
+ *
+ * <p>角度用服务端下发的**世界方位**（atan2(dx,dz)），每帧减去玩家朝向，
+ * 所以玩家转身时标记会跟着在圈上移动。</p>
+ */
+public class RwrElement implements HudElement {
+
+    /** 告警盘半径（GUI 像素） */
+    private static final int RADIUS = 54;
+    /** 左侧位置：圆心 x */
+    private static final int CENTER_X = 76;
+    /** RWR 最大接收距离（格） */
+    private static final float MAX_RANGE = 500.0f;
+    private static final int GREEN = 0xFF33FF66;
+
+    @Override
+    public String getId() {
+        return "rwr";
+    }
+
+    @Override
+    public int getPriority() {
+        return 90;      // 在准星之前画
+    }
+
+    @Override
+    public boolean shouldRender(Minecraft mc, float partialTicks) {
+        if (mc.player == null || mc.world == null) {
+            return false;
+        }
+        return RwrClientState.count() > 0;
+    }
+
+    @Override
+    public void render(Minecraft mc, float partialTicks, ScaledResolution resolution) {
+        int cx = CENTER_X;
+        int cy = resolution.getScaledHeight() / 2;
+        FontRenderer font = mc.fontRenderer;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.disableDepth();
+        GlStateManager.enableBlend();
+        GlStateManager.disableTexture2D();
+
+        float yaw = mc.player.rotationYaw;
+        boolean flash = (mc.world.getTotalWorldTime() / 5L) % 2L == 0L;
+
+        // ===== 圆周 + 刻度 =====
+        drawCircle(cx, cy, RADIUS, GREEN);
+        for (int i = 0; i < 8; i++) {
+            double a = i * Math.PI / 4.0D;
+            double sx = cx + Math.sin(a) * (RADIUS - 6);
+            double sy = cy - Math.cos(a) * (RADIUS - 6);
+            double ex = cx + Math.sin(a) * RADIUS;
+            double ey = cy - Math.cos(a) * RADIUS;
+            drawLine(sx, sy, ex, ey, GREEN);
+        }
+
+        // ===== 中心小十字（代表玩家） =====
+        drawLine(cx - 4, cy, cx + 4, cy, 0x8022DD44);
+        drawLine(cx, cy - 4, cx, cy + 4, 0x8022DD44);
+
+        // ===== 接触点 =====
+        int count = RwrClientState.count();
+        for (int i = 0; i < count; i++) {
+            float worldBearing = RwrClientState.bearing(i);
+            float dist = RwrClientState.distance(i);
+            boolean missile = RwrClientState.type(i) == RadarWarningMessage.TYPE_MISSILE;
+
+            // 相对玩家朝向的角度（0 = 正前方）
+            double rel = worldBearing - Math.toRadians(yaw);
+            double r = RADIUS * Math.min(dist / MAX_RANGE, 1.0D);
+            double mx = cx + Math.sin(rel) * r;
+            double my = cy - Math.cos(rel) * r;
+
+            int color = missile ? (flash ? 0xFFFF4444 : 0xFFFFAA00) : GREEN;
+            // 标记点
+            drawFilledRect((int) mx - 1, (int) my - 1, 3, 3, color);
+            drawLine(mx - 3, my, mx + 3, my, color);
+            drawLine(mx, my - 3, mx, my + 3, color);
+
+            // 标签（RLD / MSL）画在标记右上方
+            GlStateManager.enableTexture2D();
+            String label = missile ? "MSL" : "RLD";
+            font.drawStringWithShadow(label, (float) (mx + 5), (float) (my - 4), color);
+            GlStateManager.disableTexture2D();
+        }
+
+        // ===== 敌导弹提示框（闪烁） =====
+        if (RwrClientState.hasMissile()) {
+            GlStateManager.enableTexture2D();
+            String text = "敌导弹";
+            int w = font.getStringWidth(text) + 8;
+            int bx = cx - w / 2;
+            int by = cy - RADIUS - 22;
+            int boxColor = flash ? 0xFFFF4444 : 0x80FF4444;
+            drawBoxed(bx, by, w, 12, boxColor);
+            font.drawStringWithShadow(text, bx + 4, by + 2, 0xFFFF6666);
+            GlStateManager.disableTexture2D();
+        }
+
+        GlStateManager.enableTexture2D();
+        GlStateManager.disableBlend();
+        GlStateManager.enableDepth();
+        GlStateManager.popMatrix();
+    }
+
+    /** 用短线段逼近画圆 */
+    private static void drawCircle(int cx, int cy, int radius, int color) {
+        int segments = 72;
+        double prevX = cx;
+        double prevY = cy - radius;
+        for (int i = 1; i <= segments; i++) {
+            double a = i * 2.0D * Math.PI / segments;
+            double x = cx + Math.sin(a) * radius;
+            double y = cy - Math.cos(a) * radius;
+            drawLine(prevX, prevY, x, y, color);
+            prevX = x;
+            prevY = y;
+        }
+    }
+
+    private static void drawBoxed(int x, int y, int w, int h, int color) {
+        drawLine(x, y, x + w, y, color);
+        drawLine(x + w, y, x + w, y + h, color);
+        drawLine(x + w, y + h, x, y + h, color);
+        drawLine(x, y + h, x, y, color);
+    }
+
+    private static void drawFilledRect(int x, int y, int w, int h, int color) {
+        net.minecraft.client.renderer.Tessellator tess = net.minecraft.client.renderer.Tessellator.getInstance();
+        net.minecraft.client.renderer.BufferBuilder buf = tess.getBuffer();
+        float a = (float) (color >>> 24) / 255.0F;
+        float r = (float) ((color >> 16) & 0xFF) / 255.0F;
+        float g = (float) ((color >> 8) & 0xFF) / 255.0F;
+        float b = (float) (color & 0xFF) / 255.0F;
+        buf.begin(7, net.minecraft.client.renderer.vertex.DefaultVertexFormats.POSITION_COLOR);
+        buf.pos(x, y + h, 0.0D).color(r, g, b, a).endVertex();
+        buf.pos(x + w, y + h, 0.0D).color(r, g, b, a).endVertex();
+        buf.pos(x + w, y, 0.0D).color(r, g, b, a).endVertex();
+        buf.pos(x, y, 0.0D).color(r, g, b, a).endVertex();
+        tess.draw();
+    }
+
+    private static void drawLine(double x1, double y1, double x2, double y2, int color) {
+        net.minecraft.client.renderer.Tessellator tess = net.minecraft.client.renderer.Tessellator.getInstance();
+        net.minecraft.client.renderer.BufferBuilder buf = tess.getBuffer();
+        float a = (float) (color >>> 24) / 255.0F;
+        float r = (float) ((color >> 16) & 0xFF) / 255.0F;
+        float g = (float) ((color >> 8) & 0xFF) / 255.0F;
+        float b = (float) (color & 0xFF) / 255.0F;
+        buf.begin(3, net.minecraft.client.renderer.vertex.DefaultVertexFormats.POSITION_COLOR);
+        buf.pos(x1, y1, 0.0D).color(r, g, b, a).endVertex();
+        buf.pos(x2, y2, 0.0D).color(r, g, b, a).endVertex();
+        tess.draw();
+    }
+}

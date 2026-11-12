@@ -128,3 +128,8 @@ item.tgceaddon.phaser_pistol.tip2=右键换挡（击晕 / 击杀 / 挖掘），�
 
 # ===== 0.50.0 伤害类型显示名 =====
 item.tgceaddon.damageType.phaser=相位
+
+# ===== 0.51.0 RWR 天线 =====
+item.tgceaddon.rwr_antenna.name=RWR 天线
+item.tgceaddon.rwr_antenna.tip=雷达告警接收机：被敌方雷达照射时在 HUD 左侧显示方位
+item.tgceaddon.rwr_antenna.tip2=需要同时佩戴头瞄模块才工作（饰品栏）

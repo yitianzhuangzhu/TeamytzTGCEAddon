@@ -40,6 +40,8 @@ public class PacketHandler
         network.registerMessage(HMDFireMessage.Handler.class, HMDFireMessage.class, discriminator++, Side.SERVER);
         // 头瞄控制器:控制状态同步(服务端 → 客户端,HUD 用)
         network.registerMessage(HMDStateMessage.Handler.class, HMDStateMessage.class, discriminator++, Side.CLIENT);
+        // RWR 雷达告警（服务端 → 客户端，0.51.0）
+        network.registerMessage(RadarWarningMessage.Handler.class, RadarWarningMessage.class, discriminator++, Side.CLIENT);
     }
 
     public static void sendToServer(IMessage message)

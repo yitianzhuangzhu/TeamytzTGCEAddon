@@ -62,6 +62,7 @@ public final class HudManager {
     private static void registerDefaults() {
         register(new com.teamytz.tgceaddon.client.hud.elements.LockOnReticleElement());
         register(new com.teamytz.tgceaddon.client.hud.elements.HmdImpactMarkerElement());
+        register(new com.teamytz.tgceaddon.client.hud.elements.RwrElement());   // 0.51.0 RWR 告警盘
     }
 
     @SubscribeEvent

@@ -128,3 +128,8 @@ item.tgceaddon.phaser_pistol.tip2=Right-click to cycle modes; the body indicator
 
 # ===== 0.50.0 damage type display name =====
 item.tgceaddon.damageType.phaser=Phaser
+
+# ===== 0.51.0 RWR antenna =====
+item.tgceaddon.rwr_antenna.name=RWR Antenna
+item.tgceaddon.rwr_antenna.tip=Radar warning receiver: shows threats on the left HUD when painted by radar
+item.tgceaddon.rwr_antenna.tip2=Requires the head tracker bauble equipped
