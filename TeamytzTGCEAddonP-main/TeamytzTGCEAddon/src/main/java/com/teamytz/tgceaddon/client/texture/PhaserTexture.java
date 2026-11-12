@@ -27,8 +27,8 @@ import java.io.InputStream;
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = TGCEAddon.MODID, value = Side.CLIENT)
 public final class PhaserTexture {
 
-    /** 需要处理的贴图 */
-    private static ResourceLocation target;
+    /** 需要处理的贴图（可多个：步枪 / 手枪 …） */
+    private static final java.util.List<ResourceLocation> TARGETS = new java.util.ArrayList<>();
     /** 是否已经处理过 */
     private static boolean done;
 
@@ -37,14 +37,16 @@ public final class PhaserTexture {
 
     /** 在客户端初始化时调用：登记要处理的贴图，第一帧再实际执行 */
     public static void install(ResourceLocation location) {
-        target = location;
+        if (!TARGETS.contains(location)) {
+            TARGETS.add(location);
+        }
         done = false;
     }
 
     /** 每帧检查一次，处理完成后立刻停止 */
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || done || target == null) {
+        if (event.phase != TickEvent.Phase.END || done || TARGETS.isEmpty()) {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
@@ -52,6 +54,7 @@ public final class PhaserTexture {
             return;
         }
         done = true;
+        for (ResourceLocation target : new java.util.ArrayList<>(TARGETS)) {
         try {
             ResourceLocation png = new ResourceLocation(target.getResourceDomain(),
                     target.getResourcePath() + ".png");
@@ -59,16 +62,17 @@ public final class PhaserTexture {
             BufferedImage src = ImageIO.read(in);
             in.close();
             if (src == null) {
-                return;
+                continue;
             }
             BufferedImage padded = pad(src, 6);
             DynamicTexture tex = new DynamicTexture(padded);
             // 覆盖同一位置：物品/渲染器读到的就是扩散后的内容
             mc.getTextureManager().loadTexture(target, tex);
-            TGCEAddon.getLogger().info("[相位步枪] 贴图边缘扩散完成 {}x{}（6 轮），空白区不再产生黑斑/破洞",
-                    src.getWidth(), src.getHeight());
+            TGCEAddon.getLogger().info("[相位] 贴图边缘扩散完成 {} {}x{}（6 轮）",
+                    target, src.getWidth(), src.getHeight());
         } catch (Throwable t) {
-            TGCEAddon.getLogger().error("[相位步枪] 贴图边缘扩散失败（不影响其它功能）", t);
+            TGCEAddon.getLogger().error("[相位] 贴图边缘扩散失败：{}（不影响其它功能）", target, t);
+        }
         }
     }
 

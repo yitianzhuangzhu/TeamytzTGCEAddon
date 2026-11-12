@@ -117,3 +117,11 @@ item.tgceaddon.phaser_rifle.mode.kill=击杀
 item.tgceaddon.phaser_rifle.mode.mine=挖掘
 item.tgceaddon.phaser_rifle.tip=相位武器：伤害类型独立，穿透护甲
 item.tgceaddon.phaser_rifle.tip2=右键换挡（击晕 / 击杀 / 挖掘），机身上的指示灯随之切换
+
+# ===== 0.49.0 相位手枪 =====
+item.tgceaddon.phaser_pistol.name=相位手枪
+item.tgceaddon.phaser_pistol.mode.stun=击晕
+item.tgceaddon.phaser_pistol.mode.kill=击杀
+item.tgceaddon.phaser_pistol.mode.mine=挖掘
+item.tgceaddon.phaser_pistol.tip=相位武器：伤害类型独立（穿甲）
+item.tgceaddon.phaser_pistol.tip2=右键换挡（击晕 / 击杀 / 挖掘），机身上的指示灯随之切换

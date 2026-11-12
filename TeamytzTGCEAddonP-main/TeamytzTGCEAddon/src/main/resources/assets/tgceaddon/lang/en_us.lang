@@ -117,3 +117,11 @@ item.tgceaddon.phaser_rifle.mode.kill=Kill
 item.tgceaddon.phaser_rifle.mode.mine=Mine
 item.tgceaddon.phaser_rifle.tip=Phaser weapon: separate damage type, pierces armor
 item.tgceaddon.phaser_rifle.tip2=Right-click to cycle modes (stun / kill / mine); the body indicator follows
+
+# ===== 0.49.0 Phaser Pistol =====
+item.tgceaddon.phaser_pistol.name=Phaser Pistol
+item.tgceaddon.phaser_pistol.mode.stun=Stun
+item.tgceaddon.phaser_pistol.mode.kill=Kill
+item.tgceaddon.phaser_pistol.mode.mine=Mine
+item.tgceaddon.phaser_pistol.tip=Phaser weapon: separate damage type (pierces armor)
+item.tgceaddon.phaser_pistol.tip2=Right-click to cycle modes; the body indicator follows

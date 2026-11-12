@@ -94,6 +94,8 @@ public class ModItems
     public static Item testBeamer;
     // 相位步枪（0.41.0）：取代测试光束枪，伤害类型为独立的「相位」
     public static Item phaserRifle;
+    // 相位手枪（0.49.0）：与步枪同机制的单手版本
+    public static Item phaserPistol;
     // 炮塔传感器模块(0.32.0):放入炮塔基座的升级槽,GUI 图标从黑白切彩色(索敌机制下一步实现)
     public static Item turretModuleRadar;
     public static Item turretModuleInfrared;
@@ -162,6 +164,7 @@ public class ModItems
         phaserRifle = registerItem(new com.teamytz.tgceaddon.item.weapon.ItemPhaserRifle("phaser_rifle"));
         // 测试光束枪退居幕后：不再出现在创造栏（相位步枪取代它）
         testBeamer.setCreativeTab(null);
+        phaserPistol = registerItem(new com.teamytz.tgceaddon.item.weapon.ItemPhaserPistol("phaser_pistol"));
         // 注册炮塔传感器模块(0.32.0):雷达 / 红外 / 头瞄 —— 放进炮塔基座升级槽后 GUI 图标切彩色
         turretModuleRadar = registerItem(new ItemTurretModule("turret_module_radar",
                 com.teamytz.tgceaddon.entities.TurretModule.RADAR));

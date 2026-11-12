@@ -357,10 +357,26 @@ public class ClientProxy extends CommonProxy
                                 {0f, 0f, 0f},            //Ground
                                 {-0.07f, -0.03f, -0.11f} //frame
                         }).setMuzzleFXPos3P(0.15f, -0.77f).setRecoilAnim(GunAnimation.swayRecoil, 0.025f, 0.75f));
+        // 相位手枪（0.49.0）：同一套 RenderGunBase90，单手尺度
+        ItemRenderHack.registerItemRenderer(ModItems.phaserPistol,
+                new com.teamytz.tgceaddon.client.render.item.RenderPhaserPistol(
+                        new com.teamytz.tgceaddon.client.models.guns.ModelPhaserPistol(), 1)
+                        .setBaseTranslation(RenderItemBase.SCALE * 0.5f, -0.05f, 0f)
+                        .setBaseScale(1.15f).setGUIScale(0.5f)
+                        .setTransformTranslations(new float[][]{
+                                {0f, 0.0f, -0.14f},      //First Person
+                                {0f, 0f, 0.02f},         //Third Person
+                                {0.02f, 0.01f, 0f},      //GUI
+                                {0f, 0f, 0f},            //Ground
+                                {-0.05f, -0.02f, -0.08f} //frame
+                        }).setMuzzleFXPos3P(0.1f, -0.5f).setRecoilAnim(GunAnimation.swayRecoil, 0.02f, 0.6f));
         // 首帧把相位步枪贴图替换成"边缘扩散"版本（替换同一 ResourceLocation，物品侧不用改）
         com.teamytz.tgceaddon.client.texture.PhaserTexture.install(
                 new net.minecraft.util.ResourceLocation(com.teamytz.tgceaddon.TGCEAddon.MODID,
                         "textures/items/phaser_rifle"));
+        com.teamytz.tgceaddon.client.texture.PhaserTexture.install(
+                new net.minecraft.util.ResourceLocation(com.teamytz.tgceaddon.TGCEAddon.MODID,
+                        "textures/items/phaser_pistol"));
         // 注册鞘翅喷气背包背部槽渲染(自定义模型,粒子喷口位置针对鞘翅飞行姿态修正)
         AdditionalSlotRenderRegistry.register(ModItems.elytraJetpack,
                 new RenderAdditionalSlotItem(new ModelElytraJetpack(0), "techguns", "textures/armors/jetpack", 4));

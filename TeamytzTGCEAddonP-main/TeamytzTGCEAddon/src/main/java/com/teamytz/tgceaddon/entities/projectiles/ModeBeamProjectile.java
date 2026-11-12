@@ -87,10 +87,10 @@ public class ModeBeamProjectile extends NDRProjectile {
             return;
         }
 
-        // 0.41.0：相位伤害类型（独立于 energy，走 death.attack.tgceaddon.phaser）
-        TGDamageSource src = com.teamytz.tgceaddon.damagesystem.PhaserDamage.cause(this, this.shooter);
-        src.armorPenetration = this.armorPenetration;
-        src.setNoKnockback();
+        // 0.49.0：**独立伤害类型**「相位」—— 不再继承 TGDamageSource，
+        // 科技枪护甲不再减免（相位穿透常规护甲），也不吃抗性药水
+        net.minecraft.util.DamageSource src =
+                com.teamytz.tgceaddon.damagesystem.PhaserDamage.cause(this, this.shooter);
 
         switch (this.mode.function) {
             case STUN:
