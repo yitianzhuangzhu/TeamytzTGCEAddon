@@ -6,6 +6,7 @@ package com.teamytz.tgceaddon.client;
  * <p>服务端每 10 tick 扫描一次并下发 {@code RadarWarningMessage}；这里保存最近一次的接触点。
  * 超过 {@link #STALE_TICKS} tick 没收到更新就视为"没有威胁"，HUD 自动隐藏。</p>
  */
+@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = com.teamytz.tgceaddon.TGCEAddon.MODID, value = net.minecraftforge.fml.relauncher.Side.CLIENT)
 public final class RwrClientState {
 
     /** 多久没更新就认为数据过期（tick） */
@@ -91,6 +92,20 @@ public final class RwrClientState {
             }
         }
         return false;
+    }
+
+    /** 切换/退出存档时清空，避免上个存档的告警残留在 HUD 上（0.53.0） */
+    @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+    public static void onWorldUnload(net.minecraftforge.event.world.WorldEvent.Unload event) {
+        if (event.getWorld() != null && event.getWorld().isRemote) {
+            clear();
+        }
+    }
+
+    /** 断线/退出服务器时也清空 */
+    @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+    public static void onDisconnect(net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        clear();
     }
 
     public static void clear() {

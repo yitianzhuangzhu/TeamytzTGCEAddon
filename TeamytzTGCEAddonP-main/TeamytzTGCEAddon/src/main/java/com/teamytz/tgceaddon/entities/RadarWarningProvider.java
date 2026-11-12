@@ -125,6 +125,8 @@ public class RadarWarningProvider {
         List<Byte> types = new ArrayList<>();
         List<Boolean> incomingFlags = new ArrayList<>();
         List<Boolean> trackingFlags = new ArrayList<>();
+        // 去重集合（0.53.0）
+        java.util.Set<String> seenKeys = new java.util.HashSet<>();
 
         Vec3d ppos = new Vec3d(player.posX, player.posY, player.posZ);
 
@@ -177,6 +179,20 @@ public class RadarWarningProvider {
             }
 
             if (type < 0) {
+                continue;
+            }
+
+            // ===== 去重（0.53.0）=====
+            // 一座炮塔可能由多个实体组成（基座/炮塔/配件），同一部雷达会被重复扫到；
+            // 这里按"基座坐标 + 类型"归并，避免一圈信号其实来自同一部雷达。
+            String key;
+            if (e instanceof ITurretEntity) {
+                com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster master =                        ((ITurretEntity) e).getMasterTile();
+                key = "T:" + (master != null ? master.getPos().toString() : ("E" + e.getEntityId()));
+            } else {
+                key = "M:" + Math.round(e.posX / 2.0D) + "," + Math.round(e.posZ / 2.0D);
+            }
+            if (!seenKeys.add(key + "#" + type)) {
                 continue;
             }
 

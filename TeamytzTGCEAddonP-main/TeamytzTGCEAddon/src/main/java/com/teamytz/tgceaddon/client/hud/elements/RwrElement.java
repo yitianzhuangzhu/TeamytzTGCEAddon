@@ -86,9 +86,12 @@ public class RwrElement implements HudElement {
             boolean missile = RwrClientState.type(i) == RadarWarningMessage.TYPE_MISSILE;
 
             // 相对玩家朝向的角度（0 = 正前方）
-            double rel = worldBearing - Math.toRadians(yaw);
+            // MC 的 yaw：0=南(+Z)、90=西(-X)，"前方"在世界里的方位角 = -yaw；
+            // 服务端下发 bearing = atan2(dx,dz)（从 +Z 朝 +X 量），所以 rel = bearing + yaw。
+            // 屏幕 x 取 -sin：面朝南时玩家右手是西(-X)，正好落在屏幕右侧。
+            double rel = worldBearing + Math.toRadians(yaw);
             double r = RADIUS * Math.min(dist / MAX_RANGE, 1.0D);
-            double mx = cx + Math.sin(rel) * r;
+            double mx = cx - Math.sin(rel) * r;
             double my = cy - Math.cos(rel) * r;
 
             // 0.51.1：导弹标记也用同一个绿色，不再红/橙闪
