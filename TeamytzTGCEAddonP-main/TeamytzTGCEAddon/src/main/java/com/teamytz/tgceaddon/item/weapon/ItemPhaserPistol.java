@@ -26,12 +26,12 @@ public class ItemPhaserPistol extends GenericGunModeBase {
     public static ItemPhaserPistol INSTANCE;
 
     /** 射速（tick/发）：比步枪(5)更快 */
-    public static final int FIRE_INTERVAL = 4;
+    public static final int FIRE_INTERVAL = 5;
 
     public ItemPhaserPistol(String name) {
         super(name,
                 new ProjectileSelector<>(AmmoTypes.ENERGY_CELL, new ModeBeamProjectile.Factory()),
-                /*semiAuto*/ true,
+                /*semiAuto*/ false,   // 与步枪一致：按住左键持续开火（true 会变成点射）
                 /*minFiretime*/ FIRE_INTERVAL,
                 /*clipsize*/ 12,
                 /*reloadtime*/ 40,
