@@ -127,11 +127,16 @@ public class RwrElement implements HudElement {
         GlStateManager.popMatrix();
     }
 
-    /** 用短线段逼近画圆；0.53.1 起画 3 圈（-1/0/+1）让线条更粗 */
+    /**
+     * 画一个**厚带**圆（0.53.2）。
+     *
+     * <p>0.53.1 用 -1/0/+1 三个半径画，半径差 1px，看起来是"三个细圈"。
+     * 现在在同一条带上以 0.4px 步长叠 11 圈，把缝隙填满，成为一条连续粗线。</p>
+     */
     private static void drawCircle(int cx, int cy, int radius, int color) {
-        drawCircleThin(cx, cy, radius - 1, color);
-        drawCircleThin(cx, cy, radius, color);
-        drawCircleThin(cx, cy, radius + 1, color);
+        for (double off = -2.0D; off <= 2.0001D; off += 0.4D) {
+            drawCircleThin(cx, cy, (int) Math.round(radius + off), color);
+        }
     }
 
     private static void drawCircleThin(int cx, int cy, int radius, int color) {

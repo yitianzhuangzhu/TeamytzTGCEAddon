@@ -41,8 +41,8 @@ public final class TurretSensors {
     public static final double INFRARED_RANGE = 100.0D;
     /** 雷达探测范围（格） */
     public static final double RADAR_RANGE = 400.0D;
-    /** 雷达：目标脚下多少格内没有方块 → 视为空中目标 */
-    public static final int RADAR_AIR_CLEARANCE = 4;
+    /** 雷达：目标脚下多少格内没有方块/液体 → 视为空中目标（0.53.2：4 → 3 格，液体也算地面） */
+    public static final int RADAR_AIR_CLEARANCE = 3;
     /** 雷达：最小接近率（速度方向与连线方向的夹角余弦，0~1） */
     public static final double RADAR_MIN_CLOSING = 0.15D;
     /** 目标轨迹缓存存活时间（tick），超过就重建 */
@@ -236,7 +236,7 @@ public final class TurretSensors {
             case RADAR:
                 // 雷达：空中目标 + 有接近率；不受隐身、也不受方块遮挡影响
                 return isAirTarget(target.world, target)
-                        && getClosingRate(turret, target, tickNow) >= RADAR_MIN_CLOSING;
+                        && getClosingRate(turret, target, tickNow) > RADAR_MIN_CLOSING;   // 0.53.2：严格大于 3 格/秒
             case VISUAL:
             default:
                 // 视觉：原版方式 —— 隐身（隐身药水/效果）看不到，且必须视线可达
@@ -376,8 +376,9 @@ public final class TurretSensors {
                 continue;
             }
             IBlockState state = world.getBlockState(p);
-            if (!state.getMaterial().isReplaceable()) {
-                return false;   // 脚下有方块 → 不是空中目标
+            // 0.53.2：**液体也算地面** —— 站在水面/水里不算空中目标
+            if (!state.getMaterial().isReplaceable() || state.getMaterial().isLiquid()) {
+                return false;   // 脚下 3 格内有方块或液体 → 不是空中目标
             }
         }
         return true;
