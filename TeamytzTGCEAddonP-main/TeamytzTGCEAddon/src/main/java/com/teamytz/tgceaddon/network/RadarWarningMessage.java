@@ -7,10 +7,9 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import net.minecraftforge.fml.relauncher.Side;
 
 /**
- * RWR 雷达告警同步（服务端 → 客户端，0.51.0）。
+ * RWR 雷达告警同步（服务端 → 客户端，0.51.0 / 0.52.0 加 tracking）。
  *
- * <p>每次扫描把当前所有"正在照射玩家的雷达"和"朝玩家飞来的导弹"打包发过去：
- * 每个接触点 = 方位（相对世界 +Z 的弧度）+ 距离 + 类型 + 是否接近。</p>
+ * <p>每个接触点：方位（世界 atan2(dx,dz)）、距离、类型、是否接近、是否已被锁定。</p>
  */
 public class RadarWarningMessage implements IMessage {
 
@@ -18,19 +17,22 @@ public class RadarWarningMessage implements IMessage {
     public static final byte TYPE_RADAR = 0;
     public static final byte TYPE_MISSILE = 1;
 
-    public float[] bearing = new float[0];     // 世界方位（弧度，atan2(dx,dz)）
-    public float[] distance = new float[0];    // 距玩家距离（格）
-    public byte[] type = new byte[0];          // TYPE_RADAR / TYPE_MISSILE
-    public boolean[] incoming = new boolean[0];
+    public float[] bearing = new float[0];      // 世界方位（弧度，atan2(dx,dz)）
+    public float[] distance = new float[0];     // 距玩家距离（格）
+    public byte[] type = new byte[0];           // TYPE_RADAR / TYPE_MISSILE
+    public boolean[] incoming = new boolean[0]; // 导弹是否在接近
+    public boolean[] tracking = new boolean[0]; // 该雷达是否已把玩家当目标（显示"敌跟踪"）
 
     public RadarWarningMessage() {
     }
 
-    public RadarWarningMessage(float[] bearing, float[] distance, byte[] type, boolean[] incoming) {
+    public RadarWarningMessage(float[] bearing, float[] distance, byte[] type,
+                               boolean[] incoming, boolean[] tracking) {
         this.bearing = bearing;
         this.distance = distance;
         this.type = type;
         this.incoming = incoming;
+        this.tracking = tracking;
     }
 
     @Override
@@ -40,11 +42,13 @@ public class RadarWarningMessage implements IMessage {
         this.distance = new float[n];
         this.type = new byte[n];
         this.incoming = new boolean[n];
+        this.tracking = new boolean[n];
         for (int i = 0; i < n; i++) {
             this.bearing[i] = buf.readFloat();
             this.distance[i] = buf.readFloat();
             this.type[i] = buf.readByte();
             this.incoming[i] = buf.readBoolean();
+            this.tracking[i] = buf.readBoolean();
         }
     }
 
@@ -57,7 +61,14 @@ public class RadarWarningMessage implements IMessage {
             buf.writeFloat(this.distance[i]);
             buf.writeByte(this.type[i]);
             buf.writeBoolean(this.incoming[i]);
+            buf.writeBoolean(i < this.tracking.length && this.tracking[i]);
         }
+    }
+
+    /** 空包（玩家没戴齐饰品时用来立刻清空 HUD） */
+    public static RadarWarningMessage empty() {
+        return new RadarWarningMessage(new float[0], new float[0], new byte[0],
+                new boolean[0], new boolean[0]);
     }
 
     public static class Handler implements IMessageHandler<RadarWarningMessage, IMessage> {
@@ -69,8 +80,9 @@ public class RadarWarningMessage implements IMessage {
                 final float[] d = message.distance.clone();
                 final byte[] t = message.type.clone();
                 final boolean[] in = message.incoming.clone();
+                final boolean[] tr = message.tracking.clone();
                 net.minecraft.client.Minecraft.getMinecraft().addScheduledTask(
-                        () -> com.teamytz.tgceaddon.client.RwrClientState.update(b, d, t, in));
+                        () -> com.teamytz.tgceaddon.client.RwrClientState.update(b, d, t, in, tr));
             }
             return null;
         }

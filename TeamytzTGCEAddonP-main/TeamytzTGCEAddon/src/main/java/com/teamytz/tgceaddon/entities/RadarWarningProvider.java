@@ -79,8 +79,7 @@ public class RadarWarningProvider {
             }
             if (!hasReceiver(player) || !hasHeadTracker(player)) {
                 // 条件不满足：发一个空包，客户端立刻清空（不用等过期）
-                PacketHandler.sendTo(new RadarWarningMessage(new float[0], new float[0],
-                        new byte[0], new boolean[0]), (EntityPlayerMP) player);
+                PacketHandler.sendTo(RadarWarningMessage.empty(), (EntityPlayerMP) player);
                 continue;
             }
             RadarWarningMessage msg = scan(world, player, now);
@@ -103,6 +102,7 @@ public class RadarWarningProvider {
         List<Float> distances = new ArrayList<>();
         List<Byte> types = new ArrayList<>();
         List<Boolean> incomingFlags = new ArrayList<>();
+        List<Boolean> trackingFlags = new ArrayList<>();
 
         Vec3d ppos = new Vec3d(player.posX, player.posY, player.posZ);
 
@@ -116,18 +116,25 @@ public class RadarWarningProvider {
             }
             byte type = -1;
             boolean incoming = false;
+            boolean trackingFlag = false;
 
-            // ===== 雷达照射（0.51.2 修正）=====
-            // 这里**不能**用 TurretSensors.canDetect(RADAR,...)：那是"炮塔能不能把它当目标"的规则
-            // （要求空中目标 + 接近率 ≥0.15），站地上的玩家永远不满足，于是 RWR 永远不响。
-            // RWR 关心的是"我有没有被雷达波照到"：只要该炮塔的雷达在工作、且在雷达作用距离内即可。
+            // ===== 雷达照射（0.52.0：**不能穿方块**）=====
+            // 雷达本质上是"探测距离更远的大号视觉"：不隐身、但**必须视线可达**。
+            // 这里也不能用 TurretSensors.canDetect(RADAR,...)（那是索敌规则，要求空中目标+接近率，
+            // 站地上的玩家永远不满足），只用"雷达在工作 + 在雷达作用距离内 + 视线可达"。
             if (e instanceof ITurretEntity && e instanceof EntityLivingBase) {
                 ITurretEntity turret = (ITurretEntity) e;
+                EntityLivingBase turretEntity = (EntityLivingBase) e;
                 boolean radarActive = TurretSensors.activeSensors(turret)
                         .contains(TurretSensorType.RADAR);
                 double radarRange = TurretSensors.rangeOf(TurretSensorType.RADAR);
-                if (radarActive && dist <= Math.min(radarRange, MAX_RANGE)) {
+                if (radarActive && dist <= Math.min(radarRange, MAX_RANGE)
+                        && turretEntity.canEntityBeSeen(player)) {
                     type = RadarWarningMessage.TYPE_RADAR;
+                    // 已经被该炮塔锁定 → "敌跟踪"（而不是"敌导弹"）
+                    // 已被该炮塔锁定 → "敌跟踪"（EntityLiving 才有 getAttackTarget）
+                    trackingFlag = turretEntity instanceof net.minecraft.entity.EntityLiving
+                            && ((net.minecraft.entity.EntityLiving) turretEntity).getAttackTarget() == player;
                 }
             }
 
@@ -158,6 +165,7 @@ public class RadarWarningProvider {
             distances.add((float) dist);
             types.add(type);
             incomingFlags.add(incoming);
+            trackingFlags.add(trackingFlag);
 
             if (bearings.size() >= MAX_CONTACTS) {
                 break;
@@ -169,12 +177,13 @@ public class RadarWarningProvider {
         float[] d = new float[n];
         byte[] t = new byte[n];
         boolean[] in = new boolean[n];
+        boolean[] tr = new boolean[n];
         for (int i = 0; i < n; i++) {
             b[i] = bearings.get(i);
             d[i] = distances.get(i);
             t[i] = types.get(i);
             in[i] = incomingFlags.get(i);
         }
-        return new RadarWarningMessage(b, d, t, in);
+        return new RadarWarningMessage(b, d, t, in, tr);
     }
 }

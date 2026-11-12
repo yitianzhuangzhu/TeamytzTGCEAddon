@@ -1,7 +1,7 @@
 package com.teamytz.tgceaddon.client;
 
 /**
- * RWR（雷达告警接收机）的客户端状态（0.51.0）。
+ * RWR（雷达告警接收机）的客户端状态（0.51.0 / 0.52.0 加 tracking）。
  *
  * <p>服务端每 10 tick 扫描一次并下发 {@code RadarWarningMessage}；这里保存最近一次的接触点。
  * 超过 {@link #STALE_TICKS} tick 没收到更新就视为"没有威胁"，HUD 自动隐藏。</p>
@@ -15,20 +15,21 @@ public final class RwrClientState {
     private static float[] distance = new float[0];
     private static byte[] type = new byte[0];
     private static boolean[] incoming = new boolean[0];
+    private static boolean[] tracking = new boolean[0];
     private static long lastUpdateTick = Long.MIN_VALUE;
 
     private RwrClientState() {
     }
 
-    public static void update(float[] b, float[] d, byte[] t, boolean[] in) {
+    public static void update(float[] b, float[] d, byte[] t, boolean[] in, boolean[] tr) {
         bearing = b;
         distance = d;
         type = t;
         incoming = in;
+        tracking = tr;
         lastUpdateTick = tick();
     }
 
-    /** 客户端认为还有效的时间戳（用系统毫秒换算成 tick 太麻烦，直接用 Minecraft 的世界时间） */
     private static long tick() {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
         if (mc.world == null) {
@@ -58,10 +59,15 @@ public final class RwrClientState {
     }
 
     public static boolean incoming(int i) {
-        return incoming[i];
+        return i < incoming.length && incoming[i];
     }
 
-    /** 是否有导弹接触（用来点亮"敌导弹"提示框） */
+    /** 该接触点是否已经"锁定玩家"（用来显示"敌跟踪"） */
+    public static boolean tracking(int i) {
+        return i < tracking.length && tracking[i];
+    }
+
+    /** 是否有雷达制导导弹（点亮"敌导弹"） */
     public static boolean hasMissile() {
         if (isStale()) {
             return false;
@@ -74,12 +80,25 @@ public final class RwrClientState {
         return false;
     }
 
-    /** 清空（切换维度/退出世界时用） */
+    /** 是否有炮塔已经锁定玩家（点亮"敌跟踪"） */
+    public static boolean hasTracking() {
+        if (isStale()) {
+            return false;
+        }
+        for (int i = 0; i < tracking.length; i++) {
+            if (tracking[i]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void clear() {
         bearing = new float[0];
         distance = new float[0];
         type = new byte[0];
         incoming = new boolean[0];
+        tracking = new boolean[0];
         lastUpdateTick = Long.MIN_VALUE;
     }
 }

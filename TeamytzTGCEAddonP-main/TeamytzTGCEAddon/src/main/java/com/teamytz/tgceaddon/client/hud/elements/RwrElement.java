@@ -105,16 +105,20 @@ public class RwrElement implements HudElement {
             GlStateManager.disableTexture2D();
         }
 
-        // ===== 敌导弹提示框（闪烁） =====
-        if (RwrClientState.hasMissile()) {
+        // ===== 上方提示框（0.52.0）=====
+        //   有雷达制导导弹 → "敌导弹"（边框闪烁）
+        //   只被锁定、还没导弹 → "敌跟踪"（稳定显示）
+        String banner = RwrClientState.hasMissile() ? "敌导弹"
+                : (RwrClientState.hasTracking() ? "敌跟踪" : null);
+        if (banner != null) {
             GlStateManager.enableTexture2D();
-            String text = "敌导弹";
-            int w = font.getStringWidth(text) + 8;
+            int w = font.getStringWidth(banner) + 8;
             int bx = cx - w / 2;
             int by = cy - RADIUS - 22;
-            int boxColor = flash ? GREEN : 0x8033FF66;
+            boolean blink = RwrClientState.hasMissile();
+            int boxColor = !blink ? GREEN : (flash ? GREEN : 0x8033FF66);
             drawBoxed(bx, by, w, 12, boxColor);
-            font.drawStringWithShadow(text, bx + 4, by + 2, GREEN);
+            font.drawStringWithShadow(banner, bx + 4, by + 2, GREEN);
             GlStateManager.disableTexture2D();
         }
 
