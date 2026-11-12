@@ -125,3 +125,6 @@ item.tgceaddon.phaser_pistol.mode.kill=Kill
 item.tgceaddon.phaser_pistol.mode.mine=Mine
 item.tgceaddon.phaser_pistol.tip=Phaser weapon: separate damage type (pierces armor)
 item.tgceaddon.phaser_pistol.tip2=Right-click to cycle modes; the body indicator follows
+
+# ===== 0.50.0 damage type display name =====
+item.tgceaddon.damageType.phaser=Phaser

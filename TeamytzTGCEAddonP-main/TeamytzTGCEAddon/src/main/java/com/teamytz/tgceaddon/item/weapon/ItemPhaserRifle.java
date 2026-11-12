@@ -47,7 +47,7 @@ public class ItemPhaserRifle extends GenericGunModeBase {
                 new ProjectileSelector<>(AmmoTypes.ENERGY_CELL, new ModeBeamProjectile.Factory()),
                 /*semiAuto*/ false,
                 /*minFiretime*/ FIRE_INTERVAL,
-                /*clipsize*/ 20,
+                /*clipsize*/ 200,      // 0.50.0：按需求放大到 200
                 /*reloadtime*/ 50,
                 /*damage*/ 0.0f,
                 TGSounds.BEAMGUN_FIRE,
@@ -78,7 +78,8 @@ public class ItemPhaserRifle extends GenericGunModeBase {
                 // 击杀：每次 20% 最大生命；当前生命 ≤ 10% 直接处决
                 GunMode.kill("kill", 0.0f, 0.20f, 0.10f),
                 // 挖掘：每 tick 累积 1.5 点，硬度不限，掉落正常
-                GunMode.mine("mine", 0.0f, 1.5f, -1.0f, true)
+                // 挖掘：每 tick 累积 4.5 点（原 1.5 的三倍），硬度不限，掉落正常
+                GunMode.mine("mine", 0.0f, 4.5f, -1.0f, true)
         );
     }
 

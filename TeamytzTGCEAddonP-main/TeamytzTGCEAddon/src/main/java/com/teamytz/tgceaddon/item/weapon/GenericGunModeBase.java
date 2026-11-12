@@ -90,6 +90,24 @@ public abstract class GenericGunModeBase extends GenericGun implements IModeSwit
         return super.onItemUseFirst(player, world, pos, side, hitX, hitY, hitZ, hand);
     }
 
+    // ===== 伤害类型显示（0.50.0）=====
+    // 科技枪的 DamageType 是枚举，加不了新常量；它在 tooltip 里显示的是弹丸工厂返回的类型
+    // （我们的光束弹丸继承 NDRProjectile → 显示"能量"）。这里把那段文字换成"相位"，
+    // 实际伤害类型本来就是独立的 tgceaddon.phaser（见 PhaserDamage）。
+    @Override
+    protected String getTooltipTextDmg(ItemStack stack, boolean expanded) {
+        String text = super.getTooltipTextDmg(stack, expanded);
+        try {
+            String energy = TextUtil.trans("techguns.TGDamageType.ENERGY");
+            String phaser = TextUtil.trans("item.tgceaddon.damageType.phaser");
+            if (energy != null && phaser != null && text != null && text.contains(energy)) {
+                text = text.replace(energy, phaser);
+            }
+        } catch (Throwable ignored) {
+            // 拿不到本地化文本就保持原样，不影响功能
+        }
+        return text;
+    }
     // ===== tooltip =====
 
     @Override

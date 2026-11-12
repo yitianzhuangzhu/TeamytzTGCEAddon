@@ -125,3 +125,6 @@ item.tgceaddon.phaser_pistol.mode.kill=击杀
 item.tgceaddon.phaser_pistol.mode.mine=挖掘
 item.tgceaddon.phaser_pistol.tip=相位武器：伤害类型独立（穿甲）
 item.tgceaddon.phaser_pistol.tip2=右键换挡（击晕 / 击杀 / 挖掘），机身上的指示灯随之切换
+
+# ===== 0.50.0 伤害类型显示名 =====
+item.tgceaddon.damageType.phaser=相位
