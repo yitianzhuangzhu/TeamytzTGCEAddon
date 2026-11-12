@@ -128,15 +128,48 @@ public class RwrElement implements HudElement {
     }
 
     /**
-     * 画一个**厚带**圆（0.53.2）。
+     * 画一个**粗圆**（0.54.0）。
      *
-     * <p>0.53.1 用 -1/0/+1 三个半径画，半径差 1px，看起来是"三个细圈"。
-     * 现在在同一条带上以 0.4px 步长叠 11 圈，把缝隙填满，成为一条连续粗线。</p>
+     * <p>0.53.1 用 -1/0/+1 三个半径画 → 看起来是三个细圈；
+     * 0.53.2 改成 11 层 0.4px 偏移，但半径取整后只落到 5 个整数半径上 → 仍然像几条细线。
+     * 现在改成**带宽度线段**（每段画成 2.5px 半宽的四边形）围成一圈，是真正连续的粗线。</p>
      */
     private static void drawCircle(int cx, int cy, int radius, int color) {
-        for (double off = -2.0D; off <= 2.0001D; off += 0.4D) {
-            drawCircleThin(cx, cy, (int) Math.round(radius + off), color);
+        int segments = 96;
+        double prevX = cx;
+        double prevY = cy - radius;
+        for (int i = 1; i <= segments; i++) {
+            double a = i * 2.0D * Math.PI / segments;
+            double x = cx + Math.sin(a) * radius;
+            double y = cy - Math.cos(a) * radius;
+            drawThickLine(prevX, prevY, x, y, 2.5D, color);
+            prevX = x;
+            prevY = y;
         }
+    }
+
+    /** 带宽度线段（画成四边形），给粗圆用 */
+    private static void drawThickLine(double x1, double y1, double x2, double y2, double halfW, int color) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        double len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 1.0E-6D) {
+            return;
+        }
+        double nx = -dy / len * halfW;
+        double ny = dx / len * halfW;
+        net.minecraft.client.renderer.Tessellator tess = net.minecraft.client.renderer.Tessellator.getInstance();
+        net.minecraft.client.renderer.BufferBuilder buf = tess.getBuffer();
+        float a = (float) (color >>> 24) / 255.0F;
+        float r = (float) ((color >> 16) & 0xFF) / 255.0F;
+        float g = (float) ((color >> 8) & 0xFF) / 255.0F;
+        float b = (float) (color & 0xFF) / 255.0F;
+        buf.begin(7, net.minecraft.client.renderer.vertex.DefaultVertexFormats.POSITION_COLOR);
+        buf.pos(x1 + nx, y1 + ny, 0.0D).color(r, g, b, a).endVertex();
+        buf.pos(x2 + nx, y2 + ny, 0.0D).color(r, g, b, a).endVertex();
+        buf.pos(x2 - nx, y2 - ny, 0.0D).color(r, g, b, a).endVertex();
+        buf.pos(x1 - nx, y1 - ny, 0.0D).color(r, g, b, a).endVertex();
+        tess.draw();
     }
 
     private static void drawCircleThin(int cx, int cy, int radius, int color) {

@@ -46,6 +46,8 @@ public class RadarWarningProvider {
     private static final int MAX_CONTACTS = 16;
 
     private static long lastScan = Long.MIN_VALUE;
+    /** 下次打印诊断的 tick（独立节流，避免 now%100 因为扫描间隔漂移而永远命中不了） */
+    private static long nextDiag = 0L;
     /** 每个玩家上次的接触点数量（诊断日志用） */
     private static final java.util.Map<String, Integer> lastCounts = new java.util.HashMap<>();
 
@@ -84,7 +86,8 @@ public class RadarWarningProvider {
                 PacketHandler.sendTo(RadarWarningMessage.empty(), (EntityPlayerMP) player);
                 continue;
             }
-            if (now % 100L == 0L) {
+            if (now >= nextDiag) {
+                nextDiag = now + 100L;
                 // 诊断：每 5 秒说明一次"为什么有/没有告警"
                 int turrets = 0, radarOn = 0, los = 0;
                 double closest = -1;
@@ -225,6 +228,8 @@ public class RadarWarningProvider {
             d[i] = distances.get(i);
             t[i] = types.get(i);
             in[i] = incomingFlags.get(i);
+            // 0.54.0 修复：之前漏了这行 → tracking 数组恒为 false，"敌跟踪"永远不显示
+            tr[i] = trackingFlags.get(i);
         }
         return new RadarWarningMessage(b, d, t, in, tr);
     }
