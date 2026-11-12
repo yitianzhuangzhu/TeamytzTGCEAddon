@@ -152,10 +152,14 @@ public class RadarWarningProvider {
                 boolean radarActive = TurretSensors.activeSensors(turret)
                         .contains(TurretSensorType.RADAR);
                 double radarRange = TurretSensors.rangeOf(TurretSensorType.RADAR);
-                if (radarActive && dist <= Math.min(radarRange, MAX_RANGE)
+                // 0.53.1：**没电 / 红石不允许的炮塔不执行任何索敌**，自然也不该发出雷达信号
+                com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster master = turret.getMasterTile();
+                boolean powered = master != null && master.getEnergyStorage().getEnergyStored() > 0;
+                boolean redstoneOk = turret.isRedstoneAllowed();
+                if (radarActive && powered && redstoneOk
+                        && dist <= Math.min(radarRange, MAX_RANGE)
                         && turretEntity.canEntityBeSeen(player)) {
                     type = RadarWarningMessage.TYPE_RADAR;
-                    // 已经被该炮塔锁定 → "敌跟踪"（而不是"敌导弹"）
                     // 已被该炮塔锁定 → "敌跟踪"（EntityLiving 才有 getAttackTarget）
                     trackingFlag = turretEntity instanceof net.minecraft.entity.EntityLiving
                             && ((net.minecraft.entity.EntityLiving) turretEntity).getAttackTarget() == player;

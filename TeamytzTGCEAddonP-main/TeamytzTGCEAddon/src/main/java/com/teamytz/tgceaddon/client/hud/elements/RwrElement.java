@@ -24,9 +24,9 @@ import net.minecraft.client.renderer.GlStateManager;
 public class RwrElement implements HudElement {
 
     /** 告警盘半径（GUI 像素） */
-    private static final int RADIUS = 54;
+    private static final int RADIUS = 40;   // 0.53.1：圈缩小
     /** 左侧位置：圆心 x */
-    private static final int CENTER_X = 76;
+    private static final int CENTER_X = 66;
     /** RWR 最大接收距离（格） */
     private static final float MAX_RANGE = 500.0f;
     private static final int GREEN = 0xFF33FF66;
@@ -96,15 +96,11 @@ public class RwrElement implements HudElement {
 
             // 0.51.1：导弹标记也用同一个绿色，不再红/橙闪
             int color = GREEN;
-            // 标记点
-            drawFilledRect((int) mx - 1, (int) my - 1, 3, 3, color);
-            drawLine(mx - 3, my, mx + 3, my, color);
-            drawLine(mx, my - 3, mx, my + 3, color);
-
-            // 标签（RLD / MSL）画在标记右上方
+            // 0.53.1：不再画十字/方块标记 —— 直接以 RLD / MSL **文字**标位置（文字居中于该点）
             GlStateManager.enableTexture2D();
             String label = missile ? "MSL" : "RLD";
-            font.drawStringWithShadow(label, (float) (mx + 5), (float) (my - 4), color);
+            font.drawStringWithShadow(label,
+                    (float) (mx - font.getStringWidth(label) / 2.0F), (float) (my - 4), color);
             GlStateManager.disableTexture2D();
         }
 
@@ -131,9 +127,15 @@ public class RwrElement implements HudElement {
         GlStateManager.popMatrix();
     }
 
-    /** 用短线段逼近画圆 */
+    /** 用短线段逼近画圆；0.53.1 起画 3 圈（-1/0/+1）让线条更粗 */
     private static void drawCircle(int cx, int cy, int radius, int color) {
-        int segments = 72;
+        drawCircleThin(cx, cy, radius - 1, color);
+        drawCircleThin(cx, cy, radius, color);
+        drawCircleThin(cx, cy, radius + 1, color);
+    }
+
+    private static void drawCircleThin(int cx, int cy, int radius, int color) {
+        int segments = 96;
         double prevX = cx;
         double prevY = cy - radius;
         for (int i = 1; i <= segments; i++) {
