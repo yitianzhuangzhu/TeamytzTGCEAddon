@@ -401,6 +401,12 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
                 return null;
             }
         } else if (!master.hasRocketAmmo()) {
+            // 0.56.1：追踪正常却不开火时，最常见原因就是"基座弹药槽没有火箭弹"，
+            // 打一条限频日志，省得再靠猜。
+            if (TGCEAddon.DEBUG_IR && this.ticksExisted % 100 == 0) {
+                TGCEAddon.getLogger().info("[罗兰][开火] 无法发射：基座弹药槽里没有火箭弹（techguns:rocket）"
+                        + "，能量=" + master.getEnergyStorage().getEnergyStored());
+            }
             return null;
         }
         // 弹药与能量都充足:先消耗弹药再消耗能量
