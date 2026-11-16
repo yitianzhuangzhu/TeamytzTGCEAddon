@@ -45,19 +45,34 @@ public final class RadarTrack {
     /** 最近一次被照射的 tick */
     public long lastIlluminatedTick;
 
+    /** 最近一次压入采样的 tick（避免同一 tick 重复采样） */
+    public long lastSampleTick = Long.MIN_VALUE;
+
     public State state = State.TENTATIVE;
 
     /** 距离采样历史：每个元素 {水平距离, tick} */
     private final Deque<double[]> history = new ArrayDeque<>();
-    private static final int MAX_SAMPLES = 5;
+    private static final int MAX_SAMPLES = 8;
 
     public RadarTrack(EntityLivingBase entity) {
         this.entity = entity;
         this.entityId = entity.getEntityId();
     }
 
-    /** 波束中心扫过时压入一个采样并更新径向速度 */
+    /**
+     * 被波束照到（不一定压采样）。
+     *
+     * <p>0.55.1 修复：之前只有"波束中心掠过"才刷新 {@link #lastIlluminatedTick}，
+     * 于是刚建立、还没采样的航迹（lastIlluminatedTick = 0）会被 {@code decay()} 当过期立刻删掉，
+     * 表现为"笔直对着飞也不锁定、某些机动反而能锁"。</p>
+     */
+    public void markIlluminated(long now) {
+        this.lastIlluminatedTick = now;
+    }
+
+    /** 波束内压入一个采样并更新径向速度 */
     public void sample(double rangeH, long now) {
+        this.lastSampleTick = now;
         this.rangeH = rangeH;
         this.lastIlluminatedTick = now;
         this.samples++;

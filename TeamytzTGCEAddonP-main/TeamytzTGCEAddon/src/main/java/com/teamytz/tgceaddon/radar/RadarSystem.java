@@ -39,9 +39,9 @@ public final class RadarSystem {
     /** 一圈需要多少 tick（10°/tick → 36 tick = 1.8 秒） */
     public static final int TICKS_PER_REVOLUTION = (int) (360.0F / SPIN_DEG_PER_TICK);
     /** 波束半宽（度）：总宽度 30° */
-    public static final float BEAM_HALF_WIDTH_DEG = 15.0F;
+    public static final float BEAM_HALF_WIDTH_DEG = 20.0F;   // 0.55.1：30°→40°，提高对高速机动目标的照射时长
     /** 确认航迹所需的采样数（每次波束中心扫过算一个采样） */
-    public static final int CONFIRM_SAMPLES = 2;
+    public static final int CONFIRM_SAMPLES = 3;   // 波束内每 tick 采样后，3 个采样 = 0.15 秒即可确认
     /** 锁定所需的最小接近速度（格/tick）：0.15 = 3 格/秒 */
     public static final double MIN_CLOSING_SPEED = 0.15D;
     /** 漏扫几个"圈"后进入滑行 */
@@ -99,19 +99,17 @@ public final class RadarSystem {
             if (track == null) {
                 track = new RadarTrack(e);
                 this.tracks.put(track.entityId, track);
-                // 刚建立航迹这一次也算一个采样（波束中心掠过才算，这里用半宽的一半做门限）
-                if (delta <= SPIN_DEG_PER_TICK * 0.5F) {
-                    track.sample(rangeH, now);
-                }
-                track.azimuth = Math.toRadians(az);
-                track.elevation = Math.atan2(e.posY - owner.posY, rangeH);
-            } else {
-                track.azimuth = Math.toRadians(az);
-                track.elevation = Math.atan2(e.posY - owner.posY, rangeH);
-                // 只有波束**中心**掠过时才取样，保证每圈一个采样点
-                if (delta <= SPIN_DEG_PER_TICK * 0.5F && now > track.lastIlluminatedTick) {
-                    track.sample(rangeH, now);
-                }
+            }
+            // 0.55.1：只要在波束内就刷新"照射时间"，否则刚建立的航迹会被 decay() 当成过期删掉
+            track.markIlluminated(now);
+            track.azimuth = Math.toRadians(az);
+            track.elevation = Math.atan2(e.posY - owner.posY, rangeH);
+            track.rangeH = rangeH;
+            // 0.55.1：**波束内每 tick 采样**。原来只在"波束中心掠过"时采样，
+            // 每圈只有 1 个点，确认要 2 圈 ≈ 3.6 秒，对高速目标太迟钝；
+            // 现在一次掠过就能拿到 4~5 个点，0.2 秒内即可确认。
+            if (now != track.lastSampleTick) {
+                track.sample(rangeH, now);
             }
         }
         decay(now);

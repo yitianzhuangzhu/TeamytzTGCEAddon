@@ -772,7 +772,7 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
                             players++;
                         }
                     }
-                    TGCEAddon.getLogger().info("[罗兰][索敌] 扫描无目标 候选=" + candidates.size() + " 范围内玩家=" + players);
+                    TGCEAddon.getLogger().info("[罗兰][索敌] 雷达=" + this.turret.radar.describe(now) + " 候选=" + candidates.size() + " 范围内玩家=" + players);
                 }
             }
         }
