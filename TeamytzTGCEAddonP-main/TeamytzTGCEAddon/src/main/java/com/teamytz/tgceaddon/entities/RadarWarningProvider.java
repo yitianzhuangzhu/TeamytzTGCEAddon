@@ -151,15 +151,14 @@ public class RadarWarningProvider {
                 com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster m = roland.getMasterTile();
                 boolean working = m != null && m.getEnergyStorage().getEnergyStored() > 0
                         && roland.isRedstoneAllowed();
-                if (working && roland.radar.isIlluminated(player)) {
-                    // 这一 tick 波束正好扫到玩家
+                // 0.55.2：只要"在雷达上"就显示（航迹存在且最近 2 圈被扫到过）。
+                // 这样**远离雷达的玩家同样会收到告警**（建立航迹只要求被波束扫到，不要求接近）。
+                // 之前用 isIlluminated 当门槛，而它只在 4 tick 的照射窗口内为 true，
+                // 而 RWR 每 10 tick 才轮询一次 → 很难撞上 → 告警忽隐忽现。
+                if (working && roland.radar.hasContact(player, now)) {
                     type = RadarWarningMessage.TYPE_RADAR;
-                    trackingFlag = roland.radar.isLocked(player, now);
-                } else if (working && roland.radar.isLocked(player, now)
-                        && roland.getAttackTarget() == player) {
-                    // 这一圈没扫到但航迹仍锁定：保持"敌跟踪"显示
-                    type = RadarWarningMessage.TYPE_RADAR;
-                    trackingFlag = true;
+                    trackingFlag = roland.radar.isLocked(player, now)
+                            && roland.getAttackTarget() == player;
                 }
             }
 
@@ -196,10 +195,14 @@ public class RadarWarningProvider {
                 boolean radarGuided = cls.startsWith("RolandMissile");
                 boolean irGuided = cls.startsWith("IRMissile") || cls.contains("HeatSeek");
                 if (radarGuided && !irGuided) {
-                    type = RadarWarningMessage.TYPE_MISSILE;
                     Vec3d toPlayer = ppos.subtract(new Vec3d(e.posX, e.posY, e.posZ));
                     Vec3d vel = new Vec3d(e.motionX, e.motionY, e.motionZ);
-                    incoming = vel.dotProduct(toPlayer) > 0.0D || e.motionX == 0.0D;
+                    // 0.55.2：**只显示正在逼近的导弹**。已掠过/正在远离的导弹不再报"敌导弹"，
+                    // 否则导弹从你身边飞过之后 RWR 还会一直亮着。
+                    incoming = vel.dotProduct(toPlayer) > 0.0D;
+                    if (incoming) {
+                        type = RadarWarningMessage.TYPE_MISSILE;
+                    }
                 }
             }
 

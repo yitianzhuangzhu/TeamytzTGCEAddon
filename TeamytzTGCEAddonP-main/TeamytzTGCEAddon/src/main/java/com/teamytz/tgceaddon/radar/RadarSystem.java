@@ -163,6 +163,20 @@ public final class RadarSystem {
         return track.closingSpeed > MIN_CLOSING_SPEED;
     }
 
+    /**
+     * 是否"在雷达上"（0.55.2）：航迹存在且最近 {@link #COAST_REVOLUTIONS} 圈内被扫到过。
+     *
+     * <p>与 {@link #isIlluminated} 的区别：后者只在这一 tick 波束正好扫过时为 true（会闪），
+     * 前者用于"目标已被雷达发现并保持跟踪"——**远离雷达的目标同样成立**，
+     * 因为建立航迹只要求被波束扫到，不要求接近。</p>
+     */
+    public boolean hasContact(EntityLivingBase target, long now) {
+        RadarTrack track = this.tracks.get(target.getEntityId());
+        if (track == null || target.isDead) {
+            return false;
+        }
+        return (now - track.lastIlluminatedTick) <= (long) TICKS_PER_REVOLUTION * COAST_REVOLUTIONS;
+    }
     /** 所有可锁定的航迹（供索敌 AI 选目标） */
     public List<RadarTrack> lockableTracks(long now) {
         List<RadarTrack> out = new ArrayList<>();
@@ -192,17 +206,18 @@ public final class RadarSystem {
         return this.tracks.size();
     }
 
-    /** 调试用：当前航迹摘要 */
+    /** 调试用：航迹摘要（只统计，不逐条列 —— 世界里的怪有几百只，全列会把日志刷爆） */
     public String describe(long now) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("angle=").append(String.format("%.0f", this.angle)).append("°");
-        sb.append(" tracks=").append(this.tracks.size());
+        int tentative = 0, confirmed = 0, coasting = 0;
         for (RadarTrack t : this.tracks.values()) {
-            sb.append(" [").append(t.entity.getName())
-              .append(' ').append(t.state)
-              .append(" v=").append(String.format("%.2f", t.closingSpeed))
-              .append(" r=").append(String.format("%.0f", t.rangeH)).append(']');
+            switch (t.state) {
+                case CONFIRMED: confirmed++; break;
+                case COASTING:  coasting++;  break;
+                case TENTATIVE: tentative++; break;
+                default: break;
+            }
         }
-        return sb.toString();
+        return String.format("angle=%.0f° tracks=%d(T%d/C%d/Cst%d)",
+                this.angle, this.tracks.size(), tentative, confirmed, coasting);
     }
 }
