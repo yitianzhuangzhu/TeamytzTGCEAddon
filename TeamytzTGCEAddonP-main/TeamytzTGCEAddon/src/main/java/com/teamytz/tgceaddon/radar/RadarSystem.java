@@ -44,6 +44,8 @@ public final class RadarSystem {
     public static final int CONFIRM_SAMPLES = 3;   // 波束内每 tick 采样后，3 个采样 = 0.15 秒即可确认
     /** 锁定所需的最小接近速度（格/tick）：0.15 = 3 格/秒 */
     public static final double MIN_CLOSING_SPEED = 0.15D;
+    /** 已确认航迹的**保持锁定**门槛（滞回）：只要没有明显远离即可继续锁定（0.56.0） */
+    public static final double HOLD_CLOSING_SPEED = -0.05D;
     /** 漏扫几个"圈"后进入滑行 */
     public static final int COAST_REVOLUTIONS = 2;
     /** 漏扫几个"圈"后判定丢失 */
@@ -160,7 +162,14 @@ public final class RadarSystem {
         if (target.isDead || !TurretSensors.isAirTarget(target.world, target)) {
             return false;
         }
-        return track.closingSpeed > MIN_CLOSING_SPEED;
+        // 0.56.0 滞回：**首次确认**要求真正大于 3 格/秒；一旦 CONFIRMED，
+        // 只要没有明显远离（> HOLD_CLOSING_SPEED）就保持锁定。
+        // 飞掠时径向速度必然在 0 附近穿过，用同一门槛会反复掉锁/重锁。
+        double threshold = (track.state == RadarTrack.State.CONFIRMED
+                || track.state == RadarTrack.State.COASTING)
+                ? HOLD_CLOSING_SPEED
+                : MIN_CLOSING_SPEED;
+        return track.closingSpeed > threshold;
     }
 
     /**

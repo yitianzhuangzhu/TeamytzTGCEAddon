@@ -72,6 +72,13 @@ public final class RadarTrack {
 
     /** 波束内压入一个采样并更新径向速度 */
     public void sample(double rangeH, long now) {
+        // 0.56.0：距上次采样已过大半圈 → 这是**新的一次掠过**，清空历史。
+        // 否则"上一圈的接近段"与"这一圈的远离段"混在一起，最小二乘斜率被拉平，
+        // 表现为飞掠时一会儿锁定一会儿丢失。
+        if (this.lastSampleTick != Long.MIN_VALUE
+                && now - this.lastSampleTick > RadarSystem.TICKS_PER_REVOLUTION / 2) {
+            this.history.clear();
+        }
         this.lastSampleTick = now;
         this.rangeH = rangeH;
         this.lastIlluminatedTick = now;
@@ -80,7 +87,9 @@ public final class RadarTrack {
         while (this.history.size() > MAX_SAMPLES) {
             this.history.removeFirst();
         }
-        this.closingSpeed = computeClosingSpeed();
+        double instant = computeClosingSpeed();
+        // 0.56.0：EMA 平滑（0.5/0.5），避免单次掠过里 1~2 个采样就把速度拉到 0
+        this.closingSpeed = (this.samples <= 1) ? instant : (this.closingSpeed * 0.5D + instant * 0.5D);
         if (this.samples >= RadarSystem.CONFIRM_SAMPLES && this.closingSpeed > RadarSystem.MIN_CLOSING_SPEED) {
             this.state = State.CONFIRMED;
         }
