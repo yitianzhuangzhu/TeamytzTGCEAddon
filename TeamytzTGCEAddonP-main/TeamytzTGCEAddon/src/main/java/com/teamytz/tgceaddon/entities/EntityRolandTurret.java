@@ -112,6 +112,9 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
     private float turretYaw = 0.0F;
     /** 服务端雷达旋转角(度,累计) */
     private float radarAngle = 0.0F;
+    /** 波束扫描雷达（0.55.0）：天线角度、候选缓存、航迹表、照射/锁定判定都在这里 */
+    public final com.teamytz.tgceaddon.radar.RadarSystem radar =
+            new com.teamytz.tgceaddon.radar.RadarSystem();
     /** 当前在飞导弹(服务端:同一时间仅一发) */
     private Entity activeMissile = null;
     /** 下一发可用 tick 计数(服务端) */
@@ -196,9 +199,13 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
         boolean hasPower = master.getEnergyStorage().getEnergyStored() > 0;
         boolean redstoneOk = isRedstoneAllowed();
 
-        // ===== 雷达旋转:有电且开机 → 顺时针旋转 =====
-        if (hasPower && redstoneOk) {
-            this.radarAngle = (this.radarAngle + RADAR_SPIN_SPEED) % 360.0F;
+        // ===== 雷达（0.55.0）：波束扫描 + 航迹 =====
+        // 天线角度由 RadarSystem 推进（转速与动画一致：10°/tick，一圈 36 tick ≈ 1.8 秒），
+        // 所以"天线指哪、波束就扫哪"，照射判定和动画严格同步。
+        if (!this.world.isRemote) {
+            this.radar.tick(this.world, this, hasPower && redstoneOk,
+                    TurretSensors.rangeOf(TurretSensorType.RADAR));
+            this.radarAngle = this.radar.getAngle();
         }
         this.dataManager.set(RADAR_ANGLE, this.radarAngle);
 
@@ -594,6 +601,18 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
             if (target == null) {
                 return;
             }
+            // 0.55.0：**开火前复查雷达锁定**（已确认航迹 + 接近速度达标 + 空中）。
+            // 之前只在索敌 AI 判一次，锁定之后悬停/贴地也照打。
+            long radarNow = this.turret.world.getTotalWorldTime();
+            if (!this.turret.radar.isLocked(target, radarNow)) {
+                if (TGCEAddon.DEBUG_IR) {
+                    TGCEAddon.getLogger().info("[罗兰][开火] 放弃目标(雷达失去锁定) target="
+                            + target.getName() + " " + this.turret.radar.describe(radarNow));
+                }
+                this.turret.setAttackTarget(null);
+                resetFireState();
+                return;
+            }
             // 诊断(每 5 tick):开火 AI 是否真的看到目标、目标状态如何
             if (TGCEAddon.DEBUG_IR && this.turret.ticksExisted % 5 == 0) {
                 TGCEAddon.getLogger().info("[罗兰][开火] 看到目标=" + target.getName()
@@ -714,9 +733,11 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
             EntityLivingBase current = this.turret.getAttackTarget();
             long now = this.turret.world.getTotalWorldTime();
             if (current != null && !current.isDead) {
-                // 已有目标：雷达必须仍能探测到（空中目标 + 有接近率），否则放弃重新扫
-                if (TurretSensors.canDetectAny(this.turret, this.turret, current, now)) {
-                    return; // 已有目标,维持锁定(有效性由开火 AI 检查)
+                // 0.55.0：已有目标 → 雷达航迹必须**仍处于锁定状态**（已确认 + 接近速度达标 + 空中）。
+                // 不再用 canDetectAny：那个会被永远存在的 VISUAL 兜底，导致雷达规则形同虚设
+                //（悬停/贴地也能"被看见"从而维持锁定）。
+                if (this.turret.radar.isLocked(current, now)) {
+                    return;
                 }
                 this.turret.setAttackTarget(null);
             }
@@ -727,9 +748,16 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
                     this.turret.posX + range, this.turret.posY + range, this.turret.posZ + range);
             List<EntityLivingBase> candidates = this.turret.world.getEntitiesWithinAABB(EntityLivingBase.class, box,
                     e -> e != null && e.isEntityAlive() && isValidTarget(e));
-            TurretSensorScan scan = TurretSensors.scan(this.turret, this.turret, candidates, now);
-            EntityLivingBase best = TurretTargetSelector.pick(this.turret, scan,
-                    this.turret.getAttackTarget(), ATTACK_RANGE);
+            // 0.55.0：从**雷达航迹**里挑目标（航迹已按"空中 + 接近速度"过滤），而不是全量空间查询
+            EntityLivingBase best = null;
+            for (com.teamytz.tgceaddon.radar.RadarTrack trk : this.turret.radar.lockableTracks(now)) {
+                if (trk.entity == null || !isValidTarget(trk.entity) || trk.rangeH > ATTACK_RANGE) {
+                    continue;
+                }
+                if (best == null || trk.entity.getDistanceSq(this.turret) < best.getDistanceSq(this.turret)) {
+                    best = trk.entity;
+                }
+            }
             double bestDist = best != null ? best.getDistanceSq(this.turret) : Double.MAX_VALUE;
             this.turret.setAttackTarget(best);
             // 索敌诊断(限频):锁定/无目标时输出,验证索敌 AI 是否运行、玩家是否在扫描范围内被看见
@@ -744,7 +772,7 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
                             players++;
                         }
                     }
-                    TGCEAddon.getLogger().info("[罗兰][索敌] 扫描无目标 候选=" + candidates.size() + " 感知=" + scan.describe() + " 范围内玩家=" + players);
+                    TGCEAddon.getLogger().info("[罗兰][索敌] 扫描无目标 候选=" + candidates.size() + " 范围内玩家=" + players);
                 }
             }
         }

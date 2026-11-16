@@ -145,11 +145,29 @@ public class RadarWarningProvider {
             boolean incoming = false;
             boolean trackingFlag = false;
 
-            // ===== 雷达照射（0.52.0：**不能穿方块**）=====
+            // ===== 0.55.0：带**波束扫描雷达**的炮塔（罗兰）→ 直接读它的雷达照射/航迹 =====
+            if (e instanceof EntityRolandTurret) {
+                EntityRolandTurret roland = (EntityRolandTurret) e;
+                com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster m = roland.getMasterTile();
+                boolean working = m != null && m.getEnergyStorage().getEnergyStored() > 0
+                        && roland.isRedstoneAllowed();
+                if (working && roland.radar.isIlluminated(player)) {
+                    // 这一 tick 波束正好扫到玩家
+                    type = RadarWarningMessage.TYPE_RADAR;
+                    trackingFlag = roland.radar.isLocked(player, now);
+                } else if (working && roland.radar.isLocked(player, now)
+                        && roland.getAttackTarget() == player) {
+                    // 这一圈没扫到但航迹仍锁定：保持"敌跟踪"显示
+                    type = RadarWarningMessage.TYPE_RADAR;
+                    trackingFlag = true;
+                }
+            }
+
+            // ===== 雷达照射（旧路径：装了雷达模块的普通炮塔）=====
             // 雷达本质上是"探测距离更远的大号视觉"：不隐身、但**必须视线可达**。
             // 这里也不能用 TurretSensors.canDetect(RADAR,...)（那是索敌规则，要求空中目标+接近率，
             // 站地上的玩家永远不满足），只用"雷达在工作 + 在雷达作用距离内 + 视线可达"。
-            if (e instanceof ITurretEntity && e instanceof EntityLivingBase) {
+            if (type < 0 && e instanceof ITurretEntity && e instanceof EntityLivingBase) {
                 ITurretEntity turret = (ITurretEntity) e;
                 EntityLivingBase turretEntity = (EntityLivingBase) e;
                 boolean radarActive = TurretSensors.activeSensors(turret)
