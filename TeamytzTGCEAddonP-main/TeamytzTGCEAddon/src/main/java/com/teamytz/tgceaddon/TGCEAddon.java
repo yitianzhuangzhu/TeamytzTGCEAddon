@@ -36,7 +36,7 @@ public class TGCEAddon
 {
     public static final String MODID = "tgceaddon";
     public static final String NAME = "Tech Guns Community Edition Addon";
-    public static final String VERSION = "0.56.2";
+    public static final String VERSION = "0.57.0";
 
     /** 红外系统调试日志开关(true=输出 [IR] 前缀日志,便于验证锁定/追踪) */
     public static final boolean DEBUG_IR = true;
@@ -55,6 +55,9 @@ public class TGCEAddon
     {
         logger = event.getModLog();
         logger.info("TGCEAddon 开始预初始化...");
+
+        // GeckoLib 初始化（v2 重建）：必须在任何 GeckoLib 模型加载前调用，否则渲染实体崩溃
+        software.bernie.geckolib3.GeckoLib.initialize();
 
         // 加载配置文件(config/tgceaddon.cfg)
         com.teamytz.tgceaddon.config.ConfigHandler.init(event);

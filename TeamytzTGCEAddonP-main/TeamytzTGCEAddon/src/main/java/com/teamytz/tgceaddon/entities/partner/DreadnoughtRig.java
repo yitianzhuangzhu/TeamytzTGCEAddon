@@ -1,0 +1,100 @@
+package com.teamytz.tgceaddon.entities.partner;
+
+/**
+ * 无畏机甲伙伴 —— 单一事实源（v2 重建，PLAN.md §3）。
+ *
+ * <p>所有与模型几何、符号约定、射界、武器参数相关的"魔数"只在这里定义，
+ * 模型渲染（客户端）与弹道计算（服务端）引用同一常量，禁止散落各处。</p>
+ *
+ * <p>【改动规则】改模型（枢轴/枪口位置/贴图）必须同步这里并重新跑 M2 验收。</p>
+ */
+public final class DreadnoughtRig {
+
+    private DreadnoughtRig() {
+    }
+
+    // ==================== 资源路径 ====================
+    public static final String GEO_LOCATION = "geo/dreadnought.geo.json";
+    public static final String ANIMATION_LOCATION = "animations/dreadnought.animation.json";
+    public static final String TEXTURE_LOCATION = "textures/entity/dreadnought.png";
+
+    // ==================== 动画名（保留 Blockbench 导出原样，不做前缀剥离） ====================
+    /** M1 只用这两个；M6 再接入三段式全量 */
+    public static final String ANIM_IDLE = "animation.idle";
+    public static final String ANIM_WALK = "animation.walk";
+    public static final String ANIM_WALK_START = "animation.walk_start";
+    public static final String ANIM_WALK_STOP = "animation.walk_stop";
+    public static final String ANIM_TURN = "animation.turn";
+    public static final String ANIM_TURN_STEP = "animation.turn_step";
+    public static final String ANIM_SPIN_UP = "animation.spin_up";
+    public static final String ANIM_MAIN_GUN_FIRE = "animation.main_gun_fire";
+    public static final String ANIM_SPIN_DOWN = "animation.spin_down";
+
+    // ==================== 骨骼名（等新模型导出后核对） ====================
+    public static final String BONE_MAIN = "main";
+    public static final String BONE_BODY = "body";
+    public static final String BONE_ARM_L = "arm_l";
+    public static final String BONE_ARM_R = "arm_r";
+    public static final String BONE_MINIGUN = "arm_minigun";
+
+    // ==================== 模型几何（模型单位，改模型必须同步） ====================
+    /** 转管机枪枪口 */
+    public static final double[] MUZZLE_GUN = {-31.0D, 32.0D, -41.0D};
+    /** 火焰喷射器枪口 */
+    public static final double[] MUZZLE_FLAME = {31.0D, 24.0D, 4.0D};
+    /** 四连火箭发射器出口 */
+    public static final double[] MUZZLE_ROCKET = {0.0D, 72.0D, 14.0D};
+    /** 躯干旋转中心（与 body 骨骼 pivot 一致） */
+    public static final double[] PIVOT_BODY = {0.0D, 46.0D, 0.0D};
+    /** 机枪俯仰枢轴（与 arm_minigun 骨骼 pivot 一致） */
+    public static final double[] PIVOT_MINIGUN = {-17.0D, 53.5D, 11.0D};
+    /** 左臂俯仰枢轴（与 arm_l 骨骼 pivot 一致） */
+    public static final double[] PIVOT_ARM_L = {30.0D, 47.0D, 1.0D};
+
+    // ==================== 符号与单位约定（渲染与弹道必须同号同单位） ====================
+    /** 模型 body.rotY = toRadians(TORSO_SIGN * (aimYaw - rotationYaw))；弧度单位 */
+    public static final float TORSO_SIGN = 1.0F;
+    /** 模型 rotX = toRadians(PITCH_SIGN * aimPitch)；正 pitch = 抬 */
+    public static final float PITCH_SIGN = -1.0F;
+    /** 模型正面 = -Z（Blockbench 实体模型约定） */
+    public static final double MODEL_YAW_FWD = -1.0D;
+
+    // ==================== 射界 / 转速 ====================
+    /** 上半身射界（基本无限） */
+    public static final float TORSO_LIMIT = 179.0F;
+    /** 仰角上限（无机械限位，89 避免 atan2 退化） */
+    public static final float PITCH_LIMIT = 89.0F;
+    /** 下半身转速（仅移动时使用，°/tick） */
+    public static final float BODY_TURN_SPEED = 1.0F;
+    /** 无目标时上半身回正速度（°/tick） */
+    public static final float RETURN_SPEED = 8.0F;
+    /** 开火方位容差（°） */
+    public static final float AIM_YAW_TOL = 6.0F;
+    /** 开火仰角容差（°） */
+    public static final float AIM_PITCH_TOL = 8.0F;
+
+    // ==================== 武器参数（0.77 定稿） ====================
+    public static final int GATLING_INTERVAL = 2;
+    public static final float GATLING_DAMAGE = 15.0F;
+    public static final double FLAME_RANGE = 10.0D;
+    public static final double ROCKET_MIN_RANGE = 30.0D;
+    public static final float ROCKET_DAMAGE = 40.0F;
+    public static final int ROCKET_COOLDOWN = 120;
+
+    // ==================== 火焰喷射器左臂抬起 ====================
+    public static final float FLAME_RAISE_DEG = 62.0F;
+    public static final float FLAME_RAISE_SIGN = 1.0F;
+    public static final float FLAME_RAISE_SMOOTH = 0.25F;
+
+    // ==================== 行为参数 ====================
+    /** 跟随启动距离（格） */
+    public static final double FOLLOW_START = 6.0D;
+    /** 索敌半径（格） */
+    public static final double TARGET_RANGE = 32.0D;
+    /** 目标粘滞（tick） */
+    public static final int TARGET_GRACE = 40;
+    /** 移动判定滞回（tick） */
+    public static final int MOVE_HOLD_TICKS = 8;
+    /** 火焰喷射器离开关闭的滞回（格） */
+    public static final double FLAME_OFF_RANGE = 12.0D;
+}

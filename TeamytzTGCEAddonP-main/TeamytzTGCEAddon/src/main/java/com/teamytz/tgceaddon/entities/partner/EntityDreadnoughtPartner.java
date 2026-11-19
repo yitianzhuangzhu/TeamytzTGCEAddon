@@ -1,0 +1,348 @@
+package com.teamytz.tgceaddon.entities.partner;
+
+import com.teamytz.tgceaddon.TGCEAddon;
+import com.teamytz.tgceaddon.init.ModItems;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.datasync.DataParameter;
+import net.minecraft.network.datasync.DataSerializers;
+import net.minecraft.network.datasync.EntityDataManager;
+import net.minecraft.util.DamageSource;
+import net.minecraft.util.EnumHand;
+import net.minecraft.world.World;
+import software.bernie.geckolib3.core.IAnimatable;
+import software.bernie.geckolib3.core.IAnimationTickable;
+import software.bernie.geckolib3.core.PlayState;
+import software.bernie.geckolib3.core.builder.AnimationBuilder;
+import software.bernie.geckolib3.core.controller.AnimationController;
+import software.bernie.geckolib3.core.event.predicate.AnimationEvent;
+import software.bernie.geckolib3.core.manager.AnimationData;
+import software.bernie.geckolib3.core.manager.AnimationFactory;
+
+import java.util.UUID;
+
+/**
+ * 无畏机甲伙伴（v2 重建，M1 骨架）。
+ *
+ * <p>实体只做装配：数据同步、交互、生命周期。行为逻辑拆在
+ * {@link PartnerAnimator}（动画状态机）、{@link PartnerLowerBody}（M3）、
+ * {@link PartnerAim}（M2）、{@link PartnerWeapons}（M4+）。</p>
+ *
+ * <h3>M1 范围</h3>
+ * <ul>
+ *   <li>召唤 / 收回（召唤器右键方块生成，手持召唤器 Shift+右键收回）</li>
+ *   <li>跟随 / 留守（Shift+右键切换）</li>
+ *   <li>idle / walk 动画（移动滞回 8 tick）</li>
+ *   <li>下半身仅移动时转向（M3 细化）</li>
+ * </ul>
+ */
+public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreature
+        implements IAnimatable, IAnimationTickable {
+
+    // ==================== 同步数据 ====================
+    public static final int MODE_FOLLOW = 0;
+    public static final int MODE_STAY = 1;
+
+    private static final DataParameter<Integer> DATA_MOVE_ANIM = EntityDataManager.createKey(
+            EntityDreadnoughtPartner.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> DATA_COMBAT_ANIM = EntityDataManager.createKey(
+            EntityDreadnoughtPartner.class, DataSerializers.VARINT);
+    private static final DataParameter<Float> DATA_AIM_YAW = EntityDataManager.createKey(
+            EntityDreadnoughtPartner.class, DataSerializers.FLOAT);
+    private static final DataParameter<Float> DATA_AIM_PITCH = EntityDataManager.createKey(
+            EntityDreadnoughtPartner.class, DataSerializers.FLOAT);
+    private static final DataParameter<Boolean> DATA_FLAME_ACTIVE = EntityDataManager.createKey(
+            EntityDreadnoughtPartner.class, DataSerializers.BOOLEAN);
+
+    private final AnimationFactory factory = new AnimationFactory(this);
+    private final PartnerAnimator animator = new PartnerAnimator(this);
+
+    private int mode = MODE_FOLLOW;
+    private UUID ownerId;
+    private double prevPosX;
+    private double prevPosZ;
+    /** 移动滞回计数（PartnerAnimator 读写，包内可见） */
+    int movingHoldTicks;
+
+    // M2/M4 占位：瞄准与武器模块接入点
+    public float aimYaw = 0.0F;
+    public float aimPitch = 0.0F;
+    public boolean flameActive = false;
+
+    public EntityDreadnoughtPartner(World world) {
+        super(world);
+        this.setSize(2.6F, 4.2F);
+        this.experienceValue = 0;
+    }
+
+    public EntityDreadnoughtPartner(World world, EntityPlayer owner) {
+        this(world);
+        this.ownerId = owner.getUniqueID();
+        this.setPosition(owner.posX, owner.posY, owner.posZ);
+        this.rotationYaw = owner.rotationYaw;
+        this.prevPosX = owner.posX;
+        this.prevPosZ = owner.posZ;
+    }
+
+    // ==================== 注册 ====================
+
+    @Override
+    protected void entityInit() {
+        super.entityInit();
+        this.dataManager.register(DATA_MOVE_ANIM, PartnerAnimator.ANIM_IDLE);
+        this.dataManager.register(DATA_COMBAT_ANIM, PartnerAnimator.ANIM_IDLE);
+        this.dataManager.register(DATA_AIM_YAW, 0.0F);
+        this.dataManager.register(DATA_AIM_PITCH, 0.0F);
+        this.dataManager.register(DATA_FLAME_ACTIVE, false);
+    }
+
+    @Override
+    protected void initEntityAI() {
+        // v2：不挂 EntityAIWander / EntityAILookIdle（它们会改写 rotationYaw，是上轮"身体自转"的元凶）。
+        // 移动由 onUpdate 里对 owner 的导航完成，朝向由 PartnerLowerBody 统一控制。
+    }
+
+    @Override
+    protected void applyEntityAttributes() {
+        super.applyEntityAttributes();
+        this.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(300.0D);
+        this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.12D);
+        this.getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0D);
+        this.getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(DreadnoughtRig.TARGET_RANGE);
+    }
+
+    // ===================== 动画 =====================
+
+    @Override
+    public void registerControllers(AnimationData data) {
+        data.addAnimationController(new AnimationController<>(this, "movement", 3, this::movementPredicate));
+        data.addAnimationController(new AnimationController<>(this, "combat", 0, this::combatPredicate));
+    }
+
+    /** M1：移动通道只有 idle / walk；三段式在 M6 接入 */
+    private <E extends IAnimatable> PlayState movementPredicate(AnimationEvent<E> event) {
+        AnimationController<?> c = event.getController();
+        if (this.getMoveAnim() == PartnerAnimator.ANIM_WALK) {
+            c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_WALK));
+        } else {
+            c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_IDLE));
+        }
+        return PlayState.CONTINUE;
+    }
+
+    /** M1：战斗通道空转（M4 武器、M6 动画接入） */
+    private <E extends IAnimatable> PlayState combatPredicate(AnimationEvent<E> event) {
+        return PlayState.STOP;
+    }
+
+    @Override
+    public AnimationFactory getFactory() {
+        return this.factory;
+    }
+
+    @Override
+    public int tickTimer() {
+        // 双端都推进：客户端用它驱动 GeckoLib 动画时钟（上轮"动画不播"的根因）
+        return this.ticksExisted;
+    }
+
+    @Override
+    public void tick() {
+    }
+
+    // ===================== 同步访问器 =====================
+
+    public int getMoveAnim() {
+        return this.dataManager.get(DATA_MOVE_ANIM);
+    }
+
+    public int getCombatAnim() {
+        return this.dataManager.get(DATA_COMBAT_ANIM);
+    }
+
+    public void syncMoveAnim(int state) {
+        if (!this.world.isRemote && this.dataManager.get(DATA_MOVE_ANIM) != state) {
+            this.dataManager.set(DATA_MOVE_ANIM, state);
+        }
+    }
+
+    public void syncCombatAnim(int state) {
+        if (!this.world.isRemote && this.dataManager.get(DATA_COMBAT_ANIM) != state) {
+            this.dataManager.set(DATA_COMBAT_ANIM, state);
+        }
+    }
+
+    /** 上半身绝对世界方位（度） */
+    public float getAimYaw() {
+        return this.dataManager.get(DATA_AIM_YAW);
+    }
+
+    /** 仰角（正 = 抬） */
+    public float getAimPitch() {
+        return this.dataManager.get(DATA_AIM_PITCH);
+    }
+
+    public boolean isFlameActive() {
+        return this.dataManager.get(DATA_FLAME_ACTIVE);
+    }
+
+    public void syncAim(float yaw, float pitch, boolean flame) {
+        if (this.world.isRemote) {
+            return;
+        }
+        this.dataManager.set(DATA_AIM_YAW, yaw);
+        this.dataManager.set(DATA_AIM_PITCH, pitch);
+        this.dataManager.set(DATA_FLAME_ACTIVE, flame);
+    }
+
+    // ===================== 每 tick =====================
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (this.world.isRemote) {
+            return;
+        }
+
+        EntityPlayer owner = this.getOwner();
+
+        // M1：跟随导航（不传送）。下半身转向逻辑 M3 由 PartnerLowerBody 接手。
+        if (this.mode == MODE_FOLLOW && owner != null) {
+            double dist = this.getDistance(owner);
+            if (dist > DreadnoughtRig.FOLLOW_START) {
+                this.getNavigator().tryMoveToEntityLiving(owner, 1.0D);
+            } else {
+                this.getNavigator().clearPath();
+            }
+        } else {
+            this.getNavigator().clearPath();
+        }
+
+        // 动画状态机（M1 简版：idle/walk）
+        this.animator.tick(this.prevPosX, this.prevPosZ);
+        this.prevPosX = this.posX;
+        this.prevPosZ = this.posZ;
+
+        // M1 占位：瞄准归零（M2 由 PartnerAim 接管），保证待机与下半身同向
+        this.syncAim(0.0F, 0.0F, false);
+    }
+
+    // ===================== 交互 =====================
+
+    @Override
+    public boolean processInteract(EntityPlayer player, EnumHand hand) {
+        if (this.world.isRemote) {
+            return super.processInteract(player, hand);
+        }
+        boolean isOwner = this.ownerId != null && this.ownerId.equals(player.getUniqueID());
+        if (!isOwner) {
+            return true;
+        }
+        ItemStack held = player.getHeldItem(hand);
+        // 手持召唤器 Shift+右键 → 收回
+        if (player.isSneaking() && !held.isEmpty() && held.getItem() == ModItems.dreadnoughtPartner) {
+            this.clearHunters();
+            this.setDead();
+            ItemStack captured = new ItemStack(ModItems.dreadnoughtPartner);
+            if (!player.inventory.addItemStackToInventory(captured)) {
+                player.dropItem(captured, false);
+            }
+            return true;
+        }
+        // Shift+右键 → 切换跟随/留守
+        if (player.isSneaking()) {
+            this.mode = (this.mode == MODE_FOLLOW) ? MODE_STAY : MODE_FOLLOW;
+            if (player instanceof EntityPlayerMP) {
+                String key = this.mode == MODE_FOLLOW
+                        ? "item.tgceaddon.dreadnought.mode.follow"
+                        : "item.tgceaddon.dreadnought.mode.stay";
+                com.teamytz.tgceaddon.network.PacketHandler.sendTo(
+                        new com.teamytz.tgceaddon.network.PartnerHintMessage(key, 2500),
+                        (EntityPlayerMP) player);
+            }
+            return true;
+        }
+        return super.processInteract(player, hand);
+    }
+
+    /** 收回/死亡前清掉认我为目标的生物（科技枪 NPC 对消失目标 NPE 的兼容，上轮已验证） */
+    private void clearHunters() {
+        if (this.world == null || this.world.isRemote) {
+            return;
+        }
+        for (net.minecraft.entity.Entity e : new java.util.ArrayList<>(this.world.loadedEntityList)) {
+            if (e instanceof net.minecraft.entity.EntityLiving) {
+                net.minecraft.entity.EntityLiving living = (net.minecraft.entity.EntityLiving) e;
+                if (living.getAttackTarget() == this) {
+                    living.setAttackTarget(null);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void onDeath(DamageSource cause) {
+        this.clearHunters();
+        super.onDeath(cause);
+    }
+
+    // ===================== 数据 =====================
+
+    public int getMode() {
+        return this.mode;
+    }
+
+    public EntityPlayer getOwner() {
+        if (this.ownerId == null || this.world == null) {
+            return null;
+        }
+        for (EntityPlayer p : this.world.playerEntities) {
+            if (p.getUniqueID().equals(this.ownerId)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public void writeEntityToNBT(NBTTagCompound tag) {
+        super.writeEntityToNBT(tag);
+        tag.setInteger("PartnerMode", this.mode);
+        tag.setString("PartnerOwner", this.ownerId == null ? "" : this.ownerId.toString());
+    }
+
+    @Override
+    public void readEntityFromNBT(NBTTagCompound tag) {
+        super.readEntityFromNBT(tag);
+        this.mode = tag.getInteger("PartnerMode");
+        String owner = tag.getString("PartnerOwner");
+        if (!owner.isEmpty()) {
+            try {
+                this.ownerId = UUID.fromString(owner);
+            } catch (IllegalArgumentException ignored) {
+                this.ownerId = null;
+            }
+        }
+    }
+
+    @Override
+    protected boolean canDespawn() {
+        return false;
+    }
+
+    @Override
+    public boolean attackEntityFrom(DamageSource source, float amount) {
+        // 免疫主人伤害 / 摔落
+        if (source.getTrueSource() != null && this.ownerId != null
+                && this.ownerId.equals(source.getTrueSource().getUniqueID())) {
+            return false;
+        }
+        if (source == DamageSource.FALL) {
+            return false;
+        }
+        return super.attackEntityFrom(source, amount);
+    }
+}

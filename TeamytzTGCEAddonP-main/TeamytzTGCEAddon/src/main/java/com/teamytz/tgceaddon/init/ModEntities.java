@@ -52,6 +52,18 @@ public class ModEntities
 
         TGCEAddon.getLogger().info("bolt_projectile 实体注册完成");
 
+        // 无畏机甲伙伴（v2 重建 M1）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "dreadnought_partner"),
+            com.teamytz.tgceaddon.entities.partner.EntityDreadnoughtPartner.class,
+            "dreadnought_partner",
+            3050,
+            TGCEAddon.MODID,
+            128,
+            3,
+            true
+        );
+
         // BMPT 炮塔实体（由炮塔控制器卡片槽生成，显示在炮塔底座上方）
         EntityRegistry.registerModEntity(
             new ResourceLocation(TGCEAddon.MODID, "bmpt_turret"),

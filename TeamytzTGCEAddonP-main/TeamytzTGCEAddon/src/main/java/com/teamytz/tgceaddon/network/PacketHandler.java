@@ -42,6 +42,8 @@ public class PacketHandler
         network.registerMessage(HMDStateMessage.Handler.class, HMDStateMessage.class, discriminator++, Side.CLIENT);
         // RWR 雷达告警（服务端 → 客户端，0.51.0）
         network.registerMessage(RadarWarningMessage.Handler.class, RadarWarningMessage.class, discriminator++, Side.CLIENT);
+        // 伙伴模式提示（v2 重建）：切换跟随/留守后的 HUD 文字
+        network.registerMessage(PartnerHintMessage.Handler.class, PartnerHintMessage.class, discriminator++, Side.CLIENT);
     }
 
     public static void sendToServer(IMessage message)

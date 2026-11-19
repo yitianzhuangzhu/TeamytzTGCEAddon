@@ -104,6 +104,8 @@ public class ModItems
     public static Item headTracker;
     // RWR 天线（0.51.0）：雷达告警接收机，依赖头瞄模块
     public static Item rwrAntenna;
+    // 无畏机甲召唤器（v2 重建）
+    public static Item dreadnoughtPartner;
 
     public static void init()
     {
@@ -177,6 +179,7 @@ public class ModItems
         // 注册头瞄控制器(0.33.0):Baubles 头部槽饰品
         headTracker = registerItem(new com.teamytz.tgceaddon.item.ItemHeadTracker("head_tracker"));
         rwrAntenna = registerItem(new com.teamytz.tgceaddon.item.ItemRWR(com.teamytz.tgceaddon.item.ItemRWR.NAME));
+        dreadnoughtPartner = registerItem(new com.teamytz.tgceaddon.item.ItemDreadnoughtPartner());
     }
 
     @SubscribeEvent
@@ -284,6 +287,11 @@ public class ModItems
             else if (item instanceof ItemIRLauncher)
             {
                 ((ItemIRLauncher) item).registerModel();
+            }
+            else if (item instanceof com.teamytz.tgceaddon.item.ItemDreadnoughtPartner)
+            {
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":dreadnought_partner", "inventory"));
             }
             else if (item instanceof com.teamytz.tgceaddon.item.ItemRWR)
             {

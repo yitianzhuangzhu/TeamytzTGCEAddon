@@ -204,6 +204,11 @@ public class ClientProxy extends CommonProxy
         RenderingRegistry.registerEntityRenderingHandler(ModeBeamProjectile.class,
                 com.teamytz.tgceaddon.client.render.entities.RenderModeBeam::new);
 
+        // 无畏机甲伙伴（v2 重建 M1）：GeckoLib 动画渲染器
+        RenderingRegistry.registerEntityRenderingHandler(
+                com.teamytz.tgceaddon.entities.partner.EntityDreadnoughtPartner.class,
+                com.teamytz.tgceaddon.client.render.entity.DreadnoughtRenderer::new);
+
         TGCEAddon.getLogger().info("实体渲染器注册完成");
     }
 

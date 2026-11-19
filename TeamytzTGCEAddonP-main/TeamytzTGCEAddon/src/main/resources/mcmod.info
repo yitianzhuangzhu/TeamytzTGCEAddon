@@ -11,6 +11,6 @@
   "credits": "Thanks to the Tech Guns team for creating the original mod",
   "logoFile": "",
   "screenshots": [],
-  "dependencies": ["required-after:techguns"]
+  "dependencies": ["required-after:techguns", "required-after:geckolib3"]
 }
 ]
