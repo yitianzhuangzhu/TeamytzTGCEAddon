@@ -137,7 +137,8 @@ item.tgceaddon.rwr_antenna.tip2=需要同时佩戴头瞄模块才工作（饰品
 # ===== v2 无畏机甲伙伴 =====
 item.tgceaddon.dreadnought_partner.name=无畏机甲召唤器
 item.tgceaddon.dreadnought_partner.tip=右键方块：召唤无畏机甲伙伴（跟随）
-item.tgceaddon.dreadnought_partner.tip2=Shift+右键伙伴：切换 跟随/留守；手持本物品 Shift+右键：收回
+item.tgceaddon.dreadnought_partner.tip2=Shift+右键伙伴：切换 跟随/留守；手持本物品右键伙伴：收回
 item.tgceaddon.dreadnought.mode.follow=无畏机甲：跟随移动
 item.tgceaddon.dreadnought.mode.stay=无畏机甲：原地待命
+item.tgceaddon.dreadnought.mode.recall=无畏机甲：已收回
 entity.tgceaddon.dreadnought_partner.name=无畏机甲

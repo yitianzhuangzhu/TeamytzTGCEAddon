@@ -242,17 +242,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
             return true;
         }
         ItemStack held = player.getHeldItem(hand);
-        // 手持召唤器 Shift+右键 → 收回
-        if (player.isSneaking() && !held.isEmpty() && held.getItem() == ModItems.dreadnoughtPartner) {
-            this.clearHunters();
-            this.setDead();
-            ItemStack captured = new ItemStack(ModItems.dreadnoughtPartner);
-            if (!player.inventory.addItemStackToInventory(captured)) {
-                player.dropItem(captured, false);
-            }
-            return true;
-        }
-        // Shift+右键 → 切换跟随/留守
+        // Shift+右键 → 一律切换跟随/留守（用户主操作，无论手持什么）
         if (player.isSneaking()) {
             this.mode = (this.mode == MODE_FOLLOW) ? MODE_STAY : MODE_FOLLOW;
             if (player instanceof EntityPlayerMP) {
@@ -261,6 +251,22 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
                         : "item.tgceaddon.dreadnought.mode.stay";
                 com.teamytz.tgceaddon.network.PacketHandler.sendTo(
                         new com.teamytz.tgceaddon.network.PartnerHintMessage(key, 2500),
+                        (EntityPlayerMP) player);
+            }
+            return true;
+        }
+        // 手持召唤器普通右键 → 收回
+        if (!held.isEmpty() && held.getItem() == ModItems.dreadnoughtPartner) {
+            this.clearHunters();
+            this.setDead();
+            ItemStack captured = new ItemStack(ModItems.dreadnoughtPartner);
+            if (!player.inventory.addItemStackToInventory(captured)) {
+                player.dropItem(captured, false);
+            }
+            if (player instanceof EntityPlayerMP) {
+                com.teamytz.tgceaddon.network.PacketHandler.sendTo(
+                        new com.teamytz.tgceaddon.network.PartnerHintMessage(
+                                "item.tgceaddon.dreadnought.mode.recall", 2500),
                         (EntityPlayerMP) player);
             }
             return true;

@@ -137,7 +137,8 @@ item.tgceaddon.rwr_antenna.tip2=Requires the head tracker bauble equipped
 # ===== v2 Dreadnought partner =====
 item.tgceaddon.dreadnought_partner.name=Dreadnought Beacon
 item.tgceaddon.dreadnought_partner.tip=Right-click a block to summon the Dreadnought partner (follow)
-item.tgceaddon.dreadnought_partner.tip2=Shift+right-click partner: toggle follow/stay; shift+right-click with this item: recall
+item.tgceaddon.dreadnought_partner.tip2=Shift+right-click partner: toggle follow/stay; right-click with this item: recall
 item.tgceaddon.dreadnought.mode.follow=Dreadnought: Following
 item.tgceaddon.dreadnought.mode.stay=Dreadnought: Holding Position
+item.tgceaddon.dreadnought.mode.recall=Dreadnought: Recalled
 entity.tgceaddon.dreadnought_partner.name=Dreadnought
