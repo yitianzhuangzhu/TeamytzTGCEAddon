@@ -16,7 +16,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 public class PartnerHintMessage implements IMessage {
 
     private String translateKey = "";
-    private int durationMs = 2500;
+    private int durationMs = 1200;
 
     public PartnerHintMessage() {
     }

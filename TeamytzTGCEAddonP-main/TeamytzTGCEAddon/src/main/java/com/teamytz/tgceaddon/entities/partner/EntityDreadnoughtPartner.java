@@ -238,40 +238,45 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
             return super.processInteract(player, hand);
         }
         boolean isOwner = this.ownerId != null && this.ownerId.equals(player.getUniqueID());
+        ItemStack held = player.getHeldItem(hand);
+        boolean holdingBeacon = !held.isEmpty() && held.getItem() == ModItems.dreadnoughtPartner;
+        // 诊断（0.57.2）：交互分支到底走了哪条、sneaking 是否同步到服务端
+        TGCEAddon.getLogger().info("[机甲][交互] owner={} sneaking={} held={} mode={}",
+                isOwner, player.isSneaking(),
+                holdingBeacon ? "召唤器" : (held.isEmpty() ? "空手" : held.getItem().getRegistryName().toString()),
+                this.mode);
         if (!isOwner) {
             return true;
         }
-        ItemStack held = player.getHeldItem(hand);
-        // Shift+右键 → 一律切换跟随/留守（用户主操作，无论手持什么）
-        if (player.isSneaking()) {
+        // 切换跟随/留守：Shift+右键，或**空手普通右键**（兜底：服务端 sneaking 可能还没同步到）
+        if (player.isSneaking() || !holdingBeacon) {
             this.mode = (this.mode == MODE_FOLLOW) ? MODE_STAY : MODE_FOLLOW;
             if (player instanceof EntityPlayerMP) {
                 String key = this.mode == MODE_FOLLOW
                         ? "item.tgceaddon.dreadnought.mode.follow"
                         : "item.tgceaddon.dreadnought.mode.stay";
                 com.teamytz.tgceaddon.network.PacketHandler.sendTo(
-                        new com.teamytz.tgceaddon.network.PartnerHintMessage(key, 2500),
+                        new com.teamytz.tgceaddon.network.PartnerHintMessage(key, 1200),
                         (EntityPlayerMP) player);
             }
+            TGCEAddon.getLogger().info("[机甲][交互] 切换模式 -> {}", this.mode == MODE_FOLLOW ? "跟随" : "留守");
             return true;
         }
         // 手持召唤器普通右键 → 收回
-        if (!held.isEmpty() && held.getItem() == ModItems.dreadnoughtPartner) {
-            this.clearHunters();
-            this.setDead();
-            ItemStack captured = new ItemStack(ModItems.dreadnoughtPartner);
-            if (!player.inventory.addItemStackToInventory(captured)) {
-                player.dropItem(captured, false);
-            }
-            if (player instanceof EntityPlayerMP) {
-                com.teamytz.tgceaddon.network.PacketHandler.sendTo(
-                        new com.teamytz.tgceaddon.network.PartnerHintMessage(
-                                "item.tgceaddon.dreadnought.mode.recall", 2500),
-                        (EntityPlayerMP) player);
-            }
-            return true;
+        this.clearHunters();
+        this.setDead();
+        ItemStack captured = new ItemStack(ModItems.dreadnoughtPartner);
+        if (!player.inventory.addItemStackToInventory(captured)) {
+            player.dropItem(captured, false);
         }
-        return super.processInteract(player, hand);
+        if (player instanceof EntityPlayerMP) {
+            com.teamytz.tgceaddon.network.PacketHandler.sendTo(
+                    new com.teamytz.tgceaddon.network.PartnerHintMessage(
+                            "item.tgceaddon.dreadnought.mode.recall", 1200),
+                    (EntityPlayerMP) player);
+        }
+        TGCEAddon.getLogger().info("[机甲][交互] 收回成召唤器");
+        return true;
     }
 
     /** 收回/死亡前清掉认我为目标的生物（科技枪 NPC 对消失目标 NPE 的兼容，上轮已验证） */

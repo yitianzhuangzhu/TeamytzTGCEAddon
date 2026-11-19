@@ -46,24 +46,18 @@ public class ItemDreadnoughtPartner extends Item {
         if (world.isRemote) {
             return EnumActionResult.SUCCESS;
         }
-        // 同主人只能有一只
-        for (net.minecraft.entity.Entity e : world.loadedEntityList) {
-            if (e instanceof EntityDreadnoughtPartner) {
-                EntityDreadnoughtPartner p = (EntityDreadnoughtPartner) e;
-                if (p.isEntityAlive() && p.getOwner() == player) {
-                    return EnumActionResult.FAIL;
-                }
-            }
-        }
+        // 0.57.2：召唤器是**消耗品**（每只机甲占用一个召唤器）。
+        // 去掉"同主人只能有一只"的限制 —— 收回时各自还给各自的召唤器，
+        // 因此多个召唤器 → 多只机甲。
         double x = pos.getX() + 0.5D + facing.getFrontOffsetX() * 1.5D;
         double y = pos.getY() + 1.0D;
         double z = pos.getZ() + 0.5D + facing.getFrontOffsetZ() * 1.5D;
         EntityDreadnoughtPartner partner = new EntityDreadnoughtPartner(world, player);
         partner.setLocationAndAngles(x, y, z, MathHelper.wrapDegrees(player.rotationYaw), 0.0F);
         world.spawnEntity(partner);
-        if (!player.capabilities.isCreativeMode) {
-            player.getHeldItem(hand).shrink(1);
-        }
+        // 召唤后消耗召唤器（创造模式同样消耗：拿新的召唤器就能再召唤一只）
+        player.getHeldItem(hand).shrink(1);
+        TGCEAddon.getLogger().info("[机甲] 召唤完成，召唤器剩余 {}", player.getHeldItem(hand).getCount());
         return EnumActionResult.SUCCESS;
     }
 
