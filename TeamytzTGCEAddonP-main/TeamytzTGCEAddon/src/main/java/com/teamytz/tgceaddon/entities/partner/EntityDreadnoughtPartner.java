@@ -67,6 +67,10 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     /** 移动滞回计数（PartnerAnimator 读写，包内可见） */
     int movingHoldTicks;
 
+    /** 交互节流：1.12.2 按住右键时客户端每 tick 发一次实体交互包（0.57.3） */
+    private long lastInteractTick = -1000L;
+    private static final int INTERACT_COOLDOWN_TICKS = 10;
+
     // M2/M4 占位：瞄准与武器模块接入点
     public float aimYaw = 0.0F;
     public float aimPitch = 0.0F;
@@ -237,6 +241,16 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         if (this.world.isRemote) {
             return super.processInteract(player, hand);
         }
+        // 0.57.3：**交互节流**。
+        // 1.12.2 的 Minecraft.rightClickMouse() 对**实体**交互不设置 rightClickDelayTimer
+        // （只有方块分支设置），所以按住右键时客户端每 tick 都发一次 CPacketUseEntity，
+        // 这里每 tick 都会进来 → 模式在一秒内来回切十几次，最终状态随机（日志实证）。
+        long nowTick = this.world.getTotalWorldTime();
+        if (nowTick - this.lastInteractTick < INTERACT_COOLDOWN_TICKS) {
+            return true;
+        }
+        this.lastInteractTick = nowTick;
+
         boolean isOwner = this.ownerId != null && this.ownerId.equals(player.getUniqueID());
         ItemStack held = player.getHeldItem(hand);
         boolean holdingBeacon = !held.isEmpty() && held.getItem() == ModItems.dreadnoughtPartner;
