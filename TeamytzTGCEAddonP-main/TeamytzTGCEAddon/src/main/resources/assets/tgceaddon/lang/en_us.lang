@@ -136,9 +136,13 @@ item.tgceaddon.rwr_antenna.tip2=Requires the head tracker bauble equipped
 
 # ===== v2 Dreadnought partner =====
 item.tgceaddon.dreadnought_partner.name=Dreadnought Beacon
-item.tgceaddon.dreadnought_partner.tip=Right-click a block to summon the Dreadnought (beacon is consumed)
+item.tgceaddon.dreadnought_partner_empty.name=Dreadnought Beacon (Empty)
+item.tgceaddon.dreadnought_partner.tip=Right-click a block to summon the Dreadnought (beacon becomes empty)
 item.tgceaddon.dreadnought_partner.tip2=Empty hand or shift+right-click partner: toggle follow/stay; right-click partner with this item: recall
 item.tgceaddon.dreadnought.mode.follow=Dreadnought: Following
 item.tgceaddon.dreadnought.mode.stay=Dreadnought: Holding Position
-item.tgceaddon.dreadnought.mode.recall=Dreadnought: Recalled
+item.tgceaddon.dreadnought.mode.recall=Dreadnought: Recalled (beacon refilled)
+item.tgceaddon.dreadnought_partner.mode.empty=Beacon is empty: right-click the mech to recall it
 entity.tgceaddon.dreadnought_partner.name=Dreadnought
+
+item.tgceaddon.dreadnought_partner.tip_empty=Empty beacon: right-click the mech to recall it

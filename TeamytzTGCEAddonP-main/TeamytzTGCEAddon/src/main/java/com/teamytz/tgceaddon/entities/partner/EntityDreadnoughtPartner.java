@@ -276,12 +276,15 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
             TGCEAddon.getLogger().info("[机甲][交互] 切换模式 -> {}", this.mode == MODE_FOLLOW ? "跟随" : "留守");
             return true;
         }
-        // 手持召唤器普通右键 → 收回
+        // 手持召唤器普通右键 → 收回：**把手里那个空召唤器变满**（不发新的）
         this.clearHunters();
         this.setDead();
-        ItemStack captured = new ItemStack(ModItems.dreadnoughtPartner);
-        if (!player.inventory.addItemStackToInventory(captured)) {
-            player.dropItem(captured, false);
+        if (!this.refillHeldOrInventoryBeacon(player, hand)) {
+            // 兜底：玩家把空召唤器丢了 → 给一个新的满召唤器
+            ItemStack captured = new ItemStack(ModItems.dreadnoughtPartner);
+            if (!player.inventory.addItemStackToInventory(captured)) {
+                player.dropItem(captured, false);
+            }
         }
         if (player instanceof EntityPlayerMP) {
             com.teamytz.tgceaddon.network.PacketHandler.sendTo(
@@ -289,8 +292,39 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
                             "item.tgceaddon.dreadnought.mode.recall", 1200),
                     (EntityPlayerMP) player);
         }
-        TGCEAddon.getLogger().info("[机甲][交互] 收回成召唤器");
+        TGCEAddon.getLogger().info("[机甲][交互] 收回：召唤器已装满");
         return true;
+    }
+
+    /**
+     * 把玩家手里的（或背包里第一个）**空召唤器变满**（0.57.4）。
+     *
+     * @return true 表示成功装满了一个已有召唤器；false 表示玩家没有任何召唤器
+     */
+    private boolean refillHeldOrInventoryBeacon(EntityPlayer player, EnumHand hand) {
+        for (EnumHand h : EnumHand.values()) {
+            ItemStack s = player.getHeldItem(h);
+            if (!s.isEmpty() && s.getItem() == ModItems.dreadnoughtPartner
+                    && !com.teamytz.tgceaddon.item.ItemDreadnoughtPartner.isFilled(s)) {
+                com.teamytz.tgceaddon.item.ItemDreadnoughtPartner.setFilled(s, true);
+                return true;
+            }
+        }
+        for (ItemStack s : player.inventory.mainInventory) {
+            if (!s.isEmpty() && s.getItem() == ModItems.dreadnoughtPartner
+                    && !com.teamytz.tgceaddon.item.ItemDreadnoughtPartner.isFilled(s)) {
+                com.teamytz.tgceaddon.item.ItemDreadnoughtPartner.setFilled(s, true);
+                return true;
+            }
+        }
+        for (ItemStack s : player.inventory.offHandInventory) {
+            if (!s.isEmpty() && s.getItem() == ModItems.dreadnoughtPartner
+                    && !com.teamytz.tgceaddon.item.ItemDreadnoughtPartner.isFilled(s)) {
+                com.teamytz.tgceaddon.item.ItemDreadnoughtPartner.setFilled(s, true);
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 收回/死亡前清掉认我为目标的生物（科技枪 NPC 对消失目标 NPE 的兼容，上轮已验证） */
