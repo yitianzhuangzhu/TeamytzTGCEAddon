@@ -52,10 +52,21 @@ public final class DreadnoughtRig {
     public static final double[] PIVOT_ARM_L = {24.0D, 52.0D, 1.0D};     // 新模型 arm_l 枢轴
 
     // ==================== 符号与单位约定（渲染与弹道必须同号同单位） ====================
-    /** 模型 body.rotY = toRadians(TORSO_SIGN * (aimYaw - rotationYaw))；弧度单位 */
-    public static final float TORSO_SIGN = 1.0F;
-    /** 模型 rotX = toRadians(PITCH_SIGN * aimPitch)；正 pitch = 抬 */
-    public static final float PITCH_SIGN = -1.0F;
+    /**
+     * 模型 body.rotY = toRadians(TORSO_SIGN * (aimYaw - rotationYaw))，弧度单位。
+     *
+     * <p>【推导】GeckoLib 渲染整条链是 RotY(180 - rotationYaw) ∘ RotY(boneRotY)。
+     * 要让躯干在世界里朝向 aimYaw，需 180 - rotationYaw + boneRotY = 180 - aimYaw，
+     * 即 boneRotY = -(aimYaw - rotationYaw) → 符号 <b>-1</b>。</p>
+     */
+    public static final float TORSO_SIGN = -1.0F;
+    /**
+     * 模型 rotX = toRadians(PITCH_SIGN * aimPitch)，正 pitch = 抬。
+     *
+     * <p>【推导】OpenGL RotX(θx) 作用于模型前方 (0,0,-1) 得 y 分量 +sinθx；
+     * 要"正 pitch 抬起来"，需 sinθx > 0 → θx = +aimPitch → 符号 <b>+1</b>。</p>
+     */
+    public static final float PITCH_SIGN = 1.0F;
     /** 模型正面 = -Z（Blockbench 实体模型约定） */
     public static final double MODEL_YAW_FWD = -1.0D;
 
@@ -131,17 +142,19 @@ public final class DreadnoughtRig {
         double my = pivot[1] + ry2;
         double mz = pivot[2] + rz2;
 
-        double radY = Math.toRadians(aimYaw);
-        double cy = Math.cos(radY);
-        double sy = Math.sin(radY);
+        // 与 GeckoLib 渲染完全一致的世界变换：RotY(180 - aimYaw)
+        // （OpenGL: x' = x·cosφ + z·sinφ, z' = -x·sinφ + z·cosφ, φ = 180 - aimYaw）
+        double phi = Math.toRadians(180.0D - aimYaw);
+        double c = Math.cos(phi);
+        double s = Math.sin(phi);
 
         double bx = mx / 16.0D;
         double by = my / 16.0D;
-        double bz = -(mz / 16.0D) * MODEL_YAW_FWD;   // 模型正面 -Z → 实体前方
+        double bz = mz / 16.0D;
 
         return new net.minecraft.util.math.Vec3d(
-                entity.posX + bx * cy - bz * sy,
+                entity.posX + bx * c + bz * s,
                 entity.posY + by,
-                entity.posZ + bx * sy + bz * cy);
+                entity.posZ - bx * s + bz * c);
     }
 }
