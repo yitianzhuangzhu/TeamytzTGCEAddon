@@ -97,4 +97,51 @@ public final class DreadnoughtRig {
     public static final int MOVE_HOLD_TICKS = 8;
     /** 火焰喷射器离开关闭的滞回（格） */
     public static final double FLAME_OFF_RANGE = 12.0D;
+    /** 瞄准调试：M2 验收期开启（每 20 tick 打日志） */
+    public static final boolean DEBUG_AIM = true;
+
+    // ==================== 变换工具（渲染与弹道共用的唯一实现） ====================
+
+    /**
+     * 把「模型坐标的枪口」换算成世界坐标。
+     *
+     * <p>变换链（与服务端弹道、客户端骨骼旋转三者共用同一套约定）：</p>
+     * <ol>
+     *   <li>相对枢轴平移</li>
+     *   <li>绕 X 轴按 {@code PITCH_SIGN * aimPitch} 抬降（正 pitch = 抬）</li>
+     *   <li>加回枢轴</li>
+     *   <li>模型 -Z（正面）映射到实体前方，再绕 Y 轴按 {@code aimYaw} 旋转（上半身绝对朝向）</li>
+     *   <li>单位从模型（1/16 格）换成格，并平移实体位置</li>
+     * </ol>
+     */
+    public static net.minecraft.util.math.Vec3d muzzleWorld(
+            EntityDreadnoughtPartner entity, double[] muzzle, double[] pivot,
+            float aimYaw, float aimPitch) {
+        double rx = muzzle[0] - pivot[0];
+        double ry = muzzle[1] - pivot[1];
+        double rz = muzzle[2] - pivot[2];
+
+        double radP = Math.toRadians(PITCH_SIGN * aimPitch);
+        double cp = Math.cos(radP);
+        double sp = Math.sin(radP);
+        double ry2 = ry * cp - rz * sp;
+        double rz2 = ry * sp + rz * cp;
+
+        double mx = pivot[0] + rx;
+        double my = pivot[1] + ry2;
+        double mz = pivot[2] + rz2;
+
+        double radY = Math.toRadians(aimYaw);
+        double cy = Math.cos(radY);
+        double sy = Math.sin(radY);
+
+        double bx = mx / 16.0D;
+        double by = my / 16.0D;
+        double bz = -(mz / 16.0D) * MODEL_YAW_FWD;   // 模型正面 -Z → 实体前方
+
+        return new net.minecraft.util.math.Vec3d(
+                entity.posX + bx * cy - bz * sy,
+                entity.posY + by,
+                entity.posZ + bx * sy + bz * cy);
+    }
 }

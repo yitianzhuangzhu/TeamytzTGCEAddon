@@ -59,6 +59,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
 
     private final AnimationFactory factory = new AnimationFactory(this);
     private final PartnerAnimator animator = new PartnerAnimator(this);
+    private final PartnerAim aim = new PartnerAim(this);
 
     private int mode = MODE_FOLLOW;
     private UUID ownerId;
@@ -230,8 +231,8 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         this.prevPosX = this.posX;
         this.prevPosZ = this.posZ;
 
-        // M1 占位：瞄准归零（M2 由 PartnerAim 接管），保证待机与下半身同向
-        this.syncAim(0.0F, 0.0F, false);
+        // M2：上半身瞄准（枪口基准 + 固定点迭代，渲染侧覆盖赋值）
+        this.aim.tick(owner);
     }
 
     // ===================== 交互 =====================

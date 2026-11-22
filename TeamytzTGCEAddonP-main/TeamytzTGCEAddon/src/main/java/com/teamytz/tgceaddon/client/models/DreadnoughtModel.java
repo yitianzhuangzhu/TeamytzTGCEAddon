@@ -55,6 +55,40 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
         if (entity == null) {
             return;
         }
-        // M1：不干预骨骼。M2 在这里实现覆盖赋值。
+        // M2：瞄准骨骼**覆盖赋值**（绝对值，不是叠加）。
+        // 每帧重设绝对值 → 不存在累加、不需要判断"动画是否重置骨骼"、暂停时也不会继续转。
+        try {
+            IBone body = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_BODY);
+            IBone minigun = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_MINIGUN);
+            IBone armL = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_ARM_L);
+
+            if (!this.hierarchyLogged) {
+                this.hierarchyLogged = true;
+                TGCEAddon.getLogger().info("[机甲][层级] body={} minigun={} arm_l={}",
+                        body == null ? "缺失" : body.getName(),
+                        minigun == null ? "缺失" : minigun.getName(),
+                        armL == null ? "缺失" : armL.getName());
+            }
+
+            float torsoRel = net.minecraft.util.math.MathHelper.wrapDegrees(
+                    entity.getAimYaw() - entity.rotationYaw);
+            float torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * torsoRel);
+            float pitchRad = (float) Math.toRadians(DreadnoughtRig.PITCH_SIGN * entity.getAimPitch());
+
+            if (body != null) {
+                body.setRotationY(torsoRad);
+            }
+            if (minigun != null) {
+                minigun.setRotationX(pitchRad);
+            }
+            if (armL != null) {
+                // 左臂随仰角抬降（M5 再叠加"喷射时抬起 62°"）
+                armL.setRotationX(pitchRad);
+            }
+        } catch (Throwable t) {
+            TGCEAddon.getLogger().error("[机甲] setLivingAnimations 失败", t);
+        }
     }
+
+    private boolean hierarchyLogged = false;
 }
