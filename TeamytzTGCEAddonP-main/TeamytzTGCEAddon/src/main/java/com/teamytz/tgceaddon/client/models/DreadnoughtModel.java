@@ -58,13 +58,15 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
         // M2：瞄准骨骼**覆盖赋值**（绝对值，不是叠加）。
         // 每帧重设绝对值 → 不存在累加、不需要判断"动画是否重置骨骼"、暂停时也不会继续转。
         try {
+            IBone main = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_MAIN);
             IBone body = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_BODY);
             IBone minigun = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_MINIGUN);
             IBone armL = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_ARM_L);
 
             if (!this.hierarchyLogged) {
                 this.hierarchyLogged = true;
-                TGCEAddon.getLogger().info("[机甲][层级] body={} minigun={} arm_l={}",
+                TGCEAddon.getLogger().info("[机甲][层级] main={} body={} minigun={} arm_l={}",
+                        main == null ? "缺失" : main.getName(),
                         body == null ? "缺失" : body.getName(),
                         minigun == null ? "缺失" : minigun.getName(),
                         armL == null ? "缺失" : armL.getName());
@@ -89,6 +91,19 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
 
             float torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * this.renderTorsoRel);
             float pitchRad = (float) Math.toRadians(DreadnoughtRig.PITCH_SIGN * this.renderPitch);
+
+            // 0.60.3：**根骨骼 main 也必须接管**。
+            // 实测 animation.turn 对 main 有 rotation+position 关键帧（等于动画自己在做转身），
+            // 与代码的 1°/tick 转向叠加 → 抽搐 + 转不到位。
+            // 清零后：动画只驱动腿（leg_l/leg_r/2/3/4/6/7/8），转身完全由代码控制。
+            if (main != null) {
+                main.setRotationX(0.0F);
+                main.setRotationY(0.0F);
+                main.setRotationZ(0.0F);
+                main.setPositionX(0.0F);
+                main.setPositionY(0.0F);
+                main.setPositionZ(0.0F);
+            }
 
             // 0.60.2：**完全接管**上半身骨骼。
             // 之前只覆盖了 body 的 rotY，但 turn/turn_step/walk 动画还会驱动 body 的
