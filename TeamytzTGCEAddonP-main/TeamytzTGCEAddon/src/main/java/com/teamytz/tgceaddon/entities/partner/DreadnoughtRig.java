@@ -76,7 +76,7 @@ public final class DreadnoughtRig {
     /** 仰角上限（无机械限位，89 避免 atan2 退化） */
     public static final float PITCH_LIMIT = 89.0F;
     /** 下半身转速（仅移动时使用，°/tick） */
-    public static final float BODY_TURN_SPEED = 1.0F;
+    public static final float BODY_TURN_SPEED = 2.0F;
     /** 无目标时上半身回正速度（°/tick） */
     public static final float RETURN_SPEED = 8.0F;
     /** 开火方位容差（°） */
@@ -116,18 +116,21 @@ public final class DreadnoughtRig {
     public static final float TURN_DONE_DEG = 5.0F;
     /** 转身起始动画时长（tick）：turn 1.8s */
     public static final int TURN_START_TICKS = 36;
-    /** 我们自己驱动的移动速度（格/tick；0.22 ≈ 4.4 格/秒，0.68.0 起不用原版导航） */
-    public static final double MOVE_SPEED_TICKS = 0.22D;
+    /** 原地转身阈值（°）：偏差超过它就先站住转，再走（0.68.1） */
+    public static final float IN_PLACE_TURN_DEG = 14.0F;
+
+    /** 我们自己驱动的移动速度（格/tick；0.28 ≈ 5.6 格/秒，0.68.1 取中间值） */
+    public static final double MOVE_SPEED_TICKS = 0.28D;
     /** 移动速度（地形属性，仅供属性面板展示） */
     public static final double MOVE_SPEED = 0.40D;
     /** 静止时面向主人的转速（°/tick，0.67.1） */
     public static final float TURN_TO_OWNER_SPEED = 8.0F;
 
     /** walk 动画 1.0 倍速对应的地面速度（格/秒）：实际速度 / 此值 = 播放倍速（0.65.2） */
-    public static final double WALK_ANIM_BASE_SPEED = 1.05D;
+    public static final double WALK_ANIM_BASE_SPEED = 1.30D;
     /** walk 动画倍速上下限 */
     public static final double WALK_ANIM_MIN_SPEED = 0.8D;
-    public static final double WALK_ANIM_MAX_SPEED = 4.0D;
+    public static final double WALK_ANIM_MAX_SPEED = 3.2D;
 
     /** 瞄准调试：M2 验收期开启（每 20 tick 打日志） */
     public static final boolean DEBUG_AIM = true;

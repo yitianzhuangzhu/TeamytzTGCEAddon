@@ -87,15 +87,21 @@ public class PartnerLowerBody {
         float speedDeg = wantMove ? DreadnoughtRig.BODY_TURN_SPEED : DreadnoughtRig.TURN_TO_OWNER_SPEED;
         e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw, speedDeg);
 
-        // ===== 4. 移动：自己写 motion，朝当前朝向前进 =====
+        // ===== 4. 移动：先原地转、再走 =====
         if (wantMove) {
-            // 正对程度：角度差越大越慢，避免"横着滑过去"
+            // 0.68.1：**原地转身**。
+            // 之前是"边走边转"（速度 × cos 角度差），轨迹是弧线 = 用户说的"围着某个点转"。
+            // 现在角度差超过 IN_PLACE_TURN_DEG 时速度直接为 0，站住转；转到位才起步。
             float off = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.rotationYaw));
-            double align = Math.max(0.15D, Math.cos(Math.toRadians(off)));
-            double speed = DreadnoughtRig.MOVE_SPEED_TICKS * align;
-            e.motionX = -MathHelper.sin(e.rotationYaw * 0.017453292F) * speed;
-            e.motionZ = MathHelper.cos(e.rotationYaw * 0.017453292F) * speed;
-            this.stuckCheck(e);
+            if (off > DreadnoughtRig.IN_PLACE_TURN_DEG) {
+                this.stopMoving(e);   // 只转不走
+            } else {
+                double align = Math.cos(Math.toRadians(off));
+                double speed = DreadnoughtRig.MOVE_SPEED_TICKS * align;
+                e.motionX = -MathHelper.sin(e.rotationYaw * 0.017453292F) * speed;
+                e.motionZ = MathHelper.cos(e.rotationYaw * 0.017453292F) * speed;
+                this.stuckCheck(e);
+            }
         } else {
             this.stopMoving(e);
             this.stuckTicks = 0;
