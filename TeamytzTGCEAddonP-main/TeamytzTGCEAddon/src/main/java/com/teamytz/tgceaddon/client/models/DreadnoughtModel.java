@@ -90,15 +90,29 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
             float torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * this.renderTorsoRel);
             float pitchRad = (float) Math.toRadians(DreadnoughtRig.PITCH_SIGN * this.renderPitch);
 
+            // 0.60.2：**完全接管**上半身骨骼。
+            // 之前只覆盖了 body 的 rotY，但 turn/turn_step/walk 动画还会驱动 body 的
+            // rotX/rotZ 与 position → 转身时躯干前后摇摆 = 用户看到的"抽搐"。
+            // 这里把三根 aim 骨骼的旋转与位移全部清成指定值，动画对上半身彻底失效，
+            // 真正做到"上下半身互不影响"。
             if (body != null) {
+                body.setRotationX(0.0F);
                 body.setRotationY(torsoRad);
+                body.setRotationZ(0.0F);
+                body.setPositionX(0.0F);
+                body.setPositionY(0.0F);
+                body.setPositionZ(0.0F);
             }
             if (minigun != null) {
                 minigun.setRotationX(pitchRad);
+                minigun.setRotationY(0.0F);
+                minigun.setRotationZ(0.0F);
             }
             if (armL != null) {
                 // 左臂随仰角抬降（M5 再叠加"喷射时抬起 62°"）
                 armL.setRotationX(pitchRad);
+                armL.setRotationY(0.0F);
+                armL.setRotationZ(0.0F);
             }
         } catch (Throwable t) {
             TGCEAddon.getLogger().error("[机甲] setLivingAnimations 失败", t);
