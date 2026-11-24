@@ -59,7 +59,8 @@ public class PartnerAim {
             this.entity.aimPitch = approachAngle(this.entity.aimPitch, 0.0F,
                     DreadnoughtRig.RETURN_SPEED);
         }
-        // 同步给客户端渲染（渲染侧用同一组约定做覆盖赋值）
+        // 同步给客户端渲染（0.63.1：同时告知"是否有目标"，客户端据此决定是否补偿）
+        this.entity.syncHasTarget(this.target != null);
         this.entity.syncAim(this.entity.aimYaw, this.entity.aimPitch, this.entity.flameActive);
 
         if (DreadnoughtRig.DEBUG_AIM && this.target != null && this.entity.ticksExisted % 20 == 0) {

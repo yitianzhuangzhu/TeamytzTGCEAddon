@@ -57,6 +57,9 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
             EntityDreadnoughtPartner.class, DataSerializers.FLOAT);
     private static final DataParameter<Boolean> DATA_FLAME_ACTIVE = EntityDataManager.createKey(
             EntityDreadnoughtPartner.class, DataSerializers.BOOLEAN);
+    /** 是否有瞄准目标（客户端据此决定是否做上半身补偿，0.63.1） */
+    private static final DataParameter<Boolean> DATA_HAS_TARGET = EntityDataManager.createKey(
+            EntityDreadnoughtPartner.class, DataSerializers.BOOLEAN);
 
     private final AnimationFactory factory = new AnimationFactory(this);
     private final PartnerAnimator animator = new PartnerAnimator(this);
@@ -111,6 +114,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         this.dataManager.register(DATA_AIM_YAW, 0.0F);
         this.dataManager.register(DATA_AIM_PITCH, 0.0F);
         this.dataManager.register(DATA_FLAME_ACTIVE, false);
+        this.dataManager.register(DATA_HAS_TARGET, false);
     }
 
     @Override
@@ -217,6 +221,17 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     /** 仰角（正 = 抬） */
     public float getAimPitch() {
         return this.dataManager.get(DATA_AIM_PITCH);
+    }
+
+    /** 是否有瞄准目标（客户端渲染用） */
+    public boolean hasAimTarget() {
+        return this.dataManager.get(DATA_HAS_TARGET);
+    }
+
+    public void syncHasTarget(boolean has) {
+        if (!this.world.isRemote && this.dataManager.get(DATA_HAS_TARGET) != has) {
+            this.dataManager.set(DATA_HAS_TARGET, has);
+        }
     }
 
     public boolean isFlameActive() {
