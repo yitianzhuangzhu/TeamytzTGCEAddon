@@ -72,36 +72,39 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
                         armL == null ? "缺失" : armL.getName());
             }
 
-            float torsoRel = net.minecraft.util.math.MathHelper.wrapDegrees(
-                    entity.getAimYaw() - entity.renderYawOffset);
-            float targetPitch = entity.getAimPitch();
-
-            // 0.61.1 相对角改用 **renderYawOffset** 计算（模型整体旋转的实际渲染基准）。
-            // 之前用 rotationYaw：模型整体按 renderYawOffset（原版对它 0.3/tick 平滑）旋转，
-            // 骨骼却按 rotationYaw 补偿 → 两个基准错开，转动时互相拉扯 = 抽搐/回弹。
-            // 0.60.1 **帧间插值**：服务端 aimYaw 只有 20Hz（每 tick 同步一次），
-            // 而渲染是 60fps —— 直接使用会看到 20Hz 的步进（"一顿一顿"）。
-            // 这里在客户端按帧向目标值插值，视觉上就连续了。
+            // 0.61.2：**整体朝向也做帧插值**（下半身"一顿一顿"的解药）。
+            // 原版对 renderYawOffset 只有 0.3/tick（20Hz）的平滑，转到 60fps 下就是台阶。
+            // 这里把"渲染用身体朝向" renderBodyYaw 每帧向 rotationYaw 插值，
+            // 再让根骨骼 main 补偿 (renderBodyYaw - renderYawOffset)，
+            // 于是整体旋转也变成 60fps 连续（和上半身同一套平滑机制）。
             if (this.renderEntityId != entity.getEntityId()) {
                 this.renderEntityId = entity.getEntityId();
-                this.renderTorsoRel = torsoRel;
-                this.renderPitch = targetPitch;
+                this.renderBodyYaw = entity.rotationYaw;
+                this.renderTorsoRel = 0.0F;
+                this.renderPitch = entity.getAimPitch();
             } else {
-                this.renderTorsoRel += net.minecraft.util.math.MathHelper.wrapDegrees(
-                        torsoRel - this.renderTorsoRel) * RENDER_SMOOTH;
-                this.renderPitch += (targetPitch - this.renderPitch) * RENDER_SMOOTH;
+                this.renderBodyYaw += net.minecraft.util.math.MathHelper.wrapDegrees(
+                        entity.rotationYaw - this.renderBodyYaw) * RENDER_SMOOTH;
             }
+
+            // 上半身相对"渲染出来的身体朝向"的偏角（同一基准 → 不会互相拉扯）
+            float torsoRel = net.minecraft.util.math.MathHelper.wrapDegrees(
+                    entity.getAimYaw() - this.renderBodyYaw);
+            float targetPitch = entity.getAimPitch();
+
+            this.renderTorsoRel += net.minecraft.util.math.MathHelper.wrapDegrees(
+                    torsoRel - this.renderTorsoRel) * RENDER_SMOOTH;
+            this.renderPitch += (targetPitch - this.renderPitch) * RENDER_SMOOTH;
 
             float torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * this.renderTorsoRel);
             float pitchRad = (float) Math.toRadians(DreadnoughtRig.PITCH_SIGN * this.renderPitch);
 
-            // 0.60.3：**根骨骼 main 也必须接管**。
-            // 实测 animation.turn 对 main 有 rotation+position 关键帧（等于动画自己在做转身），
-            // 与代码的 1°/tick 转向叠加 → 抽搐 + 转不到位。
-            // 清零后：动画只驱动腿（leg_l/leg_r/2/3/4/6/7/8），转身完全由代码控制。
+            // 根骨骼 main：把模型补到"本帧的渲染身体朝向"，动画对 main 的影响全部清零
             if (main != null) {
+                float mainRel = net.minecraft.util.math.MathHelper.wrapDegrees(
+                        this.renderBodyYaw - entity.renderYawOffset);
                 main.setRotationX(0.0F);
-                main.setRotationY(0.0F);
+                main.setRotationY((float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * mainRel));
                 main.setRotationZ(0.0F);
                 main.setPositionX(0.0F);
                 main.setPositionY(0.0F);
@@ -142,6 +145,7 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
 
     private boolean hierarchyLogged = false;
     private int renderEntityId = Integer.MIN_VALUE;
+    private float renderBodyYaw = 0.0F;
     private float renderTorsoRel = 0.0F;
     private float renderPitch = 0.0F;
 }
