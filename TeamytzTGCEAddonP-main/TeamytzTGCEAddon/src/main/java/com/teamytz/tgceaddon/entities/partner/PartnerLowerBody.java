@@ -41,6 +41,10 @@ public class PartnerLowerBody {
     }
 
     private int turnPhaseTicks;
+    /** 本次转身已持续 tick（超时后放弃原地转，改为边转边走） */
+    private int turningTicks;
+    /** 转身结束后的冷却（tick），避免立刻又进入转身 */
+    private int turnCooldown;
 
     /** 每 tick（服务端） */
     public void tick(EntityPlayer owner, EntityLivingBase target) {
@@ -69,30 +73,55 @@ public class PartnerLowerBody {
 
         float delta = MathHelper.wrapDegrees(desiredYaw - e.rotationYaw);
 
-        // ===== 3. 朝向：单调平滑逼近，绝不回退 =====
-        if (wantMove || Math.abs(delta) > DreadnoughtRig.TURN_DONE_DEG) {
+        // ===== 3. 转向状态：**原地转**（0.63.0）=====
+        // 0.62.1 已用 PartnerMoveHelper 屏蔽了原版对 rotationYaw 的改写，
+        // 所以现在"转身时停走"不会再产生"停-走-停"拉扯循环，可以安全地原地转。
+        if (!this.turning && wantMove
+                && Math.abs(delta) > DreadnoughtRig.TURN_TRIGGER_DEG
+                && this.turnCooldown == 0) {
+            this.turning = true;
+            this.turnPhaseTicks = 20;
+            this.turningTicks = 0;
+            e.turnTicks = DreadnoughtRig.TURN_START_TICKS;
+            e.getNavigator().clearPath();
+            e.motionX = 0.0D;
+            e.motionZ = 0.0D;
+        }
+
+        if (this.turning) {
+            // 原地：只转不走
+            e.getNavigator().clearPath();
+            e.motionX = 0.0D;
+            e.motionZ = 0.0D;
             e.rotationYaw = approachAngle(e.rotationYaw, desiredYaw, DreadnoughtRig.BODY_TURN_SPEED);
             e.renderYawOffset = e.rotationYaw;
-        }
-
-        // ===== 4. 转向动画状态（只影响动画，不影响移动）=====
-        if (Math.abs(delta) > DreadnoughtRig.TURN_TRIGGER_DEG) {
-            if (!this.turning) {
-                this.turning = true;
-                this.turnPhaseTicks = 20;
-            }
             e.turnTicks = Math.max(e.turnTicks, 6);
-        } else if (this.turning) {
-            this.turning = false;
-            this.turnPhaseTicks = 0;
-            e.turnTicks = 0;
-        }
-        if (this.turnPhaseTicks > 0) {
-            this.turnPhaseTicks--;
+            this.turningTicks++;
+            if (this.turnPhaseTicks > 0) {
+                this.turnPhaseTicks--;
+            }
+            // 转到位，或转太久（主人一直绕圈）就放弃原地转、直接开走
+            if (Math.abs(MathHelper.wrapDegrees(desiredYaw - e.rotationYaw)) <= DreadnoughtRig.TURN_DONE_DEG
+                    || this.turningTicks > 70) {
+                this.turning = false;
+                this.turnPhaseTicks = 0;
+                this.turnCooldown = 8;
+                e.turnTicks = 0;
+            }
+            return;
         }
 
-        // ===== 5. 移动（与转向并行，不再清路径/停车）=====
+        if (this.turnCooldown > 0) {
+            this.turnCooldown--;
+        }
+
+        // ===== 4. 移动（不在转身中时）=====
         if (wantMove) {
+            // 边走边微调朝向（小步，保持平滑）
+            if (Math.abs(delta) > DreadnoughtRig.TURN_DONE_DEG) {
+                e.rotationYaw = approachAngle(e.rotationYaw, desiredYaw, DreadnoughtRig.BODY_TURN_SPEED);
+                e.renderYawOffset = e.rotationYaw;
+            }
             if (e.ticksExisted % 20 == 0 || e.getNavigator().noPath()) {
                 e.getNavigator().tryMoveToEntityLiving(owner, 1.0D);
             }
