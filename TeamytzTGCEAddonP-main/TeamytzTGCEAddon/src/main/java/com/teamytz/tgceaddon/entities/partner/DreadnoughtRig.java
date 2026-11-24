@@ -109,7 +109,7 @@ public final class DreadnoughtRig {
     /** 火焰喷射器离开关闭的滞回（格） */
     public static final double FLAME_OFF_RANGE = 12.0D;
     /** 上半身转速（°/tick）：参考 BMPT 炮塔的 approachAngle 限速，避免"瞬移式"瞄准（0.60.0） */
-    public static final float TORSO_TURN_SPEED = 8.0F;
+    public static final float TORSO_TURN_SPEED = 6.0F;
     /** 下半身原地转身触发角（°）：超过就开始转身动画流程 */
     public static final float TURN_TRIGGER_DEG = 12.0F;
     /** 转身完成判定角（°） */

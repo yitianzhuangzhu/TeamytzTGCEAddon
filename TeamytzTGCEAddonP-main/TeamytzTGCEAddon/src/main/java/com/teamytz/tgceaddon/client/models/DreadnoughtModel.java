@@ -73,9 +73,12 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
             }
 
             float torsoRel = net.minecraft.util.math.MathHelper.wrapDegrees(
-                    entity.getAimYaw() - entity.rotationYaw);
+                    entity.getAimYaw() - entity.renderYawOffset);
             float targetPitch = entity.getAimPitch();
 
+            // 0.61.1 相对角改用 **renderYawOffset** 计算（模型整体旋转的实际渲染基准）。
+            // 之前用 rotationYaw：模型整体按 renderYawOffset（原版对它 0.3/tick 平滑）旋转，
+            // 骨骼却按 rotationYaw 补偿 → 两个基准错开，转动时互相拉扯 = 抽搐/回弹。
             // 0.60.1 **帧间插值**：服务端 aimYaw 只有 20Hz（每 tick 同步一次），
             // 而渲染是 60fps —— 直接使用会看到 20Hz 的步进（"一顿一顿"）。
             // 这里在客户端按帧向目标值插值，视觉上就连续了。
@@ -135,7 +138,7 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
     }
 
     /** 帧间插值系数（每个渲染帧向目标值靠近的比例） */
-    private static final float RENDER_SMOOTH = 0.30F;
+    private static final float RENDER_SMOOTH = 0.22F;
 
     private boolean hierarchyLogged = false;
     private int renderEntityId = Integer.MIN_VALUE;
