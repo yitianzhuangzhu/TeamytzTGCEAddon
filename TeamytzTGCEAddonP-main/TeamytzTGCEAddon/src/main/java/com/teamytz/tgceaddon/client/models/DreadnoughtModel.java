@@ -72,8 +72,23 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
 
             float torsoRel = net.minecraft.util.math.MathHelper.wrapDegrees(
                     entity.getAimYaw() - entity.rotationYaw);
-            float torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * torsoRel);
-            float pitchRad = (float) Math.toRadians(DreadnoughtRig.PITCH_SIGN * entity.getAimPitch());
+            float targetPitch = entity.getAimPitch();
+
+            // 0.60.1 **帧间插值**：服务端 aimYaw 只有 20Hz（每 tick 同步一次），
+            // 而渲染是 60fps —— 直接使用会看到 20Hz 的步进（"一顿一顿"）。
+            // 这里在客户端按帧向目标值插值，视觉上就连续了。
+            if (this.renderEntityId != entity.getEntityId()) {
+                this.renderEntityId = entity.getEntityId();
+                this.renderTorsoRel = torsoRel;
+                this.renderPitch = targetPitch;
+            } else {
+                this.renderTorsoRel += net.minecraft.util.math.MathHelper.wrapDegrees(
+                        torsoRel - this.renderTorsoRel) * RENDER_SMOOTH;
+                this.renderPitch += (targetPitch - this.renderPitch) * RENDER_SMOOTH;
+            }
+
+            float torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * this.renderTorsoRel);
+            float pitchRad = (float) Math.toRadians(DreadnoughtRig.PITCH_SIGN * this.renderPitch);
 
             if (body != null) {
                 body.setRotationY(torsoRad);
@@ -90,5 +105,11 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
         }
     }
 
+    /** 帧间插值系数（每个渲染帧向目标值靠近的比例） */
+    private static final float RENDER_SMOOTH = 0.30F;
+
     private boolean hierarchyLogged = false;
+    private int renderEntityId = Integer.MIN_VALUE;
+    private float renderTorsoRel = 0.0F;
+    private float renderPitch = 0.0F;
 }

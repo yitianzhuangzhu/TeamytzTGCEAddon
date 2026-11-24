@@ -132,13 +132,33 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         data.addAnimationController(new AnimationController<>(this, "combat", 0, this::combatPredicate));
     }
 
-    /** M1：移动通道只有 idle / walk；三段式在 M6 接入 */
+    /**
+     * 移动通道谓词（0.60.1 补全）：按同步过来的状态选动画。
+     *
+     * <p>0.60.0 加了转身状态但这里只判断了 ANIM_WALK，导致 turn/turn_start/
+     * walk_start/walk_stop 全部落到 idle —— 转身动画"不出来"就是这个原因。</p>
+     */
     private <E extends IAnimatable> PlayState movementPredicate(AnimationEvent<E> event) {
         AnimationController<?> c = event.getController();
-        if (this.getMoveAnim() == PartnerAnimator.ANIM_WALK) {
-            c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_WALK));
-        } else {
-            c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_IDLE));
+        switch (this.getMoveAnim()) {
+            case PartnerAnimator.ANIM_TURN_START:
+                c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_TURN));
+                break;
+            case PartnerAnimator.ANIM_TURN:
+                c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_TURN_STEP));
+                break;
+            case PartnerAnimator.ANIM_WALK_START:
+                c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_WALK_START));
+                break;
+            case PartnerAnimator.ANIM_WALK:
+                c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_WALK));
+                break;
+            case PartnerAnimator.ANIM_WALK_STOP:
+                c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_WALK_STOP));
+                break;
+            default:
+                c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_IDLE));
+                break;
         }
         return PlayState.CONTINUE;
     }

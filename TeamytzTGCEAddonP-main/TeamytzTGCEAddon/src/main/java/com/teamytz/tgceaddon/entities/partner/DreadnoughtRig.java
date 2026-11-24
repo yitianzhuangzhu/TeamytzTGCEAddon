@@ -117,7 +117,7 @@ public final class DreadnoughtRig {
     /** 转身起始动画时长（tick）：turn 1.8s */
     public static final int TURN_START_TICKS = 36;
     /** 移动速度（地形属性） */
-    public static final double MOVE_SPEED = 0.20D;
+    public static final double MOVE_SPEED = 0.30D;
     /** 瞄准调试：M2 验收期开启（每 20 tick 打日志） */
     public static final boolean DEBUG_AIM = true;
 
