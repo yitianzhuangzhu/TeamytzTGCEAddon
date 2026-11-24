@@ -44,6 +44,8 @@ public class PartnerLowerBody {
 
     /** 卡住检测 */
     private int stuckTicks;
+    /** 跳跃冷却（tick），防止连续弹跳 */
+    private int jumpCooldown;
     private double lastX;
     private double lastZ;
     private boolean hasLast;
@@ -177,8 +179,20 @@ public class PartnerLowerBody {
         e.motionZ *= 0.4D;
     }
 
-    /** 卡住检测：连续 20 tick 位移过小就跳一下（翻单格台阶/脱困） */
+    /**
+     * 卡住检测（0.70.2 重写，修"原地跳"）。
+     *
+     * <p>旧实现只要位置不动 20 tick 就跳 → 起步/收步（动画倍率低、速度接近 0）也被当成卡住，
+     * 于是一直在原地弹跳。</p>
+     *
+     * <p>现在必须同时满足：<b>动画确实在走</b>（motionFactor≥0.5）+ <b>被横向阻挡</b>
+     * （{@code collidedHorizontally}）+ 冷却结束，才跳一次。
+     * 跳跃初速 {@code 0.64} 对应约 2.5 格高度（h = v²/2g，g=0.08）。</p>
+     */
     private void stuckCheck(EntityDreadnoughtPartner e) {
+        if (this.jumpCooldown > 0) {
+            this.jumpCooldown--;
+        }
         if (!this.hasLast) {
             this.lastX = e.posX;
             this.lastZ = e.posZ;
@@ -189,11 +203,14 @@ public class PartnerLowerBody {
         double dz = e.posZ - this.lastZ;
         this.lastX = e.posX;
         this.lastZ = e.posZ;
-        if (dx * dx + dz * dz < 1.0E-4D) {
-            if (++this.stuckTicks > 20) {
-                if (e.onGround) {
-                    e.motionY = 0.42D;
-                }
+
+        // 只有"真的在走却没挪动"才算卡住
+        boolean tryingToWalk = e.getAnimator().getMotionFactor() >= 0.5D;
+        boolean blocked = e.collidedHorizontally;
+        if (tryingToWalk && blocked && dx * dx + dz * dz < 1.0E-4D) {
+            if (++this.stuckTicks > 12 && this.jumpCooldown == 0 && e.onGround) {
+                e.motionY = DreadnoughtRig.JUMP_VELOCITY;   // ≈ 2.5 格
+                this.jumpCooldown = DreadnoughtRig.JUMP_COOLDOWN_TICKS;
                 this.stuckTicks = 0;
             }
         } else {

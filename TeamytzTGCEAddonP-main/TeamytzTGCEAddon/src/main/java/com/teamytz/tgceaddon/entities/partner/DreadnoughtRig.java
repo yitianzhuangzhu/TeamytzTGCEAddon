@@ -127,6 +127,11 @@ public final class DreadnoughtRig {
     /** 行走中的微调转速（°/tick）：手感已确认，保持 */
     public static final float WALK_TURN_SPEED = 2.0F;
 
+    /** 跳跃初速：0.64 对应约 2.5 格高度（h = v²/2g, g=0.08） */
+    public static final double JUMP_VELOCITY = 0.64D;
+    /** 跳跃冷却（tick） */
+    public static final int JUMP_COOLDOWN_TICKS = 40;
+
     /** 原地转身阈值（°）：偏差超过它就先站住转，再走（0.68.1） */
     public static final float IN_PLACE_TURN_DEG = 14.0F;
 
