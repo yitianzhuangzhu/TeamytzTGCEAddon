@@ -103,7 +103,8 @@ public class PartnerLowerBody {
         // ===== 6. 诊断（每 20 tick 一条）=====
         if (DreadnoughtRig.DEBUG_AIM && e.ticksExisted % 20 == 0) {
             TGCEAddon.getLogger().info(
-                    "[机甲][下半身] 身体yaw={} 目标方向={} 偏差={} 转向中={} 走动={} motion=({},{})",
+                    "[机甲][下半身] id={} 身体yaw={} 目标方向={} 偏差={} 转向中={} 走动={} motion=({},{})",
+                    e.getEntityId(),
                     String.format("%.1f", e.rotationYaw),
                     String.format("%.1f", desiredYaw),
                     String.format("%.1f", delta),

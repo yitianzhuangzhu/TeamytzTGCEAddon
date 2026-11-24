@@ -86,6 +86,10 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         super(world);
         this.setSize(2.6F, 4.2F);
         this.experienceValue = 0;
+        // 0.62.1：屏蔽原版 MoveHelper 对 rotationYaw 的改写
+        // （EntityMoveHelper 每 tick 会把 yaw 拉向寻路方向，最多 90°，
+        //   与 PartnerLowerBody 的 1°/tick 平滑转向打架 = "抽回去"）
+        this.moveHelper = new PartnerMoveHelper(this);
     }
 
     public EntityDreadnoughtPartner(World world, EntityPlayer owner) {
