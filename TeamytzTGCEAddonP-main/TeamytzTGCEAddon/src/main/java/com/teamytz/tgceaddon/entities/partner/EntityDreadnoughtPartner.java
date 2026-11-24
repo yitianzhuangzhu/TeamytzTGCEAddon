@@ -2,6 +2,7 @@ package com.teamytz.tgceaddon.entities.partner;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.init.ModItems;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -60,6 +61,10 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     private final AnimationFactory factory = new AnimationFactory(this);
     private final PartnerAnimator animator = new PartnerAnimator(this);
     private final PartnerAim aim = new PartnerAim(this);
+    private final PartnerLowerBody lowerBody = new PartnerLowerBody(this);
+
+    /** 下半身转身动画剩余 tick（M6 播 turn_step 用，M3 只负责置位） */
+    public int turnTicks;
 
     private int mode = MODE_FOLLOW;
     private UUID ownerId;
@@ -214,25 +219,17 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
 
         EntityPlayer owner = this.getOwner();
 
-        // M1：跟随导航（不传送）。下半身转向逻辑 M3 由 PartnerLowerBody 接手。
-        if (this.mode == MODE_FOLLOW && owner != null) {
-            double dist = this.getDistance(owner);
-            if (dist > DreadnoughtRig.FOLLOW_START) {
-                this.getNavigator().tryMoveToEntityLiving(owner, 1.0D);
-            } else {
-                this.getNavigator().clearPath();
-            }
-        } else {
-            this.getNavigator().clearPath();
-        }
+        // M2：上半身瞄准（先算目标，供 M3 的下半身决定"立定还是移动"）
+        this.aim.tick(owner);
+        EntityLivingBase target = this.aim.getTarget();
+
+        // M3：下半身（导航 + 朝向），与上半身完全解耦
+        this.lowerBody.tick(owner, target);
 
         // 动画状态机（M1 简版：idle/walk）
         this.animator.tick(this.prevPosX, this.prevPosZ);
         this.prevPosX = this.posX;
         this.prevPosZ = this.posZ;
-
-        // M2：上半身瞄准（枪口基准 + 固定点迭代，渲染侧覆盖赋值）
-        this.aim.tick(owner);
     }
 
     // ===================== 交互 =====================
