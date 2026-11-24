@@ -6,40 +6,42 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.MathHelper;
 
 /**
- * 下半身 / 移动模块（v2，0.68.0 —— 回到设计案）。
+ * 下半身 / 移动模块（v2，0.69.0 —— 原地转向三段流程）。
  *
- * <h3>设计案（PLAN.md §1）</h3>
- * <p>上半身与下半身是<b>两个独立身体</b>：下半身只管「腿/朝向/走动」，朝向只跟<b>移动方向</b>有关；
- * 上半身绝对瞄准目标。两者互不影响。</p>
+ * <h3>两种转向，完全分开</h3>
+ * <ol>
+ *   <li><b>行走中的微调转向</b>：边走边以 {@link DreadnoughtRig#WALK_TURN_SPEED} 小步修正朝向。
+ *       这段手感已确认良好，<b>保持不变</b>。</li>
+ *   <li><b>原地转向</b>：偏差超过 {@link DreadnoughtRig#IN_PLACE_TURN_DEG} 时触发，
+ *       走一个<b>不可打断的三段流程</b>，播完才回到正常行为：</li>
+ * </ol>
+ * <pre>
+ *   PHASE_START   播 turn（转向开始），站住不动                （TURN_ANIM_START_TICKS）
+ *   PHASE_TURNING 播 turn_step（转向中），**此期间进行实体转向** （转到对准或超时）
+ *   PHASE_END     播 walk_stop 作为收势（转向结束），站住不动     （TURN_ANIM_END_TICKS）
+ *   → PHASE_IDLE
+ * </pre>
  *
- * <h3>为什么不用原版 navigator / MoveHelper（血泪总结）</h3>
- * <p>1.12.2 的 {@code EntityMoveHelper.onUpdateMoveHelper()} 每 tick 会做
- * {@code rotationYaw = limitAngle(rotationYaw, 移动方向, 90°)}，而
- * {@code EntityLivingBase.travel()} 又用 {@code rotationYaw} 决定 {@code motionX/Z}。
- * 也就是说 <b>原版导航把"朝向"和"移动"绑死在同一个 yaw 上，而且以 90°/tick 硬拉</b>。</p>
- * <p>结果就是我前面踩的全部坑：想平滑转动就会破坏移动，想修移动就会得到 90°/tick 的瞬转
- * （用户看到的"漂移 + 旋转极快 + 没有走路动画"）。</p>
- *
- * <h3>本模块的做法：自己驱动</h3>
- * <ul>
- *   <li><b>不用 navigator</b>（不调用 tryMoveToEntityLiving），只清路径防止它插手</li>
- *   <li><b>朝向</b>：以 {@link DreadnoughtRig#BODY_TURN_SPEED} 限速转向主人方位（唯一控制者）</li>
- *   <li><b>移动</b>：直接写 {@code motionX/Z} 朝当前朝向前进，速度 = 常量 × 正对程度
- *       （角度差大时减速，天然不会横移）</li>
- *   <li><b>卡住检测</b>：连续 20 tick 位移过小且想走 → 跳一下（翻越单格台阶）</li>
- * </ul>
+ * <h3>与上半身的关系</h3>
+ * <p>本模块只写 {@code rotationYaw}/{@code bodyYaw}，绝不触碰 {@code aimYaw/aimPitch}。
+ * 渲染层对 main/body 的补偿也是分开的，因此下半身转身<b>不影响上半身</b>；
+ * 转向流程期间 {@link PartnerAim} 还会冻结上半身（见其文档），上半身如同稳定炮塔。</p>
  */
 public class PartnerLowerBody {
 
+    // 原地转向流程阶段
+    public static final int PHASE_IDLE = 0;
+    public static final int PHASE_START = 1;
+    public static final int PHASE_TURNING = 2;
+    public static final int PHASE_END = 3;
+
     private final EntityDreadnoughtPartner entity;
 
-    /** 转身动画状态（纯观感） */
-    private boolean turning;
-    /** 转身起始阶段剩余 tick */
-    private int turnPhaseTicks;
-    /** 卡住检测：连续多少 tick 几乎没位移 */
+    private int phase = PHASE_IDLE;
+    private int phaseTicks;
+
+    /** 卡住检测 */
     private int stuckTicks;
-    /** 上一 tick 位置（卡住检测用） */
     private double lastX;
     private double lastZ;
     private boolean hasLast;
@@ -49,11 +51,12 @@ public class PartnerLowerBody {
     }
 
     public boolean isTurning() {
-        return this.turning;
+        return this.phase != PHASE_IDLE;
     }
 
-    public boolean isTurnStartPhase() {
-        return this.turning && this.turnPhaseTicks > 0;
+    /** 供动画状态机使用：见 PHASE_* */
+    public int getPhase() {
+        return this.phase;
     }
 
     /** 每 tick（服务端） */
@@ -63,10 +66,10 @@ public class PartnerLowerBody {
         // 原版导航只清不用（它会以 90°/tick 抢 rotationYaw）
         e.getNavigator().clearPath();
 
-        // ===== 1. 交战：立定 =====
+        // ===== 1. 交战：立定（打断转向流程）=====
         if (target != null) {
+            this.resetPhase();
             this.stopMoving(e);
-            this.clearTurn();
             e.bodyYaw = e.rotationYaw;
             this.hasLast = false;
             return;
@@ -82,76 +85,97 @@ public class PartnerLowerBody {
         }
         boolean wantMove = e.getMode() == EntityDreadnoughtPartner.MODE_FOLLOW
                 && owner != null && dist > DreadnoughtRig.FOLLOW_START;
+        float off = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.rotationYaw));
 
-        // ===== 3. 朝向：限速转向（唯一控制者）=====
-        float speedDeg = wantMove ? DreadnoughtRig.BODY_TURN_SPEED : DreadnoughtRig.TURN_TO_OWNER_SPEED;
-        e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw, speedDeg);
+        // ===== 3. 原地转向流程（跑完才做别的事）=====
+        if (this.phase != PHASE_IDLE) {
+            this.stopMoving(e);       // 流程中不走
+            this.hasLast = false;
+            this.runTurnPhase(e, ownerYaw);
+            e.bodyYaw = e.rotationYaw;
+            this.log(e, ownerYaw, dist, off, false);
+            return;
+        }
 
-        // ===== 4. 移动：先原地转、再走 =====
+        // ===== 4. 决定是否进入原地转向 =====
+        if (wantMove && off > DreadnoughtRig.IN_PLACE_TURN_DEG) {
+            this.phase = PHASE_START;
+            this.phaseTicks = DreadnoughtRig.TURN_ANIM_START_TICKS;
+            this.stopMoving(e);
+            e.bodyYaw = e.rotationYaw;
+            this.log(e, ownerYaw, dist, off, false);
+            return;
+        }
+
+        // ===== 5. 正常行为 =====
         if (wantMove) {
-            // 0.68.1：**原地转身**。
-            // 之前是"边走边转"（速度 × cos 角度差），轨迹是弧线 = 用户说的"围着某个点转"。
-            // 现在角度差超过 IN_PLACE_TURN_DEG 时速度直接为 0，站住转；转到位才起步。
-            float off = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.rotationYaw));
-            if (off > DreadnoughtRig.IN_PLACE_TURN_DEG) {
-                this.stopMoving(e);   // 只转不走
-            } else {
-                double align = Math.cos(Math.toRadians(off));
-                double speed = DreadnoughtRig.MOVE_SPEED_TICKS * align;
-                e.motionX = -MathHelper.sin(e.rotationYaw * 0.017453292F) * speed;
-                e.motionZ = MathHelper.cos(e.rotationYaw * 0.017453292F) * speed;
-                this.stuckCheck(e);
-            }
+            // 行走中的微调转向（手感已确认，保持）
+            e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw, DreadnoughtRig.WALK_TURN_SPEED);
+            float off2 = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.rotationYaw));
+            double align = Math.cos(Math.toRadians(off2));
+            double speed = DreadnoughtRig.MOVE_SPEED_TICKS * align;
+            e.motionX = -MathHelper.sin(e.rotationYaw * 0.017453292F) * speed;
+            e.motionZ = MathHelper.cos(e.rotationYaw * 0.017453292F) * speed;
+            this.stuckCheck(e);
         } else {
             this.stopMoving(e);
             this.stuckTicks = 0;
-        }
-
-        // ===== 5. 转身动画状态（纯观感）=====
-        float delta = MathHelper.wrapDegrees(ownerYaw - e.rotationYaw);
-        if (Math.abs(delta) > DreadnoughtRig.TURN_TRIGGER_DEG) {
-            if (!this.turning) {
-                this.turning = true;
-                this.turnPhaseTicks = 20;
-                e.turnTicks = DreadnoughtRig.TURN_START_TICKS;
+            // 静止时面向主人（只转不走，直接转，不播流程）
+            if (owner != null) {
+                e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw,
+                        DreadnoughtRig.TURN_TO_OWNER_SPEED);
             }
-            e.turnTicks = Math.max(e.turnTicks, 6);
-        } else if (this.turning) {
-            this.clearTurn();
-        }
-        if (this.turnPhaseTicks > 0) {
-            this.turnPhaseTicks--;
         }
 
-        // ===== 6. 渲染基准 =====
         e.bodyYaw = e.rotationYaw;
+        this.log(e, ownerYaw, dist, off, wantMove);
+    }
 
-        // ===== 7. 诊断 =====
-        if (DreadnoughtRig.DEBUG_AIM && e.ticksExisted % 20 == 0) {
-            TGCEAddon.getLogger().info(
-                    "[机甲][下半身] id={} 身体yaw={} 主人方向={} 偏差={} 走动={} 距离={} motion=({},{}) 转向动画={}",
-                    e.getEntityId(),
-                    String.format("%.1f", e.rotationYaw),
-                    String.format("%.1f", ownerYaw),
-                    String.format("%.1f", delta),
-                    wantMove,
-                    dist < 0 ? "-" : String.format("%.1f", dist),
-                    String.format("%.3f", e.motionX), String.format("%.3f", e.motionZ),
-                    this.turning);
+    // ==================== 原地转向三段流程 ====================
+
+    private void runTurnPhase(EntityDreadnoughtPartner e, float ownerYaw) {
+        switch (this.phase) {
+            case PHASE_START:
+                // 播 turn，站住不动；播完进入转向中
+                if (--this.phaseTicks <= 0) {
+                    this.phase = PHASE_TURNING;
+                }
+                break;
+
+            case PHASE_TURNING:
+                // 播 turn_step，**此期间进行实体转向**
+                e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw,
+                        DreadnoughtRig.IN_PLACE_TURN_SPEED);
+                if (Math.abs(MathHelper.wrapDegrees(ownerYaw - e.rotationYaw))
+                        <= DreadnoughtRig.TURN_DONE_DEG) {
+                    this.phase = PHASE_END;
+                    this.phaseTicks = DreadnoughtRig.TURN_ANIM_END_TICKS;
+                }
+                break;
+
+            case PHASE_END:
+                // 播收势动画，站住不动；播完结束流程
+                if (--this.phaseTicks <= 0) {
+                    this.phase = PHASE_IDLE;
+                }
+                break;
+
+            default:
+                this.phase = PHASE_IDLE;
+                break;
         }
+    }
+
+    private void resetPhase() {
+        this.phase = PHASE_IDLE;
+        this.phaseTicks = 0;
     }
 
     // ==================== 内部 ====================
 
     private void stopMoving(EntityDreadnoughtPartner e) {
-        e.motionX *= 0.5D;
-        e.motionZ *= 0.5D;
-    }
-
-    private void clearTurn() {
-        this.turning = false;
-        this.turnPhaseTicks = 0;
-        this.entity.turnTicks = 0;
+        e.motionX *= 0.4D;
+        e.motionZ *= 0.4D;
     }
 
     /** 卡住检测：连续 20 tick 位移过小就跳一下（翻单格台阶/脱困） */
@@ -169,12 +193,26 @@ public class PartnerLowerBody {
         if (dx * dx + dz * dz < 1.0E-4D) {
             if (++this.stuckTicks > 20) {
                 if (e.onGround) {
-                    e.motionY = 0.42D;   // 跳
+                    e.motionY = 0.42D;
                 }
                 this.stuckTicks = 0;
             }
         } else {
             this.stuckTicks = 0;
+        }
+    }
+
+    private void log(EntityDreadnoughtPartner e, float ownerYaw, double dist, float off, boolean moving) {
+        if (DreadnoughtRig.DEBUG_AIM && e.ticksExisted % 20 == 0) {
+            TGCEAddon.getLogger().info(
+                    "[机甲][下半身] id={} 阶段={} 身体yaw={} 主人方向={} 偏差={} 走动={} 距离={} motion=({},{})",
+                    e.getEntityId(), this.phase,
+                    String.format("%.1f", e.rotationYaw),
+                    String.format("%.1f", ownerYaw),
+                    String.format("%.1f", off),
+                    moving,
+                    dist < 0 ? "-" : String.format("%.1f", dist),
+                    String.format("%.3f", e.motionX), String.format("%.3f", e.motionZ));
         }
     }
 

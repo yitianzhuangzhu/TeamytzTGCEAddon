@@ -25,6 +25,8 @@ public class PartnerAnimator {
     public static final int ANIM_WALK_STOP = 3;
     public static final int ANIM_TURN = 4;
     public static final int ANIM_TURN_START = 8;
+    /** 原地转向收势动画（0.69.0） */
+    public static final int ANIM_TURN_END = 9;
 
     // 战斗通道状态
     public static final int ANIM_SPIN_UP = 5;
@@ -44,7 +46,7 @@ public class PartnerAnimator {
     /**
      * 每 tick 推进（服务端调用），把结果写进 DataParameter 同步给客户端渲染。
      */
-    public void tick(double prevX, double prevZ, boolean turning, boolean turnStartPhase) {
+    public void tick(double prevX, double prevZ, int turnPhase) {
         // 0.68.0：走动判定改用**速度**（位置 delta 会被推挤/卡住/传送干扰，
         // 而自己驱动 motion 后速度是最可靠信号）+ 8 tick 滞回
         double dx = this.entity.motionX;
@@ -57,12 +59,20 @@ public class PartnerAnimator {
         }
         boolean moving = this.entity.movingHoldTicks > 0;
 
-        // 0.60.0：转身动画**压制**行走（动画与位移同步：只转不走）
-        if (turning) {
+        // 0.69.0：原地转向三段流程**压制**行走（动画与位移同步：只转不走）
+        if (turnPhase != PartnerLowerBody.PHASE_IDLE) {
             this.wasMoving = moving;
             this.walkStartTicks = 0;
             this.walkStopTicks = 0;
-            this.entity.syncMoveAnim(turnStartPhase ? ANIM_TURN_START : ANIM_TURN);
+            int anim;
+            if (turnPhase == PartnerLowerBody.PHASE_START) {
+                anim = ANIM_TURN_START;
+            } else if (turnPhase == PartnerLowerBody.PHASE_TURNING) {
+                anim = ANIM_TURN;
+            } else {
+                anim = ANIM_TURN_END;
+            }
+            this.entity.syncMoveAnim(anim);
             return;
         }
 

@@ -55,7 +55,10 @@ public class PartnerAim {
             //
             // 直接赋值后：body.rotY 恒为 0（上半身永远正对前方、随身体一起转），
             // 零抽搐；只有存在目标时才由瞄准逻辑接管。
-            this.entity.aimYaw = this.entity.bodyYaw;
+            // 0.69.0：下半身原地转向流程中**冻结上半身**（不受下半身影响，如同稳定炮塔）
+            if (!this.entity.isBodyTurning()) {
+                this.entity.aimYaw = this.entity.bodyYaw;
+            }
             this.entity.aimPitch = approachAngle(this.entity.aimPitch, 0.0F,
                     DreadnoughtRig.RETURN_SPEED);
         }

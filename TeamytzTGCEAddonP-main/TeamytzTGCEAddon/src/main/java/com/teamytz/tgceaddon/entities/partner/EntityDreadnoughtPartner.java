@@ -178,6 +178,10 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
                 c.setAnimationSpeed(1.0D);
                 c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_TURN_STEP));
                 break;
+            case PartnerAnimator.ANIM_TURN_END:
+                c.setAnimationSpeed(1.0D);
+                c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_WALK_STOP));
+                break;
             case PartnerAnimator.ANIM_WALK_START:
                 c.setAnimationSpeed(walkSpeed);
                 c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_WALK_START));
@@ -254,6 +258,11 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         return this.dataManager.get(DATA_BODY_YAW);
     }
 
+    /** 下半身是否处于原地转向流程中（上半身在此期间冻结，0.69.0） */
+    public boolean isBodyTurning() {
+        return this.lowerBody.isTurning();
+    }
+
     /** 是否有瞄准目标（客户端渲染用） */
     public boolean hasAimTarget() {
         return this.dataManager.get(DATA_HAS_TARGET);
@@ -305,7 +314,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         }
 
         // 动画状态机（M1 简版：idle/walk）
-        this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.isTurning(), this.lowerBody.isTurnStartPhase());
+        this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.getPhase());
         this.prevPosX = this.posX;
         this.prevPosZ = this.posZ;
     }

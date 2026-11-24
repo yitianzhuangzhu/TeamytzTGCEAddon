@@ -116,6 +116,15 @@ public final class DreadnoughtRig {
     public static final float TURN_DONE_DEG = 5.0F;
     /** 转身起始动画时长（tick）：turn 1.8s */
     public static final int TURN_START_TICKS = 36;
+    /** 原地转向：开始动画时长（tick）：turn 1.8s */
+    public static final int TURN_ANIM_START_TICKS = 36;
+    /** 原地转向：结束（收势）动画时长（tick） */
+    public static final int TURN_ANIM_END_TICKS = 20;
+    /** 原地转向：转向中阶段的转速（°/tick） */
+    public static final float IN_PLACE_TURN_SPEED = 2.0F;
+    /** 行走中的微调转速（°/tick）：手感已确认，保持 */
+    public static final float WALK_TURN_SPEED = 2.0F;
+
     /** 原地转身阈值（°）：偏差超过它就先站住转，再走（0.68.1） */
     public static final float IN_PLACE_TURN_DEG = 14.0F;
 
