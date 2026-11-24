@@ -87,9 +87,13 @@ public class PartnerAim {
             // 正 = 抬（渲染侧用 PITCH_SIGN 转成骨骼旋转）
             pitch = (float) Math.toDegrees(Math.atan2(dy, Math.max(horiz, 0.1D)));
         }
-        this.entity.aimYaw = MathHelper.wrapDegrees(yaw);
-        this.entity.aimPitch = MathHelper.clamp(pitch,
-                -DreadnoughtRig.PITCH_LIMIT, DreadnoughtRig.PITCH_LIMIT);
+        // 丝滑：**限速逼近**目标角（参考 BMPT 炮塔的 approachAngle），
+        // 不再"每 tick 直接跳到目标角" —— 那是上轮"一顿一顿"的来源（0.60.0）
+        this.entity.aimYaw = approachAngle(this.entity.aimYaw, MathHelper.wrapDegrees(yaw),
+                DreadnoughtRig.TORSO_TURN_SPEED);
+        this.entity.aimPitch = approachAngle(this.entity.aimPitch,
+                MathHelper.clamp(pitch, -DreadnoughtRig.PITCH_LIMIT, DreadnoughtRig.PITCH_LIMIT),
+                DreadnoughtRig.TORSO_TURN_SPEED);
     }
 
     /** 当前机枪枪口的世界坐标（与渲染同一套变换） */

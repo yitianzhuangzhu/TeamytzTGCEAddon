@@ -119,7 +119,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
         this.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(300.0D);
-        this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.12D);
+        this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(DreadnoughtRig.MOVE_SPEED);
         this.getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0D);
         this.getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(DreadnoughtRig.TARGET_RANGE);
     }
@@ -227,7 +227,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         this.lowerBody.tick(owner, target);
 
         // 动画状态机（M1 简版：idle/walk）
-        this.animator.tick(this.prevPosX, this.prevPosZ);
+        this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.isTurning(), this.lowerBody.isTurnStartPhase());
         this.prevPosX = this.posX;
         this.prevPosZ = this.posZ;
     }

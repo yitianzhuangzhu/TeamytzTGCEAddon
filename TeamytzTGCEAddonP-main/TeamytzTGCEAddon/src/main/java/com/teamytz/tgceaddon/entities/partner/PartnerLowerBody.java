@@ -5,71 +5,116 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.MathHelper;
 
 /**
- * 下半身 / 移动模块（v2 重建，M3）。
+ * 下半身 / 移动模块（v2 重建，M3 / 0.60.0 转身状态机）。
  *
  * <h3>职责边界（PLAN §1：上下半身是两个独立身体）</h3>
  * <ul>
  *   <li><b>本模块只管下半身</b>：{@code rotationYaw}（脚/腿朝向）+ 导航（走动）</li>
  *   <li>上半身瞄准由 {@link PartnerAim} 独立负责，本模块**绝不触碰 aimYaw/aimPitch**</li>
- *   <li>两者唯一的联系：无目标时 {@link PartnerAim} 会把上半身平滑回正到 {@code rotationYaw}</li>
  * </ul>
  *
- * <h3>规则</h3>
- * <ul>
- *   <li><b>交战中有目标</b> → 立定（清路径 + 速度归零）。厚重机甲不边打边走。</li>
- *   <li><b>跟随且距离 > FOLLOW_START</b> → 走向主人；朝向跟随**实际移动方向**，限速 BODY_TURN_SPEED</li>
- *   <li><b>留守 / 到位</b> → 清路径、保持朝向（不被任何原版 AI 改动：本实体没有 Wander/LookIdle AI）</li>
- * </ul>
+ * <h3>转身状态机（0.60.0）</h3>
+ * <pre>
+ *   需要转向（|delta| > TURN_TRIGGER_DEG）且没有目标/不交战时：
+ *       进入 TURNING → 清路径、速度归零 → 播 turn(起始) → turn_step(循环)
+ *       转动期间**绝不走路**（动画与位移同步：只转不走）
+ *   转到 |delta| <= TURN_DONE_DEG → 退出 TURNING，恢复正常移动
  *
- * <p>上轮教训：原版 {@code EntityAIWander}/{@code EntityAILookIdle} 会每 tick 改写
- * {@code rotationYaw}，导致"身体自己转、上半身基准漂移"。v2 的 {@code initEntityAI} 已不挂这两个 AI。</p>
+ *   有目标（交战）→ 立定：不移动、不转身（瞄准全交给上半身 ±179°）
+ * </pre>
  */
 public class PartnerLowerBody {
 
     private final EntityDreadnoughtPartner entity;
 
+    /** 是否正在原地转身（动画状态机据此压制 walk、播 turn/turn_step） */
+    private boolean turning;
+    /** 转身起始动画剩余 tick */
+    private int turnStartTicks;
+
     public PartnerLowerBody(EntityDreadnoughtPartner entity) {
         this.entity = entity;
+    }
+
+    public boolean isTurning() {
+        return this.turning;
+    }
+
+    public boolean isTurnStartPhase() {
+        return this.turning && this.turnStartTicks > 0;
     }
 
     /** 每 tick（服务端） */
     public void tick(EntityPlayer owner, EntityLivingBase target) {
         EntityDreadnoughtPartner e = this.entity;
 
-        // ===== 1. 决定移动意图 =====
-        boolean wantFollow = false;
+        // ===== 1. 交战：立定（不移动、不转身） =====
         if (target != null) {
-            // 交战：立定射击
+            this.turning = false;
+            this.turnStartTicks = 0;
             e.getNavigator().clearPath();
             e.motionX = 0.0D;
             e.motionZ = 0.0D;
-        } else if (e.getMode() == EntityDreadnoughtPartner.MODE_FOLLOW && owner != null) {
+            return;
+        }
+
+        // ===== 2. 决定想去的方向 =====
+        boolean wantMove = false;
+        float desiredYaw = e.rotationYaw;
+        if (e.getMode() == EntityDreadnoughtPartner.MODE_FOLLOW && owner != null) {
             double dist = e.getDistance(owner);
             if (dist > DreadnoughtRig.FOLLOW_START) {
-                // 不传送：正常走过去；每 20 tick 重下一次路径，避免目标移动后失效
-                if (e.getNavigator().noPath() || e.ticksExisted % 20 == 0) {
-                    e.getNavigator().tryMoveToEntityLiving(owner, 1.0D);
-                }
-                wantFollow = true;
-            } else {
-                e.getNavigator().clearPath();
+                // 目标方向 = 朝主人（不是朝"当前速度方向"，否则原地打转时永远转不过来）
+                desiredYaw = (float) (Math.atan2(owner.posZ - e.posZ, owner.posX - e.posX)
+                        * 180.0D / Math.PI) - 90.0F;
+                wantMove = true;
+            }
+        }
+        float delta = MathHelper.wrapDegrees(desiredYaw - e.rotationYaw);
+
+        // ===== 3. 转身状态机 =====
+        if (!this.turning && wantMove && Math.abs(delta) > DreadnoughtRig.TURN_TRIGGER_DEG) {
+            this.turning = true;
+            this.turnStartTicks = DreadnoughtRig.TURN_START_TICKS;
+            e.turnTicks = DreadnoughtRig.TURN_START_TICKS;
+            e.getNavigator().clearPath();
+            e.motionX = 0.0D;
+            e.motionZ = 0.0D;
+        }
+
+        if (this.turning) {
+            // 转身期间：只转不走（动画与位移严格同步）
+            e.getNavigator().clearPath();
+            e.motionX = 0.0D;
+            e.motionZ = 0.0D;
+            e.rotationYaw = approachAngle(e.rotationYaw, desiredYaw, DreadnoughtRig.BODY_TURN_SPEED);
+            e.renderYawOffset = e.rotationYaw;
+            e.turnTicks = 6;   // 保持转身动画活着
+            if (this.turnStartTicks > 0) {
+                this.turnStartTicks--;
+            }
+            if (Math.abs(MathHelper.wrapDegrees(desiredYaw - e.rotationYaw)) <= DreadnoughtRig.TURN_DONE_DEG) {
+                // 转到位 → 退出转身，下一 tick 才开始走路
+                this.turning = false;
+                this.turnStartTicks = 0;
+            }
+            return;
+        }
+
+        // ===== 4. 正常移动 =====
+        if (wantMove) {
+            if (e.ticksExisted % 20 == 0 || e.getNavigator().noPath()) {
+                e.getNavigator().tryMoveToEntityLiving(owner, 1.0D);
+            }
+            // 移动中微调朝向（已经基本对齐，限速小步修正，避免走偏）
+            double speedSq = e.motionX * e.motionX + e.motionZ * e.motionZ;
+            if (speedSq > 1.0E-6D) {
+                float moveYaw = (float) (Math.atan2(e.motionZ, e.motionX) * 180.0D / Math.PI) - 90.0F;
+                e.rotationYaw = approachAngle(e.rotationYaw, moveYaw, DreadnoughtRig.BODY_TURN_SPEED);
+                e.renderYawOffset = e.rotationYaw;
             }
         } else {
             e.getNavigator().clearPath();
-        }
-
-        // ===== 2. 朝向：只在"真的在移动"时跟随移动方向 =====
-        // 用实际速度方向（比导航路径更可靠：被推挤、上台阶时也正确）
-        double speedSq = e.motionX * e.motionX + e.motionZ * e.motionZ;
-        if (wantFollow && speedSq > 1.0E-6D) {
-            float wantYaw = (float) (Math.atan2(e.motionZ, e.motionX) * 180.0D / Math.PI) - 90.0F;
-            float before = e.rotationYaw;
-            e.rotationYaw = approachAngle(e.rotationYaw, wantYaw, DreadnoughtRig.BODY_TURN_SPEED);
-            e.renderYawOffset = e.rotationYaw;
-            if (Math.abs(MathHelper.wrapDegrees(e.rotationYaw - before)) > 0.01F) {
-                // 让动画状态机知道"下半身正在转身"（M6 用来播 turn_step）
-                e.turnTicks = 6;
-            }
         }
     }
 

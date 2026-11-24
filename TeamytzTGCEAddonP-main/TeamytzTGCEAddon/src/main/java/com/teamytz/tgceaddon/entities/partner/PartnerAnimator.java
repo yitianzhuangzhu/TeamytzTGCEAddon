@@ -44,7 +44,7 @@ public class PartnerAnimator {
     /**
      * 每 tick 推进（服务端调用），把结果写进 DataParameter 同步给客户端渲染。
      */
-    public void tick(double prevX, double prevZ) {
+    public void tick(double prevX, double prevZ, boolean turning, boolean turnStartPhase) {
         // 实际位移判定 + 8 tick 滞回（避免起步/停步状态反复切换导致动画抽帧）
         double dx = this.entity.posX - prevX;
         double dz = this.entity.posZ - prevZ;
@@ -56,7 +56,15 @@ public class PartnerAnimator {
         }
         boolean moving = this.entity.movingHoldTicks > 0;
 
-        // M1：只有 idle / walk 两态。三段式起步/停步计时留到 M6。
+        // 0.60.0：转身动画**压制**行走（动画与位移同步：只转不走）
+        if (turning) {
+            this.wasMoving = moving;
+            this.walkStartTicks = 0;
+            this.walkStopTicks = 0;
+            this.entity.syncMoveAnim(turnStartPhase ? ANIM_TURN_START : ANIM_TURN);
+            return;
+        }
+
         if (moving && !this.wasMoving) {
             this.walkStartTicks = 18;   // walk_start 0.9s
         } else if (!moving && this.wasMoving) {
