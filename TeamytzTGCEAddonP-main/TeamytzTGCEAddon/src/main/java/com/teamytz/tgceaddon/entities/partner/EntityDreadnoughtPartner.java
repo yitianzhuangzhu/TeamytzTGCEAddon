@@ -308,7 +308,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         EntityLivingBase target = this.aim.getTarget();
 
         // M3：下半身（导航 + 朝向），与上半身完全解耦
-        this.lowerBody.tick(owner, target);
+        boolean wantMove = this.lowerBody.tick(owner, target);
 
         // 0.64.0：每 tick 同步**身体绝对朝向**。
         // 原版实体 yaw 的同步有阈值（约 11° 才发一次包），慢速转动时客户端会
@@ -319,7 +319,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         }
 
         // 动画状态机（M1 简版：idle/walk）
-        this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.getPhase());
+        this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.getPhase(), wantMove);
         this.prevPosX = this.posX;
         this.prevPosZ = this.posZ;
     }

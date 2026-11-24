@@ -63,8 +63,12 @@ public class PartnerLowerBody {
         return this.phase;
     }
 
-    /** 每 tick（服务端） */
-    public void tick(EntityPlayer owner, EntityLivingBase target) {
+    /**
+     * 每 tick（服务端）。
+     *
+     * @return 本 tick 是否"想移动"（供动画状态机判定走/站，避免用实际速度造成死锁）
+     */
+    public boolean tick(EntityPlayer owner, EntityLivingBase target) {
         EntityDreadnoughtPartner e = this.entity;
 
         // 原版导航只清不用（它会以 90°/tick 抢 rotationYaw）
@@ -75,7 +79,7 @@ public class PartnerLowerBody {
             this.resetPhase();
             this.stopMoving(e);
             this.hasLast = false;
-            return;
+            return false;
         }
 
         // ===== 2. 目标方向 = 主人方位 =====
@@ -96,7 +100,7 @@ public class PartnerLowerBody {
             this.hasLast = false;
             this.runTurnPhase(e, ownerYaw);
             this.log(e, ownerYaw, dist, off, false);
-            return;
+            return false;
         }
 
         // ===== 4. 决定是否进入原地转向 =====
@@ -105,7 +109,7 @@ public class PartnerLowerBody {
             this.phaseTicks = DreadnoughtRig.TURN_ANIM_START_TICKS;
             this.stopMoving(e);
             this.log(e, ownerYaw, dist, off, false);
-            return;
+            return false;
         }
 
         // ===== 5. 正常行为 =====
@@ -129,7 +133,7 @@ public class PartnerLowerBody {
             }
         }
 
-        this.log(e, ownerYaw, dist, off, wantMove);
+        return wantMove;
     }
 
     // ==================== 原地转向三段流程 ====================
