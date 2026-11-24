@@ -69,6 +69,15 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     private final PartnerAim aim = new PartnerAim(this);
     private final PartnerLowerBody lowerBody = new PartnerLowerBody(this);
 
+    /**
+     * 身体朝向（服务端权威，0.65.0）。
+     *
+     * <p>为什么不用 {@code rotationYaw}：原版实体 yaw 同步有约 11° 的阈值，
+     * 慢速转身时客户端会"卡几秒突然跳一段"。所以把 {@code rotationYaw} 冻结（不再改），
+     * 朝向完全用本字段 + DataParameter 同步 + 客户端帧插值，渲染也全部在骨骼层完成。</p>
+     */
+    public float bodyYaw = 0.0F;
+
     /** 下半身转身动画剩余 tick（M6 播 turn_step 用，M3 只负责置位） */
     public int turnTicks;
 
@@ -96,6 +105,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         // （EntityMoveHelper 每 tick 会把 yaw 拉向寻路方向，最多 90°，
         //   与 PartnerLowerBody 的 1°/tick 平滑转向打架 = "抽回去"）
         this.moveHelper = new PartnerMoveHelper(this);
+        this.bodyYaw = this.rotationYaw;
     }
 
     public EntityDreadnoughtPartner(World world, EntityPlayer owner) {
@@ -278,8 +288,8 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         // 原版实体 yaw 的同步有阈值（约 11° 才发一次包），慢速转动时客户端会
         // "不动 → 突然跳一段"，这就是"播完动画直接到位"的真相。
         // 走 DataParameter 每 tick 精确同步，再由客户端做帧插值。
-        if (this.dataManager.get(DATA_BODY_YAW) != this.rotationYaw) {
-            this.dataManager.set(DATA_BODY_YAW, this.rotationYaw);
+        if (this.dataManager.get(DATA_BODY_YAW) != this.bodyYaw) {
+            this.dataManager.set(DATA_BODY_YAW, this.bodyYaw);
         }
 
         // 动画状态机（M1 简版：idle/walk）

@@ -62,7 +62,7 @@ public class PartnerLowerBody {
 
         // ===== 2. 想去方向 = 主人方位（稳定目标，不用速度/寻路方向）=====
         boolean wantMove = false;
-        float desiredYaw = e.rotationYaw;
+        float desiredYaw = e.bodyYaw;
         if (e.getMode() == EntityDreadnoughtPartner.MODE_FOLLOW && owner != null) {
             if (e.getDistance(owner) > DreadnoughtRig.FOLLOW_START) {
                 desiredYaw = (float) (Math.atan2(owner.posZ - e.posZ, owner.posX - e.posX)
@@ -71,7 +71,7 @@ public class PartnerLowerBody {
             }
         }
 
-        float delta = MathHelper.wrapDegrees(desiredYaw - e.rotationYaw);
+        float delta = MathHelper.wrapDegrees(desiredYaw - e.bodyYaw);
 
         // ===== 3. 转向状态：**原地转**（0.63.0）=====
         // 0.62.1 已用 PartnerMoveHelper 屏蔽了原版对 rotationYaw 的改写，
@@ -93,15 +93,15 @@ public class PartnerLowerBody {
             e.getNavigator().clearPath();
             e.motionX = 0.0D;
             e.motionZ = 0.0D;
-            e.rotationYaw = approachAngle(e.rotationYaw, desiredYaw, DreadnoughtRig.BODY_TURN_SPEED);
-            e.renderYawOffset = e.rotationYaw;
+            e.bodyYaw = approachAngle(e.bodyYaw, desiredYaw, DreadnoughtRig.BODY_TURN_SPEED);
+            
             e.turnTicks = Math.max(e.turnTicks, 6);
             this.turningTicks++;
             if (this.turnPhaseTicks > 0) {
                 this.turnPhaseTicks--;
             }
             // 转到位，或转太久（主人一直绕圈）就放弃原地转、直接开走
-            if (Math.abs(MathHelper.wrapDegrees(desiredYaw - e.rotationYaw)) <= DreadnoughtRig.TURN_DONE_DEG
+            if (Math.abs(MathHelper.wrapDegrees(desiredYaw - e.bodyYaw)) <= DreadnoughtRig.TURN_DONE_DEG
                     || this.turningTicks > 70) {
                 this.turning = false;
                 this.turnPhaseTicks = 0;
@@ -119,8 +119,8 @@ public class PartnerLowerBody {
         if (wantMove) {
             // 边走边微调朝向（小步，保持平滑）
             if (Math.abs(delta) > DreadnoughtRig.TURN_DONE_DEG) {
-                e.rotationYaw = approachAngle(e.rotationYaw, desiredYaw, DreadnoughtRig.BODY_TURN_SPEED);
-                e.renderYawOffset = e.rotationYaw;
+                e.bodyYaw = approachAngle(e.bodyYaw, desiredYaw, DreadnoughtRig.BODY_TURN_SPEED);
+                
             }
             if (e.ticksExisted % 20 == 0 || e.getNavigator().noPath()) {
                 e.getNavigator().tryMoveToEntityLiving(owner, 1.0D);
@@ -134,7 +134,7 @@ public class PartnerLowerBody {
             TGCEAddon.getLogger().info(
                     "[机甲][下半身] id={} 身体yaw={} 目标方向={} 偏差={} 转向中={} 走动={} motion=({},{})",
                     e.getEntityId(),
-                    String.format("%.1f", e.rotationYaw),
+                    String.format("%.1f", e.bodyYaw),
                     String.format("%.1f", desiredYaw),
                     String.format("%.1f", delta),
                     this.turning, wantMove,
