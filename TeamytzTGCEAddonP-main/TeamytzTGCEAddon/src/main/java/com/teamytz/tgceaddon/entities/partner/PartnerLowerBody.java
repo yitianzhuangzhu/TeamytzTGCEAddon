@@ -72,13 +72,12 @@ public class PartnerLowerBody {
         if (target != null) {
             this.resetPhase();
             this.stopMoving(e);
-            e.bodyYaw = e.rotationYaw;
             this.hasLast = false;
             return;
         }
 
         // ===== 2. 目标方向 = 主人方位 =====
-        float ownerYaw = e.rotationYaw;
+        float ownerYaw = e.bodyYaw;
         double dist = -1.0D;
         if (owner != null) {
             ownerYaw = (float) (Math.atan2(owner.posZ - e.posZ, owner.posX - e.posX)
@@ -87,14 +86,13 @@ public class PartnerLowerBody {
         }
         boolean wantMove = e.getMode() == EntityDreadnoughtPartner.MODE_FOLLOW
                 && owner != null && dist > DreadnoughtRig.FOLLOW_START;
-        float off = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.rotationYaw));
+        float off = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.bodyYaw));
 
         // ===== 3. 原地转向流程（跑完才做别的事）=====
         if (this.phase != PHASE_IDLE) {
             this.stopMoving(e);       // 流程中不走
             this.hasLast = false;
             this.runTurnPhase(e, ownerYaw);
-            e.bodyYaw = e.rotationYaw;
             this.log(e, ownerYaw, dist, off, false);
             return;
         }
@@ -104,7 +102,6 @@ public class PartnerLowerBody {
             this.phase = PHASE_START;
             this.phaseTicks = DreadnoughtRig.TURN_ANIM_START_TICKS;
             this.stopMoving(e);
-            e.bodyYaw = e.rotationYaw;
             this.log(e, ownerYaw, dist, off, false);
             return;
         }
@@ -112,24 +109,23 @@ public class PartnerLowerBody {
         // ===== 5. 正常行为 =====
         if (wantMove) {
             // 行走中的微调转向（手感已确认，保持）
-            e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw, DreadnoughtRig.WALK_TURN_SPEED);
-            float off2 = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.rotationYaw));
+            e.bodyYaw = approachAngle(e.bodyYaw, ownerYaw, DreadnoughtRig.WALK_TURN_SPEED);
+            float off2 = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.bodyYaw));
             double align = Math.cos(Math.toRadians(off2));
             double speed = DreadnoughtRig.MOVE_SPEED_TICKS * align;
-            e.motionX = -MathHelper.sin(e.rotationYaw * 0.017453292F) * speed;
-            e.motionZ = MathHelper.cos(e.rotationYaw * 0.017453292F) * speed;
+            e.motionX = -MathHelper.sin(e.bodyYaw * 0.017453292F) * speed;
+            e.motionZ = MathHelper.cos(e.bodyYaw * 0.017453292F) * speed;
             this.stuckCheck(e);
         } else {
             this.stopMoving(e);
             this.stuckTicks = 0;
             // 静止时面向主人（只转不走，直接转，不播流程）
             if (owner != null) {
-                e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw,
+                e.bodyYaw = approachAngle(e.bodyYaw, ownerYaw,
                         DreadnoughtRig.TURN_TO_OWNER_SPEED);
             }
         }
 
-        e.bodyYaw = e.rotationYaw;
         this.log(e, ownerYaw, dist, off, wantMove);
     }
 
@@ -146,9 +142,9 @@ public class PartnerLowerBody {
 
             case PHASE_TURNING:
                 // 播 turn_step，**此期间进行实体转向**
-                e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw,
+                e.bodyYaw = approachAngle(e.bodyYaw, ownerYaw,
                         DreadnoughtRig.IN_PLACE_TURN_SPEED);
-                if (Math.abs(MathHelper.wrapDegrees(ownerYaw - e.rotationYaw))
+                if (Math.abs(MathHelper.wrapDegrees(ownerYaw - e.bodyYaw))
                         <= DreadnoughtRig.TURN_DONE_DEG) {
                     this.phase = PHASE_END;
                     this.phaseTicks = DreadnoughtRig.TURN_ANIM_END_TICKS;
@@ -209,7 +205,7 @@ public class PartnerLowerBody {
             TGCEAddon.getLogger().info(
                     "[机甲][下半身] id={} 阶段={} 身体yaw={} 主人方向={} 偏差={} 走动={} 距离={} motion=({},{})",
                     e.getEntityId(), this.phase,
-                    String.format("%.1f", e.rotationYaw),
+                    String.format("%.1f", e.bodyYaw),
                     String.format("%.1f", ownerYaw),
                     String.format("%.1f", off),
                     moving,
