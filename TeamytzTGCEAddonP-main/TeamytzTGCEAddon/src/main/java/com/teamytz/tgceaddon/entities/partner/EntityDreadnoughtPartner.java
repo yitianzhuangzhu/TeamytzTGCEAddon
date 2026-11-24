@@ -162,20 +162,33 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
      */
     private <E extends IAnimatable> PlayState movementPredicate(AnimationEvent<E> event) {
         AnimationController<?> c = event.getController();
+
+        // 0.65.2：walk 播放倍速跟随**实际移动速度**。
+        // 固定 1.0 倍速时，8 格/秒的位移 vs walk 动画 2.4 秒一个循环 → 严重滑步（看起来像平移）。
+        double speed = Math.sqrt(this.motionX * this.motionX + this.motionZ * this.motionZ) * 20.0D;
+        double walkSpeed = net.minecraft.util.math.MathHelper.clamp(
+                speed / DreadnoughtRig.WALK_ANIM_BASE_SPEED,
+                DreadnoughtRig.WALK_ANIM_MIN_SPEED, DreadnoughtRig.WALK_ANIM_MAX_SPEED);
+
         switch (this.getMoveAnim()) {
             case PartnerAnimator.ANIM_TURN_START:
+                c.setAnimationSpeed(1.0D);
                 c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_TURN));
                 break;
             case PartnerAnimator.ANIM_TURN:
+                c.setAnimationSpeed(1.0D);
                 c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_TURN_STEP));
                 break;
             case PartnerAnimator.ANIM_WALK_START:
+                c.setAnimationSpeed(walkSpeed);
                 c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_WALK_START));
                 break;
             case PartnerAnimator.ANIM_WALK:
+                c.setAnimationSpeed(walkSpeed);
                 c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_WALK));
                 break;
             case PartnerAnimator.ANIM_WALK_STOP:
+                c.setAnimationSpeed(walkSpeed);
                 c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_WALK_STOP));
                 break;
             default:

@@ -118,6 +118,12 @@ public final class DreadnoughtRig {
     public static final int TURN_START_TICKS = 36;
     /** 移动速度（地形属性） */
     public static final double MOVE_SPEED = 0.40D;
+    /** walk 动画 1.0 倍速对应的地面速度（格/秒）：实际速度 / 此值 = 播放倍速（0.65.2） */
+    public static final double WALK_ANIM_BASE_SPEED = 1.6D;
+    /** walk 动画倍速上下限 */
+    public static final double WALK_ANIM_MIN_SPEED = 0.5D;
+    public static final double WALK_ANIM_MAX_SPEED = 2.6D;
+
     /** 瞄准调试：M2 验收期开启（每 20 tick 打日志） */
     public static final boolean DEBUG_AIM = true;
 
