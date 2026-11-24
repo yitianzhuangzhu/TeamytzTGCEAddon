@@ -39,6 +39,8 @@ public class PartnerLowerBody {
 
     private int phase = PHASE_IDLE;
     private int phaseTicks;
+    /** 转向中已持续 tick（超时保护） */
+    private int turnElapsed;
 
     /** 卡住检测 */
     private int stuckTicks;

@@ -72,22 +72,16 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
                         armL == null ? "缺失" : armL.getName());
             }
 
-            // 0.66.0：rotationYaw 必须**自由**变化 —— 1.12.2 的 travel() 用它决定移动方向，
-            // 冻结它会让机甲沿固定方向走（实测 motion≈0，绕着玩家转圈）。
-            // 所以渲染层改成"双通道平滑"：
-            //   renderBodyYaw     ← 平滑追踪 DATA_BODY_YAW（我们想要的朝向，精确通道）
-            //   renderRotationYaw ← 平滑追踪 entity.rotationYaw（原版同步的基准，含 11° 跳变）
-            // 两个孩子都在客户端做 60fps 插值，相减得到的补偿量自然平滑。
-            float targetBodyYaw = entity.getBodyYaw();
+            // 0.69.1：**单一数据源**。服务端 bodyYaw 恒等于 rotationYaw，
+            // 所以只需要一条平滑量 renderRotationYaw（追踪 entity.rotationYaw）。
+            // 之前同时追踪 DATA_BODY_YAW 和 rotationYaw 两条通道 —— 两个包的到达帧不同，
+            // 两个平滑量互相追不上 → main 的补偿量每帧正负跳变 = 原地转向时抖动。
             if (this.renderEntityId != entity.getEntityId()) {
                 this.renderEntityId = entity.getEntityId();
-                this.renderBodyYaw = targetBodyYaw;
                 this.renderRotationYaw = entity.rotationYaw;
                 this.renderTorsoRel = 0.0F;
                 this.renderPitch = entity.getAimPitch();
             } else {
-                this.renderBodyYaw += net.minecraft.util.math.MathHelper.wrapDegrees(
-                        targetBodyYaw - this.renderBodyYaw) * RENDER_SMOOTH;
                 this.renderRotationYaw += net.minecraft.util.math.MathHelper.wrapDegrees(
                         entity.rotationYaw - this.renderRotationYaw) * RENDER_SMOOTH;
             }
@@ -100,8 +94,9 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
             boolean hasTarget = entity.hasAimTarget();
             float torsoRad;
             if (hasTarget) {
+                // 瞄准角走 DATA_AIM_YAW 独立通道（有目标才用，不存在同时双通道的问题）
                 float torsoRel = net.minecraft.util.math.MathHelper.wrapDegrees(
-                        entity.getAimYaw() - this.renderBodyYaw);
+                        entity.getAimYaw() - this.renderRotationYaw);
                 this.renderTorsoRel += net.minecraft.util.math.MathHelper.wrapDegrees(
                         torsoRel - this.renderTorsoRel) * RENDER_SMOOTH;
                 torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * this.renderTorsoRel);
@@ -110,11 +105,11 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
                 torsoRad = 0.0F;
             }
 
-            // 根骨骼 main：把模型从"平滑后的原版基准"送到"我们想要的朝向"。
-            // 两个都是客户端插值量 → 补偿量连续，不会抖。
+            // 根骨骼 main：把模型从"原版瞬时 rotationYaw"补到"本帧的平滑值"。
+            // 两边都来自同一通道 → 补偿量单调连续，原地转向不抖。
             if (main != null) {
                 float mainRel = net.minecraft.util.math.MathHelper.wrapDegrees(
-                        this.renderBodyYaw - this.renderRotationYaw);
+                        this.renderRotationYaw - entity.rotationYaw);
                 main.setRotationX(0.0F);
                 main.setRotationY((float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * mainRel));
                 main.setRotationZ(0.0F);
@@ -157,7 +152,6 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
 
     private boolean hierarchyLogged = false;
     private int renderEntityId = Integer.MIN_VALUE;
-    private float renderBodyYaw = 0.0F;
     /** 平滑追踪 entity.rotationYaw（原版同步基准，含 11° 跳变） */
     private float renderRotationYaw = 0.0F;
     private float renderTorsoRel = 0.0F;

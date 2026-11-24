@@ -119,6 +119,8 @@ public final class DreadnoughtRig {
     /** 原地转向：开始动画时长（tick）：turn 1.8s */
     public static final int TURN_ANIM_START_TICKS = 36;
     /** 原地转向：结束（收势）动画时长（tick） */
+    /** 原地转向：转向中阶段最长 tick（玩家绕圈时避免永远转不完） */
+    public static final int TURN_MAX_TICKS = 60;
     public static final int TURN_ANIM_END_TICKS = 20;
     /** 原地转向：转向中阶段的转速（°/tick） */
     public static final float IN_PLACE_TURN_SPEED = 2.0F;
