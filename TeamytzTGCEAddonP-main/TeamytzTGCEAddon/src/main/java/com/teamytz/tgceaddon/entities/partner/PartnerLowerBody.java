@@ -112,7 +112,8 @@ public class PartnerLowerBody {
             e.bodyYaw = approachAngle(e.bodyYaw, ownerYaw, DreadnoughtRig.WALK_TURN_SPEED);
             float off2 = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.bodyYaw));
             double align = Math.cos(Math.toRadians(off2));
-            double speed = DreadnoughtRig.MOVE_SPEED_TICKS * align;
+            // 0.70.1：速度再乘"动画倍率"—— 动画没起来就先别窜（起步/收步渐变，闲置为0）
+            double speed = DreadnoughtRig.MOVE_SPEED_TICKS * align * e.getAnimator().getMotionFactor();
             e.motionX = -MathHelper.sin(e.bodyYaw * 0.017453292F) * speed;
             e.motionZ = MathHelper.cos(e.bodyYaw * 0.017453292F) * speed;
             this.stuckCheck(e);

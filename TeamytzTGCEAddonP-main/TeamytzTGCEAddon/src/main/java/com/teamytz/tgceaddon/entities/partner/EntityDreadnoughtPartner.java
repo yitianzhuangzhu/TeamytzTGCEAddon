@@ -258,6 +258,11 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         return this.dataManager.get(DATA_BODY_YAW);
     }
 
+    /** 动画状态机（下半身读取移动倍率用，0.70.1） */
+    public PartnerAnimator getAnimator() {
+        return this.animator;
+    }
+
     /** 下半身是否处于原地转向流程中（上半身在此期间冻结，0.69.0） */
     public boolean isBodyTurning() {
         return this.lowerBody.isTurning();

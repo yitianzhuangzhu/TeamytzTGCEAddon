@@ -36,8 +36,17 @@ public class PartnerAnimator {
     private final EntityDreadnoughtPartner entity;
 
     private boolean wasMoving;
+    /**
+     * 移动倍率（0~1）：由**动画阶段**决定，供下半身乘到速度上。
+     * 这样"动画没播就不位移"，不会再出现"平移一段后才出动画"。
+     */
+    private double motionFactor = 0.0D;
     private int walkStartTicks;
     private int walkStopTicks;
+
+    public double getMotionFactor() {
+        return this.motionFactor;
+    }
 
     public PartnerAnimator(EntityDreadnoughtPartner entity) {
         this.entity = entity;
@@ -64,6 +73,7 @@ public class PartnerAnimator {
             this.wasMoving = moving;
             this.walkStartTicks = 0;
             this.walkStopTicks = 0;
+            this.motionFactor = 0.0D;   // 转向流程中不位移
             int anim;
             if (turnPhase == PartnerLowerBody.PHASE_START) {
                 anim = ANIM_TURN_START;
@@ -85,17 +95,23 @@ public class PartnerAnimator {
 
         int moveAnim;
         if (this.walkStopTicks > 0) {
+            // 收步：随动画剩余量线性减速到 0（动画停了人也停）
             this.walkStopTicks--;
             moveAnim = ANIM_WALK_STOP;
+            this.motionFactor = this.walkStopTicks / 20.0D;
         } else if (moving) {
             if (this.walkStartTicks > 0) {
+                // 起步：随动画推进线性加速（动画没起来人先别窜）
                 this.walkStartTicks--;
                 moveAnim = ANIM_WALK_START;
+                this.motionFactor = 0.35D + 0.65D * (1.0D - this.walkStartTicks / 18.0D);
             } else {
                 moveAnim = ANIM_WALK;
+                this.motionFactor = 1.0D;
             }
         } else {
             moveAnim = ANIM_IDLE;
+            this.motionFactor = 0.0D;   // 没动画就不动
         }
         // M1 渲染端只认 ANIM_WALK / 其它（见 movementPredicate）；这里照常写全值，M6 无需改协议。
         this.entity.syncMoveAnim(moveAnim);
