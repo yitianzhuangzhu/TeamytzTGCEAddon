@@ -60,24 +60,35 @@ public class PartnerLowerBody {
             return;
         }
 
-        // ===== 2. 想去方向 = 主人方位（稳定目标，不用速度/寻路方向）=====
+        // ===== 2. 想去方向 =====
+        // 站住时用"主人方位"（决定往哪转），
+        // 走起来后用**实际移动方向**（否则寻路绕障碍时模型会横着平移 = 螃蟹走）。
         boolean wantMove = false;
         float desiredYaw = e.bodyYaw;
+        float ownerYaw = e.bodyYaw;
         if (e.getMode() == EntityDreadnoughtPartner.MODE_FOLLOW && owner != null) {
+            ownerYaw = (float) (Math.atan2(owner.posZ - e.posZ, owner.posX - e.posX)
+                    * 180.0D / Math.PI) - 90.0F;
             if (e.getDistance(owner) > DreadnoughtRig.FOLLOW_START) {
-                desiredYaw = (float) (Math.atan2(owner.posZ - e.posZ, owner.posX - e.posX)
-                        * 180.0D / Math.PI) - 90.0F;
                 wantMove = true;
             }
         }
 
+        double speedSq = e.motionX * e.motionX + e.motionZ * e.motionZ;
+        boolean reallyMoving = speedSq > 1.0E-5D;   // 已经在动了
+        if (wantMove && reallyMoving) {
+            // 跟实际移动方向（模型朝行进方向，不会横移）
+            desiredYaw = (float) (Math.atan2(e.motionZ, e.motionX) * 180.0D / Math.PI) - 90.0F;
+        } else if (wantMove) {
+            // 还没起步：朝主人方位（准备起步）
+            desiredYaw = ownerYaw;
+        }
+
         float delta = MathHelper.wrapDegrees(desiredYaw - e.bodyYaw);
 
-        // ===== 3. 转向状态：**原地转**（0.63.0）=====
-        // 0.62.1 已用 PartnerMoveHelper 屏蔽了原版对 rotationYaw 的改写，
-        // 所以现在"转身时停走"不会再产生"停-走-停"拉扯循环，可以安全地原地转。
-        if (!this.turning && wantMove
-                && Math.abs(delta) > DreadnoughtRig.TURN_TRIGGER_DEG
+        // ===== 3. 转向状态：只在**近静止**时原地转（走路中边走边微调）=====
+        if (!this.turning && wantMove && !reallyMoving
+                && Math.abs(MathHelper.wrapDegrees(ownerYaw - e.bodyYaw)) > DreadnoughtRig.TURN_TRIGGER_DEG
                 && this.turnCooldown == 0) {
             this.turning = true;
             this.turnPhaseTicks = 20;
@@ -101,7 +112,7 @@ public class PartnerLowerBody {
                 this.turnPhaseTicks--;
             }
             // 转到位，或转太久（主人一直绕圈）就放弃原地转、直接开走
-            if (Math.abs(MathHelper.wrapDegrees(desiredYaw - e.bodyYaw)) <= DreadnoughtRig.TURN_DONE_DEG
+            if (Math.abs(MathHelper.wrapDegrees(ownerYaw - e.bodyYaw)) <= DreadnoughtRig.TURN_DONE_DEG
                     || this.turningTicks > 70) {
                 this.turning = false;
                 this.turnPhaseTicks = 0;
