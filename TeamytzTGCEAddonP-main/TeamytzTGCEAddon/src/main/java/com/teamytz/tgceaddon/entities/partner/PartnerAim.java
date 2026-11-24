@@ -46,9 +46,16 @@ public class PartnerAim {
         if (this.target != null) {
             this.computeAim(this.target);
         } else {
-            // 无目标：上半身回正到与下半身同向
-            this.entity.aimYaw = approachAngle(this.entity.aimYaw, this.entity.rotationYaw,
-                    DreadnoughtRig.RETURN_SPEED);
+            // 无目标（0.61.0 修正）：**直接等于下半身朝向**，不做"追赶"。
+            //
+            // 之前是 approachAngle(aimYaw → rotationYaw)，等于让上半身"追"下半身：
+            // 下半身每 tick 转 1°，上半身又以 8°/tick 追过去，两者都在动 →
+            // 相对角 body.rotY = aimYaw - rotationYaw 一直在剧烈变化 = 抽搐；
+            // 而且它总在"往身体正前方靠" = 用户看到的"转回去"。
+            //
+            // 直接赋值后：body.rotY 恒为 0（上半身永远正对前方、随身体一起转），
+            // 零抽搐；只有存在目标时才由瞄准逻辑接管。
+            this.entity.aimYaw = this.entity.rotationYaw;
             this.entity.aimPitch = approachAngle(this.entity.aimPitch, 0.0F,
                     DreadnoughtRig.RETURN_SPEED);
         }

@@ -31,6 +31,10 @@ public class PartnerLowerBody {
     private boolean turning;
     /** 转身起始动画剩余 tick */
     private int turnStartTicks;
+    /** 转身超时（tick）：防止主人一直移动导致永远转不到位 */
+    private int turnTimeoutTicks;
+    /** 转身冷却（tick）：退出转身后短暂禁止重新进入，避免抖 */
+    private int turnCooldown;
 
     public PartnerLowerBody(EntityDreadnoughtPartner entity) {
         this.entity = entity;
@@ -72,31 +76,37 @@ public class PartnerLowerBody {
         }
         float delta = MathHelper.wrapDegrees(desiredYaw - e.rotationYaw);
 
-        // ===== 3. 转身状态机 =====
-        if (!this.turning && wantMove && Math.abs(delta) > DreadnoughtRig.TURN_TRIGGER_DEG) {
+        // ===== 3. 转身状态机（0.61.0：加超时与冷却，避免与"移动方向"打架来回抖）=====
+        if (this.turnCooldown > 0) {
+            this.turnCooldown--;
+        }
+        if (!this.turning && this.turnCooldown == 0 && wantMove
+                && Math.abs(delta) > DreadnoughtRig.TURN_TRIGGER_DEG) {
             this.turning = true;
             this.turnStartTicks = DreadnoughtRig.TURN_START_TICKS;
-            e.turnTicks = DreadnoughtRig.TURN_START_TICKS;
+            this.turnTimeoutTicks = 80;   // 最多转 4 秒，防止主人乱走时永远转不完
             e.getNavigator().clearPath();
             e.motionX = 0.0D;
             e.motionZ = 0.0D;
         }
 
         if (this.turning) {
-            // 转身期间：只转不走（动画与位移严格同步）
+            // 转身期间：只转不走
             e.getNavigator().clearPath();
             e.motionX = 0.0D;
             e.motionZ = 0.0D;
             e.rotationYaw = approachAngle(e.rotationYaw, desiredYaw, DreadnoughtRig.BODY_TURN_SPEED);
             e.renderYawOffset = e.rotationYaw;
-            e.turnTicks = 6;   // 保持转身动画活着
+            e.turnTicks = 6;
             if (this.turnStartTicks > 0) {
                 this.turnStartTicks--;
             }
-            if (Math.abs(MathHelper.wrapDegrees(desiredYaw - e.rotationYaw)) <= DreadnoughtRig.TURN_DONE_DEG) {
-                // 转到位 → 退出转身，下一 tick 才开始走路
+            this.turnTimeoutTicks--;
+            if (Math.abs(MathHelper.wrapDegrees(desiredYaw - e.rotationYaw)) <= DreadnoughtRig.TURN_DONE_DEG
+                    || this.turnTimeoutTicks <= 0) {
                 this.turning = false;
                 this.turnStartTicks = 0;
+                this.turnCooldown = 15;   // 冷却，避免下 tick 立刻又进入转身
             }
             return;
         }
@@ -106,13 +116,9 @@ public class PartnerLowerBody {
             if (e.ticksExisted % 20 == 0 || e.getNavigator().noPath()) {
                 e.getNavigator().tryMoveToEntityLiving(owner, 1.0D);
             }
-            // 移动中微调朝向（已经基本对齐，限速小步修正，避免走偏）
-            double speedSq = e.motionX * e.motionX + e.motionZ * e.motionZ;
-            if (speedSq > 1.0E-6D) {
-                float moveYaw = (float) (Math.atan2(e.motionZ, e.motionX) * 180.0D / Math.PI) - 90.0F;
-                e.rotationYaw = approachAngle(e.rotationYaw, moveYaw, DreadnoughtRig.BODY_TURN_SPEED);
-                e.renderYawOffset = e.rotationYaw;
-            }
+            // 朝向**只朝主人方位**缓慢修正（不再用 motion 方向：那会和寻路绕行打架）
+            e.rotationYaw = approachAngle(e.rotationYaw, desiredYaw, DreadnoughtRig.BODY_TURN_SPEED);
+            e.renderYawOffset = e.rotationYaw;
         } else {
             e.getNavigator().clearPath();
         }
