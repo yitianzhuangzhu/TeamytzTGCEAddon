@@ -72,42 +72,50 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
                         armL == null ? "缺失" : armL.getName());
             }
 
-            // 0.63.1：**无目标时不做任何补偿**。
+            // 0.64.0：**身体朝向走我们自己的同步通道 + 帧插值**。
             //
-            // 抽搐的根因：无目标时服务端 aimYaw = rotationYaw（瞬时值），而模型整体是按
-            // renderYawOffset（原版 0.3/tick 平滑，滞后）旋转的。我们却让
-            //   body.rotY = aimYaw - renderYawOffset
-            // 去"补偿"这个滞后 → 上半身先超前、等 renderYawOffset 追上后又退回来 = 来回摆动。
-            //
-            // 正确做法：无目标时上半身与身体一体（body.rotY = 0），
-            // 平滑完全交给原版渲染自带的 prevRenderYawOffset/partialTicks 帧插值；
-            // 只有存在目标（需要独立瞄准）时才做补偿。
-            boolean hasTarget = entity.hasAimTarget();
+            // 真正的坑：原版实体 yaw 同步有阈值（约 11° 才发一次包），
+            // 我们 1°/tick 慢速转身时客户端会"连续几秒不动 → 突然跳 11°"，
+            // 看起来就是"播完动画直接到位"。
+            // 现在服务端每 tick 把 rotationYaw 写进 DATA_BODY_YAW（DataParameter 无阈值），
+            // 客户端每帧向它插值 → 60fps 连续。
+            float targetBodyYaw = entity.getBodyYaw();
+            if (this.renderEntityId != entity.getEntityId()) {
+                this.renderEntityId = entity.getEntityId();
+                this.renderBodyYaw = targetBodyYaw;
+                this.renderTorsoRel = 0.0F;
+                this.renderPitch = entity.getAimPitch();
+            } else {
+                this.renderBodyYaw += net.minecraft.util.math.MathHelper.wrapDegrees(
+                        targetBodyYaw - this.renderBodyYaw) * RENDER_SMOOTH;
+            }
 
             float targetPitch = entity.getAimPitch();
             this.renderPitch += (targetPitch - this.renderPitch) * RENDER_SMOOTH;
             float pitchRad = (float) Math.toRadians(DreadnoughtRig.PITCH_SIGN * this.renderPitch);
 
+            // 上半身：无目标时与身体一体（rotY=0，零补偿）；有目标时绝对瞄准
+            boolean hasTarget = entity.hasAimTarget();
             float torsoRad;
             if (hasTarget) {
-                // 有目标：上半身绝对朝向 aimYaw，需相对模型整体基准（renderYawOffset）补偿
                 float torsoRel = net.minecraft.util.math.MathHelper.wrapDegrees(
-                        entity.getAimYaw() - entity.renderYawOffset);
+                        entity.getAimYaw() - this.renderBodyYaw);
                 this.renderTorsoRel += net.minecraft.util.math.MathHelper.wrapDegrees(
                         torsoRel - this.renderTorsoRel) * RENDER_SMOOTH;
                 torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * this.renderTorsoRel);
             } else {
-                // 无目标：与身体一体，零补偿（绝无抽搐）
                 this.renderTorsoRel = 0.0F;
                 torsoRad = 0.0F;
             }
 
-            // 根骨骼 main：只清零动画影响，**不再补 yaw**
-            // （原版渲染已用 prevRenderYawOffset→renderYawOffset 的 partialTicks 插值，
-            //   我们若再补一个每帧变化的量，会与 20Hz 的整体旋转相减产生高频抖动）
+            // 根骨骼 main：把模型从原版的 renderYawOffset 补到"我们平滑后的身体朝向"
+            // （renderYawOffset 仍是原版算的，我们只补差值；两者都在客户端同一实体上，
+            //   不存在 20Hz 与 60fps 混算的问题，因为目标值来自 DATA_BODY_YAW 这个精确通道）
             if (main != null) {
+                float mainRel = net.minecraft.util.math.MathHelper.wrapDegrees(
+                        this.renderBodyYaw - entity.renderYawOffset);
                 main.setRotationX(0.0F);
-                main.setRotationY(0.0F);
+                main.setRotationY((float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * mainRel));
                 main.setRotationZ(0.0F);
                 main.setPositionX(0.0F);
                 main.setPositionY(0.0F);

@@ -57,6 +57,9 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
             EntityDreadnoughtPartner.class, DataSerializers.FLOAT);
     private static final DataParameter<Boolean> DATA_FLAME_ACTIVE = EntityDataManager.createKey(
             EntityDreadnoughtPartner.class, DataSerializers.BOOLEAN);
+    /** 身体绝对朝向（0.64.0）：绕开原版朝向同步阈值（约 11° 才发一次包），用于平滑渲染 */
+    private static final DataParameter<Float> DATA_BODY_YAW = EntityDataManager.createKey(
+            EntityDreadnoughtPartner.class, DataSerializers.FLOAT);
     /** 是否有瞄准目标（客户端据此决定是否做上半身补偿，0.63.1） */
     private static final DataParameter<Boolean> DATA_HAS_TARGET = EntityDataManager.createKey(
             EntityDreadnoughtPartner.class, DataSerializers.BOOLEAN);
@@ -115,6 +118,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         this.dataManager.register(DATA_AIM_PITCH, 0.0F);
         this.dataManager.register(DATA_FLAME_ACTIVE, false);
         this.dataManager.register(DATA_HAS_TARGET, false);
+        this.dataManager.register(DATA_BODY_YAW, 0.0F);
     }
 
     @Override
@@ -223,6 +227,11 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         return this.dataManager.get(DATA_AIM_PITCH);
     }
 
+    /** 身体绝对朝向（客户端渲染用，每 tick 同步，不受原版包阈值影响） */
+    public float getBodyYaw() {
+        return this.dataManager.get(DATA_BODY_YAW);
+    }
+
     /** 是否有瞄准目标（客户端渲染用） */
     public boolean hasAimTarget() {
         return this.dataManager.get(DATA_HAS_TARGET);
@@ -264,6 +273,14 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
 
         // M3：下半身（导航 + 朝向），与上半身完全解耦
         this.lowerBody.tick(owner, target);
+
+        // 0.64.0：每 tick 同步**身体绝对朝向**。
+        // 原版实体 yaw 的同步有阈值（约 11° 才发一次包），慢速转动时客户端会
+        // "不动 → 突然跳一段"，这就是"播完动画直接到位"的真相。
+        // 走 DataParameter 每 tick 精确同步，再由客户端做帧插值。
+        if (this.dataManager.get(DATA_BODY_YAW) != this.rotationYaw) {
+            this.dataManager.set(DATA_BODY_YAW, this.rotationYaw);
+        }
 
         // 动画状态机（M1 简版：idle/walk）
         this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.isTurning(), this.lowerBody.isTurnStartPhase());
