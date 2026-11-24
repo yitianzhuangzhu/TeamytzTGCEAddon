@@ -82,6 +82,13 @@ public class PartnerLowerBody {
             }
         } else {
             e.getNavigator().clearPath();
+            // 0.67.1：**静止时面向主人**
+            // 之前停下就保持旧朝向（日志实证：距离已 3.5 格时仍偏 46°）。
+            // 只在没有寻路路径时才自己写 rotationYaw，避免覆盖 MoveHelper 导致移动失效。
+            if (owner != null && e.getNavigator().noPath()) {
+                e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw,
+                        DreadnoughtRig.TURN_TO_OWNER_SPEED);
+            }
         }
 
         // ===== 3. 转身动画状态（纯观感，不干预移动）=====
@@ -117,5 +124,14 @@ public class PartnerLowerBody {
                     owner == null ? "-" : String.format("%.1f", e.getDistance(owner)),
                     String.format("%.3f", e.motionX), String.format("%.3f", e.motionZ));
         }
+    }
+
+    /** 角度限速逼近（-180/180 环绕安全） */
+    private static float approachAngle(float current, float target, float maxDelta) {
+        float diff = MathHelper.wrapDegrees(target - current);
+        if (maxDelta <= 0.0F || Math.abs(diff) <= maxDelta) {
+            return target;
+        }
+        return current + Math.signum(diff) * maxDelta;
     }
 }

@@ -99,7 +99,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
 
     public EntityDreadnoughtPartner(World world) {
         super(world);
-        this.setSize(2.6F, 4.2F);
+        this.setSize(1.8F, 4.2F);   // 0.67.1 收窄：2.6 宽在树林/门口容易卡住寻路
         this.experienceValue = 0;
         // 0.67.0：**不再替换 MoveHelper**。原版 MoveHelper 会把 rotationYaw 拉向寻路方向，
         // 而 travel() 依赖 rotationYaw 决定移动方向 —— 替换掉或每 tick 覆盖都会让寻路失效
