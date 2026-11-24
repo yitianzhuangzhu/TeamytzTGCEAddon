@@ -116,7 +116,9 @@ public final class DreadnoughtRig {
     public static final float TURN_DONE_DEG = 5.0F;
     /** 转身起始动画时长（tick）：turn 1.8s */
     public static final int TURN_START_TICKS = 36;
-    /** 移动速度（地形属性） */
+    /** 我们自己驱动的移动速度（格/tick；0.22 ≈ 4.4 格/秒，0.68.0 起不用原版导航） */
+    public static final double MOVE_SPEED_TICKS = 0.22D;
+    /** 移动速度（地形属性，仅供属性面板展示） */
     public static final double MOVE_SPEED = 0.40D;
     /** 静止时面向主人的转速（°/tick，0.67.1） */
     public static final float TURN_TO_OWNER_SPEED = 8.0F;

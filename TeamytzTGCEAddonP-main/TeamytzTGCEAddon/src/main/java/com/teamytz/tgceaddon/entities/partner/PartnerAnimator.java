@@ -45,10 +45,11 @@ public class PartnerAnimator {
      * 每 tick 推进（服务端调用），把结果写进 DataParameter 同步给客户端渲染。
      */
     public void tick(double prevX, double prevZ, boolean turning, boolean turnStartPhase) {
-        // 实际位移判定 + 8 tick 滞回（避免起步/停步状态反复切换导致动画抽帧）
-        double dx = this.entity.posX - prevX;
-        double dz = this.entity.posZ - prevZ;
-        boolean rawMoving = dx * dx + dz * dz > 4.0E-5D;
+        // 0.68.0：走动判定改用**速度**（位置 delta 会被推挤/卡住/传送干扰，
+        // 而自己驱动 motion 后速度是最可靠信号）+ 8 tick 滞回
+        double dx = this.entity.motionX;
+        double dz = this.entity.motionZ;
+        boolean rawMoving = dx * dx + dz * dz > 2.5E-4D;
         if (rawMoving) {
             this.entity.movingHoldTicks = DreadnoughtRig.MOVE_HOLD_TICKS;
         } else if (this.entity.movingHoldTicks > 0) {

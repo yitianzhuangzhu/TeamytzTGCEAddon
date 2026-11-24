@@ -6,35 +6,43 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.MathHelper;
 
 /**
- * 下半身 / 移动模块（v2 重建，M3 / 0.67.0 定稿）。
+ * 下半身 / 移动模块（v2，0.68.0 —— 回到设计案）。
  *
- * <h3>核心事实（踩了三次坑才确认）</h3>
- * <p>1.12.2 的 {@code EntityLivingBase.travel()} 用 <b>{@code rotationYaw}</b> 决定移动方向：</p>
- * <pre>
- *   motionX -= sin(rotationYaw) * accel;
- *   motionZ += cos(rotationYaw) * accel;
- * </pre>
- * <p>而 {@code EntityMoveHelper} 每 tick 会把 {@code rotationYaw} 拉向寻路方向（最多 90°/tick）。
- * 由此得出三条铁律：</p>
- * <ol>
- *   <li><b>绝不能冻结 rotationYaw</b> —— 冻结后移动方向被钉死（实测 motion≈0，原地蹭）</li>
- *   <li><b>绝不能自己以 1°/tick 慢慢写 rotationYaw</b> —— 会让"目标方向=移动方向=当前朝向"
- *       互相锁死，永远转不过去、也走不向玩家</li>
- *   <li><b>朝向与移动交给原版</b>（MoveHelper 拉 yaw + travel 前进），
- *       视觉平滑全部放到客户端渲染层（{@code DreadnoughtModel} 的 renderRotationYaw 帧插值）</li>
- * </ol>
+ * <h3>设计案（PLAN.md §1）</h3>
+ * <p>上半身与下半身是<b>两个独立身体</b>：下半身只管「腿/朝向/走动」，朝向只跟<b>移动方向</b>有关；
+ * 上半身绝对瞄准目标。两者互不影响。</p>
  *
- * <p>因此本模块只做两件事：<b>决定走不走</b> + <b>维护转身动画状态</b>。</p>
+ * <h3>为什么不用原版 navigator / MoveHelper（血泪总结）</h3>
+ * <p>1.12.2 的 {@code EntityMoveHelper.onUpdateMoveHelper()} 每 tick 会做
+ * {@code rotationYaw = limitAngle(rotationYaw, 移动方向, 90°)}，而
+ * {@code EntityLivingBase.travel()} 又用 {@code rotationYaw} 决定 {@code motionX/Z}。
+ * 也就是说 <b>原版导航把"朝向"和"移动"绑死在同一个 yaw 上，而且以 90°/tick 硬拉</b>。</p>
+ * <p>结果就是我前面踩的全部坑：想平滑转动就会破坏移动，想修移动就会得到 90°/tick 的瞬转
+ * （用户看到的"漂移 + 旋转极快 + 没有走路动画"）。</p>
+ *
+ * <h3>本模块的做法：自己驱动</h3>
+ * <ul>
+ *   <li><b>不用 navigator</b>（不调用 tryMoveToEntityLiving），只清路径防止它插手</li>
+ *   <li><b>朝向</b>：以 {@link DreadnoughtRig#BODY_TURN_SPEED} 限速转向主人方位（唯一控制者）</li>
+ *   <li><b>移动</b>：直接写 {@code motionX/Z} 朝当前朝向前进，速度 = 常量 × 正对程度
+ *       （角度差大时减速，天然不会横移）</li>
+ *   <li><b>卡住检测</b>：连续 20 tick 位移过小且想走 → 跳一下（翻越单格台阶）</li>
+ * </ul>
  */
 public class PartnerLowerBody {
 
     private final EntityDreadnoughtPartner entity;
 
-    /** 是否处于"转身动画"状态（只影响动画选择） */
+    /** 转身动画状态（纯观感） */
     private boolean turning;
-
-    /** 转身起始阶段剩余 tick（播 turn 一次性动画） */
+    /** 转身起始阶段剩余 tick */
     private int turnPhaseTicks;
+    /** 卡住检测：连续多少 tick 几乎没位移 */
+    private int stuckTicks;
+    /** 上一 tick 位置（卡住检测用） */
+    private double lastX;
+    private double lastZ;
+    private boolean hasLast;
 
     public PartnerLowerBody(EntityDreadnoughtPartner entity) {
         this.entity = entity;
@@ -52,48 +60,50 @@ public class PartnerLowerBody {
     public void tick(EntityPlayer owner, EntityLivingBase target) {
         EntityDreadnoughtPartner e = this.entity;
 
-        // ===== 1. 交战：立定（不移动；朝向由上半身瞄准负责）=====
+        // 原版导航只清不用（它会以 90°/tick 抢 rotationYaw）
+        e.getNavigator().clearPath();
+
+        // ===== 1. 交战：立定 =====
         if (target != null) {
-            this.turning = false;
-            this.turnPhaseTicks = 0;
-            e.getNavigator().clearPath();
-            e.motionX = 0.0D;
-            e.motionZ = 0.0D;
+            this.stopMoving(e);
+            this.clearTurn();
             e.bodyYaw = e.rotationYaw;
+            this.hasLast = false;
             return;
         }
 
-        // ===== 2. 跟随：完全交给原版导航 =====
-        // （MoveHelper 会设置正确的 rotationYaw 与 moveForward，travel() 才能走对方向）
-        boolean wantMove = false;
+        // ===== 2. 目标方向 = 主人方位 =====
         float ownerYaw = e.rotationYaw;
-        if (e.getMode() == EntityDreadnoughtPartner.MODE_FOLLOW && owner != null) {
+        double dist = -1.0D;
+        if (owner != null) {
             ownerYaw = (float) (Math.atan2(owner.posZ - e.posZ, owner.posX - e.posX)
                     * 180.0D / Math.PI) - 90.0F;
-            if (e.getDistance(owner) > DreadnoughtRig.FOLLOW_START) {
-                wantMove = true;
-            }
+            dist = e.getDistance(owner);
         }
+        boolean wantMove = e.getMode() == EntityDreadnoughtPartner.MODE_FOLLOW
+                && owner != null && dist > DreadnoughtRig.FOLLOW_START;
 
+        // ===== 3. 朝向：限速转向（唯一控制者）=====
+        float speedDeg = wantMove ? DreadnoughtRig.BODY_TURN_SPEED : DreadnoughtRig.TURN_TO_OWNER_SPEED;
+        e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw, speedDeg);
+
+        // ===== 4. 移动：自己写 motion，朝当前朝向前进 =====
         if (wantMove) {
-            // 每 10 tick 重下路径（玩家移动时旧路径容易过期）
-            if (e.ticksExisted % 10 == 0 || e.getNavigator().noPath()) {
-                e.getNavigator().tryMoveToEntityLiving(owner, 1.0D);
-            }
+            // 正对程度：角度差越大越慢，避免"横着滑过去"
+            float off = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.rotationYaw));
+            double align = Math.max(0.15D, Math.cos(Math.toRadians(off)));
+            double speed = DreadnoughtRig.MOVE_SPEED_TICKS * align;
+            e.motionX = -MathHelper.sin(e.rotationYaw * 0.017453292F) * speed;
+            e.motionZ = MathHelper.cos(e.rotationYaw * 0.017453292F) * speed;
+            this.stuckCheck(e);
         } else {
-            e.getNavigator().clearPath();
-            // 0.67.1：**静止时面向主人**
-            // 之前停下就保持旧朝向（日志实证：距离已 3.5 格时仍偏 46°）。
-            // 只在没有寻路路径时才自己写 rotationYaw，避免覆盖 MoveHelper 导致移动失效。
-            if (owner != null && e.getNavigator().noPath()) {
-                e.rotationYaw = approachAngle(e.rotationYaw, ownerYaw,
-                        DreadnoughtRig.TURN_TO_OWNER_SPEED);
-            }
+            this.stopMoving(e);
+            this.stuckTicks = 0;
         }
 
-        // ===== 3. 转身动画状态（纯观感，不干预移动）=====
+        // ===== 5. 转身动画状态（纯观感）=====
         float delta = MathHelper.wrapDegrees(ownerYaw - e.rotationYaw);
-        if (wantMove && Math.abs(delta) > DreadnoughtRig.TURN_TRIGGER_DEG) {
+        if (Math.abs(delta) > DreadnoughtRig.TURN_TRIGGER_DEG) {
             if (!this.turning) {
                 this.turning = true;
                 this.turnPhaseTicks = 20;
@@ -101,28 +111,64 @@ public class PartnerLowerBody {
             }
             e.turnTicks = Math.max(e.turnTicks, 6);
         } else if (this.turning) {
-            this.turning = false;
-            this.turnPhaseTicks = 0;
-            e.turnTicks = 0;
+            this.clearTurn();
         }
         if (this.turnPhaseTicks > 0) {
             this.turnPhaseTicks--;
         }
 
-        // ===== 4. 渲染基准：bodyYaw 跟原版 rotationYaw（客户端再做 60fps 插值）=====
+        // ===== 6. 渲染基准 =====
         e.bodyYaw = e.rotationYaw;
 
-        // ===== 5. 诊断 =====
+        // ===== 7. 诊断 =====
         if (DreadnoughtRig.DEBUG_AIM && e.ticksExisted % 20 == 0) {
             TGCEAddon.getLogger().info(
-                    "[机甲][下半身] id={} 身体yaw={} 主人方向={} 偏差={} 走动={} 距离={} motion=({},{})",
+                    "[机甲][下半身] id={} 身体yaw={} 主人方向={} 偏差={} 走动={} 距离={} motion=({},{}) 转向动画={}",
                     e.getEntityId(),
                     String.format("%.1f", e.rotationYaw),
                     String.format("%.1f", ownerYaw),
                     String.format("%.1f", delta),
                     wantMove,
-                    owner == null ? "-" : String.format("%.1f", e.getDistance(owner)),
-                    String.format("%.3f", e.motionX), String.format("%.3f", e.motionZ));
+                    dist < 0 ? "-" : String.format("%.1f", dist),
+                    String.format("%.3f", e.motionX), String.format("%.3f", e.motionZ),
+                    this.turning);
+        }
+    }
+
+    // ==================== 内部 ====================
+
+    private void stopMoving(EntityDreadnoughtPartner e) {
+        e.motionX *= 0.5D;
+        e.motionZ *= 0.5D;
+    }
+
+    private void clearTurn() {
+        this.turning = false;
+        this.turnPhaseTicks = 0;
+        this.entity.turnTicks = 0;
+    }
+
+    /** 卡住检测：连续 20 tick 位移过小就跳一下（翻单格台阶/脱困） */
+    private void stuckCheck(EntityDreadnoughtPartner e) {
+        if (!this.hasLast) {
+            this.lastX = e.posX;
+            this.lastZ = e.posZ;
+            this.hasLast = true;
+            return;
+        }
+        double dx = e.posX - this.lastX;
+        double dz = e.posZ - this.lastZ;
+        this.lastX = e.posX;
+        this.lastZ = e.posZ;
+        if (dx * dx + dz * dz < 1.0E-4D) {
+            if (++this.stuckTicks > 20) {
+                if (e.onGround) {
+                    e.motionY = 0.42D;   // 跳
+                }
+                this.stuckTicks = 0;
+            }
+        } else {
+            this.stuckTicks = 0;
         }
     }
 
