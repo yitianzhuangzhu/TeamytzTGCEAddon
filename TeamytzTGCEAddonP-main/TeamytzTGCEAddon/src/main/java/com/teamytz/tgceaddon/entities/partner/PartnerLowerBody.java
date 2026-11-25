@@ -134,11 +134,8 @@ public class PartnerLowerBody {
         } else {
             this.stopMoving(e);
             this.stuckTicks = 0;
-            // 静止时面向主人（只转不走，直接转，不播流程）
-            if (owner != null) {
-                e.bodyYaw = approachAngle(e.bodyYaw, ownerYaw,
-                        DreadnoughtRig.TURN_TO_OWNER_SPEED);
-            }
+            // 0.71.2：**移除了"始终朝向玩家"**。
+            // 静止时保持当前朝向不动（用户要求），只在需要移动时才转身。
         }
 
         return wantMove;
