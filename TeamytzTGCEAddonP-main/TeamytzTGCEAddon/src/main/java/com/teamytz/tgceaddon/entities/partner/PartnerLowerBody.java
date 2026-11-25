@@ -44,6 +44,9 @@ public class PartnerLowerBody {
 
     /** 卡住检测 */
     private int stuckTicks;
+    /** 转完后强制行走的 tick（0.71.1）：防止玩家一直在动时"转完立刻又触发转向"无限循环，永远不走 */
+    private int walkLockTicks;
+
     /** 跳跃冷却（tick），防止连续弹跳 */
     private int jumpCooldown;
     private double lastX;
@@ -104,7 +107,12 @@ public class PartnerLowerBody {
         }
 
         // ===== 4. 决定是否进入原地转向 =====
-        if (wantMove && off > DreadnoughtRig.IN_PLACE_TURN_DEG) {
+        // 0.71.1：转完后有 walkLockTicks 的"强制行走"窗口，避免玩家一直移动时
+        // 转完→角度又变→再转 的无限循环（表现就是原地一直转却从不走路）。
+        if (this.walkLockTicks > 0) {
+            this.walkLockTicks--;
+        }
+        if (wantMove && off > DreadnoughtRig.IN_PLACE_TURN_DEG && this.walkLockTicks == 0) {
             this.phase = PHASE_START;
             this.phaseTicks = DreadnoughtRig.TURN_ANIM_START_TICKS;
             this.stopMoving(e);
@@ -162,6 +170,8 @@ public class PartnerLowerBody {
                 // 播收势动画，站住不动；播完结束流程
                 if (--this.phaseTicks <= 0) {
                     this.phase = PHASE_IDLE;
+                    // 0.71.1：结束后强制行走一段时间，避免"转完立刻又触发转向"无限循环
+                    this.walkLockTicks = DreadnoughtRig.TURN_WALK_LOCK_TICKS;
                 }
                 break;
 
