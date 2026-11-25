@@ -41,8 +41,6 @@ public class PartnerAnimator {
      * 这样"动画没播就不位移"，不会再出现"平移一段后才出动画"。
      */
     private double motionFactor = 0.0D;
-    private int walkStartTicks;
-    private int walkStopTicks;
 
     public double getMotionFactor() {
         return this.motionFactor;
@@ -70,8 +68,6 @@ public class PartnerAnimator {
         // 0.69.0：原地转向三段流程**压制**行走（动画与位移同步：只转不走）
         if (turnPhase != PartnerLowerBody.PHASE_IDLE) {
             this.wasMoving = moving;
-            this.walkStartTicks = 0;
-            this.walkStopTicks = 0;
             this.motionFactor = 0.0D;   // 转向流程中不位移
             int anim;
             if (turnPhase == PartnerLowerBody.PHASE_START) {
@@ -85,29 +81,19 @@ public class PartnerAnimator {
             return;
         }
 
+        // 0.71.0：**去掉起步/收步动画**（walk_start / walk_stop），直接 walk ⇄ idle。
+        // 用户反馈起止过渡不自然，简化为两态；位移仍由 motionFactor 驱动（走=1、站=0），
+        // 保证"动画在播才有位移"。
         if (moving && !this.wasMoving) {
-            this.walkStartTicks = 18;   // walk_start 0.9s
+            this.wasMoving = true;
         } else if (!moving && this.wasMoving) {
-            this.walkStopTicks = 20;    // walk_stop 1s
+            this.wasMoving = false;
         }
-        this.wasMoving = moving;
 
         int moveAnim;
-        if (this.walkStopTicks > 0) {
-            // 收步：随动画剩余量线性减速到 0（动画停了人也停）
-            this.walkStopTicks--;
-            moveAnim = ANIM_WALK_STOP;
-            this.motionFactor = this.walkStopTicks / 20.0D;
-        } else if (moving) {
-            if (this.walkStartTicks > 0) {
-                // 起步：随动画推进线性加速（动画没起来人先别窜）
-                this.walkStartTicks--;
-                moveAnim = ANIM_WALK_START;
-                this.motionFactor = 0.35D + 0.65D * (1.0D - this.walkStartTicks / 18.0D);
-            } else {
-                moveAnim = ANIM_WALK;
-                this.motionFactor = 1.0D;
-            }
+        if (moving) {
+            moveAnim = ANIM_WALK;
+            this.motionFactor = 1.0D;
         } else {
             moveAnim = ANIM_IDLE;
             this.motionFactor = 0.0D;   // 没动画就不动
