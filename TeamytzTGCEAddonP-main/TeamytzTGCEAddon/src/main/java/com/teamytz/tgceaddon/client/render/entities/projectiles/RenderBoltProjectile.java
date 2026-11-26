@@ -79,10 +79,11 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
             GlStateManager.disableCull();
             GlStateManager.enableRescaleNormal();
 
-            double ix = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partialTicks;
-            double iy = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks;
-            double iz = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partialTicks;
-            GlStateManager.translate(x + (entity.posX - ix), y + (entity.posY - iy), z + (entity.posZ - iz));
+            // 0.74.1：**不再做二次插值补偿**。
+            // RenderManager 传给 doRender 的 x/y/z 已经是「lastTickPos + 位移×partialTicks - 相机位置」，
+            // 即插值后的相机相对坐标。旧代码又加了 (posX - ix)，等于把位移多算了一遍，
+            // 高速弹丸渲染位置会偏移 0~0.4 格（用户看到的"被抬高/位置不对"就是这个）。
+            GlStateManager.translate(x, y, z);
 
             float[] dir = this.resolveDirection(entity);
             GlStateManager.rotate(180.0F - dir[0], 0.0F, 1.0F, 0.0F);
