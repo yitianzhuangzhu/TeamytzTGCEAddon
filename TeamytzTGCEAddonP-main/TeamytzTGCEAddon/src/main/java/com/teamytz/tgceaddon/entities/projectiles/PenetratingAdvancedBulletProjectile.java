@@ -34,8 +34,26 @@ public class PenetratingAdvancedBulletProjectile extends AdvancedBulletProjectil
                 penetration, blockdamage, firePos);
     }
 
+    /** onHit 诊断（只打印前若干条，定位"蓝色弹无击中特效"） */
+    private static int hitLogCount = 0;
+
     @Override
     protected void onHit(RayTraceResult raytraceResultIn) {
+        boolean remote = this.world.isRemote;
+        if (hitLogCount < 10) {
+            hitLogCount++;
+            String type = raytraceResultIn == null ? "null" : raytraceResultIn.typeOfHit.name();
+            String block = "?";
+            String soundType = "?";
+            if (raytraceResultIn != null && raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
+                BlockPos p0 = raytraceResultIn.getBlockPos();
+                IBlockState s0 = this.world.getBlockState(p0);
+                block = String.valueOf(s0.getBlock().getRegistryName());
+                soundType = String.valueOf(s0.getBlock().getSoundType(s0, this.world, p0, this));
+            }
+            TGCEAddon.getLogger().info("[穿透][高级] onHit remote={} type={} block={} soundType={}",
+                    remote, type, block, soundType);
+        }
         if (raytraceResultIn != null && raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
             BlockPos pos = raytraceResultIn.getBlockPos();
             IBlockState state = this.world.getBlockState(pos);
