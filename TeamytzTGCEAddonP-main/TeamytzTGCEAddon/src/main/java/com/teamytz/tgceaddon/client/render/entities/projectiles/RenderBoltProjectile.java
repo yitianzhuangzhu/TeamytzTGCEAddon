@@ -50,9 +50,9 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
     @Override
     public void doRender(BoltProjectile entity, double x, double y, double z,
                          float entityYaw, float partialTicks) {
-        // 出膛前 2 帧不画（避免在枪口里穿模闪烁），与科技枪原逻辑一致
-        if (entity == null || entity.ticksExisted < 2) {
-            return;
+        // 0.76.0：**从第 0 tick 就开始画**。原科技枪逻辑前 2 tick 不画，但弹速高时首帧已在 10 格外，
+        // 玩家永远看不到"从枪口飞出"，只剩"凭空出现在远处"。改用出生时缩小代替隐藏，避免与枪模穿模。
+        if (entity == null) {
         }
 
         GlStateManager.pushMatrix();
@@ -73,6 +73,9 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
             GlStateManager.rotate(180.0F - yaw, 0.0F, 1.0F, 0.0F);
             GlStateManager.rotate(pitch, 1.0F, 0.0F, 0.0F);
 
+            // 出生 2 tick 内略缩小（避免与枪模穿模），之后恢复正常尺寸
+            float appear = entity.ticksExisted <= 1 ? 0.65F : 1.0F;
+            GlStateManager.scale(appear, appear, appear);
             // 让模型几何中心对齐实体原点，并放大到可见尺寸
             GlStateManager.scale(SCALE, SCALE, SCALE);
             GlStateManager.translate(0.0F, -ModelBolterAmmo.CENTER_Y_OFFSET, -ModelBolterAmmo.CENTER_Z_OFFSET);
