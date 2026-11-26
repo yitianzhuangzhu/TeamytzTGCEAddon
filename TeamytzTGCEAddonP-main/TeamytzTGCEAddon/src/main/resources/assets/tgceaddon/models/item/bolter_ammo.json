@@ -1,0 +1,22 @@
+{
+  "credit": "TGCEAddon bolter ammo (from Blockbench bolter_ammo.bbmodel)",
+  "textures": {
+    "particle": "tgceaddon:entity/bolter_ammo",
+    "0": "tgceaddon:entity/bolter_ammo"
+  },
+  "elements": [
+    {
+      "name": "body",
+      "from": [0, 0, 0],
+      "to": [16, 16, 48],
+      "faces": {
+        "north": { "uv": [6, 6, 8, 8], "texture": "#0" },
+        "east": { "uv": [0, 6, 6, 8], "texture": "#0" },
+        "south": { "uv": [14, 6, 16, 8], "texture": "#0" },
+        "west": { "uv": [8, 6, 14, 8], "texture": "#0" },
+        "up": { "uv": [8, 6, 6, 0], "texture": "#0" },
+        "down": { "uv": [10, 0, 8, 6], "texture": "#0" }
+      }
+    }
+  ]
+}

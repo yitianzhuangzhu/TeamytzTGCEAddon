@@ -234,6 +234,8 @@ public class ClientProxy extends CommonProxy
     @SubscribeEvent
     public static void registerModels(ModelRegistryEvent event) {
         ModItems.registerModels();
+        // 0.73.0：爆弹弹丸模型必须在模型加载阶段 bake（照科技枪 40mm 榴弹的做法）
+        com.teamytz.tgceaddon.client.render.entities.projectiles.RenderBoltProjectile.initModel();
     }
     
     @Override
