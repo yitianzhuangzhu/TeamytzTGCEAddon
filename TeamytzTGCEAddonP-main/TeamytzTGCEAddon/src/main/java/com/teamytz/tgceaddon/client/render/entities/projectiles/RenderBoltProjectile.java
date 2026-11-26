@@ -43,8 +43,13 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
 
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(TGCEAddon.MODID, "textures/entity/bolter_ammo.png");
-    private static final ModelResourceLocation MODEL_LOC =
-            new ModelResourceLocation(TGCEAddon.MODID + ":bolter_ammo", "inventory");
+    /**
+     * 0.73.1：直接用 ResourceLocation 指向 {@code models/item/bolter_ammo.json}。
+     * 之前用 {@code ModelResourceLocation("tgceaddon:bolter_ammo", "inventory")} 会被当成
+     * blockstates 解析（日志里 VariantLoader 报错），导致模型加载失败、弹丸不显示。
+     */
+    private static final ResourceLocation MODEL_RL =
+            new ResourceLocation(TGCEAddon.MODID, "item/bolter_ammo");
 
     private static IBakedModel bakedModel;
     private static boolean hasLogged = false;
@@ -53,7 +58,7 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
     public static void initModel() {
         try {
             bakedModel = ModelLoaderRegistry
-                    .getModelOrLogError(MODEL_LOC, "无法加载爆弹弹丸模型 " + MODEL_LOC)
+                    .getModelOrLogError(MODEL_RL, "无法加载爆弹弹丸模型 " + MODEL_RL)
                     .bake(TRSRTransformation.identity(), DefaultVertexFormats.ITEM,
                             location -> Minecraft.getMinecraft().getTextureMapBlocks()
                                     .getAtlasSprite(location.toString()));
