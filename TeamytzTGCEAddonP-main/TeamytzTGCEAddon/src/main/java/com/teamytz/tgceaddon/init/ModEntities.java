@@ -379,5 +379,20 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("penetrating_bullet 实体注册完成");
-    }
+        TGCEAddon.getLogger().info("penetrating_bullet 实体注册完成");
+
+        // 高级子弹的穿透版本（0.71.4）：必须单独注册，否则客户端无法反查到实体 → 弹丸不显示
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "penetrating_advanced_bullet"),
+            com.teamytz.tgceaddon.entities.projectiles.PenetratingAdvancedBulletProjectile.class,
+            "penetrating_advanced_bullet",
+            3025,  // ID
+            TGCEAddon.MODID,
+            128,   // tracking range
+            10,    // update frequency
+            true   // 发送速度更新
+        );
+
+        TGCEAddon.getLogger().info("penetrating_advanced_bullet 实体注册完成");
+}
 }
