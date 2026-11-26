@@ -39,38 +39,16 @@ public class PenetratingAdvancedBulletProjectile extends AdvancedBulletProjectil
 
     @Override
     protected void onHit(RayTraceResult raytraceResultIn) {
-        boolean remote = this.world.isRemote;
-        if (hitLogCount < 10) {
-            hitLogCount++;
-            String type = raytraceResultIn == null ? "null" : raytraceResultIn.typeOfHit.name();
-            String block = "?";
-            String soundType = "?";
-            if (raytraceResultIn != null && raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
-                BlockPos p0 = raytraceResultIn.getBlockPos();
-                IBlockState s0 = this.world.getBlockState(p0);
-                block = String.valueOf(s0.getBlock().getRegistryName());
-                soundType = String.valueOf(s0.getBlock().getSoundType(s0, this.world, p0, this));
-            }
-            TGCEAddon.getLogger().info("[穿透][高级] onHit remote={} type={} block={} soundType={}",
-                    remote, type, block, soundType);
-        }
         if (raytraceResultIn != null && raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
             BlockPos pos = raytraceResultIn.getBlockPos();
             IBlockState state = this.world.getBlockState(pos);
             boolean glass = BlockPenetration.isGlass(state);
             boolean soft = BlockPenetration.isPenetrable(state);
             if (glass || soft) {
-                // 先做穿透/击碎（仅服务端），再补一次击中特效，最后跳过父类（父类会让子弹停下）
-                if (!this.world.isRemote) {
-                    if (glass) {
-                        BlockPenetration.shatterGlass(this.world, pos);
-                    }
-                }
-                try {
-                    this.doImpactEffects(state.getMaterial(), raytraceResultIn, state.getBlock().getSoundType(
-                            state, this.world, pos, this));
-                } catch (Throwable t) {
-                    TGCEAddon.getLogger().debug("[穿透] 高级子弹穿透特效失败", t);
+                // 0.72.1：**穿透时不播命中特效**（子弹穿过去了，不该在树叶/玻璃表面留火花）。
+                // 只在钻石端破坏玻璃时由原版破坏粒子表现，其余什么都不做。
+                if (!this.world.isRemote && glass) {
+                    BlockPenetration.shatterGlass(this.world, pos);
                 }
                 return;
             }
@@ -89,9 +67,6 @@ public class PenetratingAdvancedBulletProjectile extends AdvancedBulletProjectil
      * 用命中点坐标创建蓝色命中特效，绕开父类链路。若父类链路其实也生效，
      * 最多是特效叠一层（观感可接受），但能保证"看得见"。</p>
      */
-    /** 特效日志计数（避免刷屏） */
-    private static int fxLogCount = 0;
-
     @Override
     protected void doImpactEffects(net.minecraft.block.material.Material material,
                                   RayTraceResult raytrace, net.minecraft.block.SoundType soundType) {
@@ -123,11 +98,6 @@ public class PenetratingAdvancedBulletProjectile extends AdvancedBulletProjectil
             }
             techguns.Techguns.proxy.createFX("Impact_BulletDefault_Blue", this.world,
                     hit.x, hit.y, hit.z, 0.0D, 0.0D, 0.0D, dirX, dirY);
-            if (fxLogCount < 10) {
-                fxLogCount++;
-                TGCEAddon.getLogger().info("[穿透][高级][特效] 已显式 createFX @ ({},{},{})",
-                        String.format("%.2f", hit.x), String.format("%.2f", hit.y), String.format("%.2f", hit.z));
-            }
         } catch (Throwable t) {
             TGCEAddon.getLogger().error("[穿透][高级] 显式击中特效失败", t);
         }

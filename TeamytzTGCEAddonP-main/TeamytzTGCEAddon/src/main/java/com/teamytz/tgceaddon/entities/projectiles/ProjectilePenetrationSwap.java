@@ -35,7 +35,7 @@ import java.lang.reflect.Modifier;
 public final class ProjectilePenetrationSwap {
 
     /** 替换诊断开关（打一枪地面时看日志里"[穿透] 字段拷贝完成"） */
-    public static final boolean DEBUG_SWAP = true;
+    public static final boolean DEBUG_SWAP = false;   // 需要排查时改 true
 
     private ProjectilePenetrationSwap() {
     }

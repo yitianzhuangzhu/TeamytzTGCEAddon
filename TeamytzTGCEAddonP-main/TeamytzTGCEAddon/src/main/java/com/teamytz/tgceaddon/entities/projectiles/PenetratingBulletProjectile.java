@@ -42,15 +42,18 @@ public class PenetratingBulletProjectile extends GenericProjectile {
 
     @Override
     protected void onHit(RayTraceResult raytraceResultIn) {
-        if (!this.world.isRemote && raytraceResultIn != null
-                && raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
+        // 0.72.1：**客户端也要判断**。旧版只在服务端 return，客户端仍走父类
+        // → 子弹穿过树叶时树叶表面会冒命中特效（观感错误）。
+        if (raytraceResultIn != null && raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
             BlockPos pos = raytraceResultIn.getBlockPos();
             IBlockState state = this.world.getBlockState(pos);
-            if (BlockPenetration.isGlass(state)) {
-                BlockPenetration.shatterGlass(this.world, pos);
-                return;
-            }
-            if (BlockPenetration.isPenetrable(state)) {
+            boolean glass = BlockPenetration.isGlass(state);
+            boolean soft = BlockPenetration.isPenetrable(state);
+            if (glass || soft) {
+                // 玻璃由服务端击碎（原版破坏粒子即效果），其余什么都不做 → 两端都不播命中特效
+                if (!this.world.isRemote && glass) {
+                    BlockPenetration.shatterGlass(this.world, pos);
+                }
                 return;
             }
         }
