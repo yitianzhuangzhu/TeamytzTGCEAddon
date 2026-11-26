@@ -80,7 +80,7 @@ public class ItemBolter extends GenericGun {
         
         // 设置投射物速度
         // 0.76.0：5.0 = 100 格/秒太快，第一帧就飞出 10 格，玩家只看到"凭空出现在远处"；2.5 = 50 格/秒仍高速且能看清出膛
-        this.setBulletSpeed(2.5f);
+        this.setBulletSpeed(5.0f);   // 0.77.1：恢复原速度
         // 设置穿透力
         this.setPenetration(0.5f);
         

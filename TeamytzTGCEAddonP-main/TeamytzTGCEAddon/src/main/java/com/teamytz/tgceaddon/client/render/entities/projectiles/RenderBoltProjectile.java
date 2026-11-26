@@ -30,8 +30,8 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(TGCEAddon.MODID, "textures/entity/bolter_ammo.png");
     private static final ModelBolterAmmo MODEL = new ModelBolterAmmo();
-    /** 缩放：原始 1x1x3 单位约 6cm 太小，放大 3 倍 */
-    private static final float SCALE = 3.0F;
+    /** 缩放倍率（1.0 = 原始 6cm 粗；1.5 ≈ 9cm，0.77.1 按需求减半） */
+    private static final float SCALE = 1.5F;
     private static boolean hasLogged = false;
 
     public RenderBoltProjectile(RenderManager renderManager) {
