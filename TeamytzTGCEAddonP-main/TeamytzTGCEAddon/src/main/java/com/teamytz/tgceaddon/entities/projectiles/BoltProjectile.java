@@ -34,7 +34,20 @@ public class BoltProjectile extends GenericProjectile {
             float spread, float dmgDropStart, float dmgDropEnd, float dmgMin, float penetration, boolean blockdamage,
             EnumBulletFirePos firePos) {
         super(par2World, p, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage, firePos);
+        // 0.75.1 诊断：确认弹丸出生位置是否真的在枪口/眼睛附近（前 5 次）
+        if (p != null && spawnLogCount < 5) {
+            spawnLogCount++;
+            String msg = String.format(
+                    "[爆弹][发射] 玩家=(%.2f,%.2f,%.2f) 眼睛高度=%.2f 弹丸=(%.2f,%.2f,%.2f) 差值=(%.2f,%.2f,%.2f) firePos=%s",
+                    p.posX, p.posY, p.posZ, p.getEyeHeight(),
+                    this.posX, this.posY, this.posZ,
+                    this.posX - p.posX, this.posY - p.posY, this.posZ - p.posZ, firePos);
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().info(msg);
+        }
     }
+
+    /** 发射诊断计数（避免刷屏） */
+    private static int spawnLogCount = 0;
     
     @Override
     protected TGDamageSource getProjectileDamageSource() {

@@ -72,8 +72,6 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
             float pitch = dir[1];
             GlStateManager.rotate(180.0F - yaw, 0.0F, 1.0F, 0.0F);
             GlStateManager.rotate(pitch, 1.0F, 0.0F, 0.0F);
-            // 黄色弹尖朝向玩家（发射者）：模型整体再翻 180°
-            GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
 
             // 让模型几何中心对齐实体原点，并放大到可见尺寸
             GlStateManager.scale(SCALE, SCALE, SCALE);
