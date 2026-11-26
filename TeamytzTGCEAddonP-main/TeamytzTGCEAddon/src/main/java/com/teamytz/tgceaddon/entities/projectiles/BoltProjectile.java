@@ -30,15 +30,35 @@ public class BoltProjectile extends GenericProjectile {
                 blockdamage, firePos);
     }
 
+    /** 枪口相对眼睛的偏移（第一人称枪在屏幕右下，弹丸必须也从那里出来） */
+    private static final double MUZZLE_RIGHT = 0.28D;
+    private static final double MUZZLE_DOWN = 0.22D;
+
     public BoltProjectile(World par2World, EntityLivingBase p, float damage, float speed, int TTL,
             float spread, float dmgDropStart, float dmgDropEnd, float dmgMin, float penetration, boolean blockdamage,
             EnumBulletFirePos firePos) {
         super(par2World, p, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage, firePos);
-        // 0.75.1 诊断：确认弹丸出生位置是否真的在枪口/眼睛附近（前 5 次）
+        // 0.75.2：科技枪的 initProjectile 把弹丸放在**眼睛高度**（日志实测 dy=1.52），
+        // 但第一人称的枪在屏幕右下角，于是"弹丸从屏幕中心/上方飞出" = 位置错误的观感。
+        // 这里把出生点挪到枪口：向右 MUZZLE_RIGHT、向下 MUZZLE_DOWN（沿玩家朝向的右向量）。
+        if (p != null) {
+            double rad = Math.toRadians(p.rotationYaw);
+            // MC 约定：yaw 时前方 = (-sin, cos)，右侧 = (cos, sin)
+            double rightX = Math.cos(rad);
+            double rightZ = Math.sin(rad);
+            double newX = this.posX + rightX * MUZZLE_RIGHT;
+            double newY = this.posY - MUZZLE_DOWN;
+            double newZ = this.posZ + rightZ * MUZZLE_RIGHT;
+            this.setPosition(newX, newY, newZ);
+            this.lastTickPosX = newX;
+            this.lastTickPosY = newY;
+            this.lastTickPosZ = newZ;
+        }
+        // 诊断（前 5 次）
         if (p != null && spawnLogCount < 5) {
             spawnLogCount++;
             String msg = String.format(
-                    "[爆弹][发射] 玩家=(%.2f,%.2f,%.2f) 眼睛高度=%.2f 弹丸=(%.2f,%.2f,%.2f) 差值=(%.2f,%.2f,%.2f) firePos=%s",
+                    "[爆弹][发射] 玩家=(%.2f,%.2f,%.2f) 眼睛=%.2f 弹丸=(%.2f,%.2f,%.2f) 差值=(%.2f,%.2f,%.2f) firePos=%s",
                     p.posX, p.posY, p.posZ, p.getEyeHeight(),
                     this.posX, this.posY, this.posZ,
                     this.posX - p.posX, this.posY - p.posY, this.posZ - p.posZ, firePos);
