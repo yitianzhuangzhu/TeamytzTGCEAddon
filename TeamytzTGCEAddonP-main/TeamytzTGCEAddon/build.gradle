@@ -4,7 +4,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'net.minecraftforge.gradle:ForgeGradle:3.+'
+        classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197'
     }
 }
         
@@ -13,7 +13,7 @@ apply plugin: 'net.minecraftforge.gradle'
 apply plugin: 'eclipse'
 apply plugin: 'maven-publish'
 
-version = '0.76.0'
+version = '0.76.1'
 group = 'com.ytzzhu.teamytzTGCEAddon' // http://maven.apache.org/guides/mini/guide-naming-conventions.html
 archivesBaseName = 'tgceaddon'
 
@@ -89,6 +89,9 @@ processResources {
 
 dependencies {
     repositories {
+        // 0.76.1：映射后的 forge 工件已安装到 mavenLocal（clean 后离线重建必需）
+        mavenLocal()
+        maven { url = new File(gradle.gradleUserHomeDir, 'caches/forge_gradle/minecraft_user_repo') }
         maven { url = 'https://maven.minecraftforge.net/' }
         mavenCentral()
         flatDir {
