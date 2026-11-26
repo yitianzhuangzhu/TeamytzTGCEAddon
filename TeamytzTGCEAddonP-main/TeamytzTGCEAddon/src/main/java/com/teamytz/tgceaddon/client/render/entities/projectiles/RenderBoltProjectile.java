@@ -51,6 +51,9 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
     private static final ResourceLocation MODEL_RL =
             new ResourceLocation(TGCEAddon.MODID, "item/bolter_ammo");
 
+    /** 模型缩放倍率：模型原始尺寸 1×1×3 单位（6cm×6cm×19cm）太小看不见，放大 3 倍 */
+    private static final float SCALE = 3.0F;
+
     private static IBakedModel bakedModel;
     private static boolean hasLogged = false;
 
@@ -109,7 +112,7 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
             GlStateManager.rotate(dir[1], 1.0F, 0.0F, 0.0F);
 
             // JSON 模型是 0..16 方块坐标、长轴沿 +Z（0..48）→ 缩放到格并居中
-            GlStateManager.scale(0.0625F, 0.0625F, 0.0625F);
+            GlStateManager.scale(0.0625F * SCALE, 0.0625F * SCALE, 0.0625F * SCALE);
             GlStateManager.translate(-8.0F, -8.0F, -16.0F);
 
             Tessellator tessellator = Tessellator.getInstance();
