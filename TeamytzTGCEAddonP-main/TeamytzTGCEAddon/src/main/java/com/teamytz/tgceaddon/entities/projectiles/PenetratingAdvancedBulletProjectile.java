@@ -77,4 +77,18 @@ public class PenetratingAdvancedBulletProjectile extends AdvancedBulletProjectil
         }
         super.onHit(raytraceResultIn);
     }
+
+    /** 诊断：确认特效方法是否真的被父类调用（只打印前 10 条） */
+    private static int fxLogCount = 0;
+
+    @Override
+    protected void doImpactEffects(net.minecraft.block.material.Material material,
+                                  RayTraceResult raytrace, net.minecraft.block.SoundType soundType) {
+        if (fxLogCount < 10) {
+            fxLogCount++;
+            TGCEAddon.getLogger().info("[穿透][高级][特效] doImpactEffects remote={} material={} sound={}",
+                    this.world.isRemote, material, soundType);
+        }
+        super.doImpactEffects(material, raytrace, soundType);
+    }
 }
