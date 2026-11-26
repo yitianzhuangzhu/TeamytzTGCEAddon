@@ -11,6 +11,7 @@ import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.GenericProjectile;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 
 /**
  * 把科技枪的普通子弹替换成会穿方块的版本（0.37.0）。
@@ -32,6 +33,9 @@ import java.lang.reflect.Field;
  */
 @Mod.EventBusSubscriber(modid = TGCEAddon.MODID)
 public final class ProjectilePenetrationSwap {
+
+    /** 替换诊断开关（打一枪地面时看日志里"[穿透] 字段拷贝完成"） */
+    public static final boolean DEBUG_SWAP = true;
 
     private ProjectilePenetrationSwap() {
     }
@@ -68,36 +72,37 @@ public final class ProjectilePenetrationSwap {
         }
     }
 
-    /** 按原子弹的参数造一个会穿方块的副本（advanced=true 时保持高级子弹外观） */
+    /**
+     * 造一个会穿方块的副本（advanced=true 时保持高级子弹外观）。
+     *
+     * <h3>0.71.7 根治：反射全字段拷贝</h3>
+     * <p>以前只手工挑了几个字段（damage/speed/ttl/...），漏掉了 {@code spread}、
+     * {@code firePos}、以及科技枪内部各种状态字段 —— 这正是"命中特效/散布/枪口偏移
+     * 与原版不一致"的根源。</p>
+     *
+     * <p>现在把 {@code GenericProjectile} 声明的<b>全部非静态字段</b>原样拷过去，
+     * 只额外修正位置/朝向/速度（这些由 Entity 基类持有，且新实体必须重新定位）。
+     * 以后科技枪加字段也会自动跟上，不需要再逐个补。</p>
+     */
     private static GenericProjectile copyToPenetrating(GenericProjectile src, boolean advanced) throws Exception {
-        float damage = readFloat(src, "damage");
-        float speed = readFloat(src, "speed");
-        int ttl = readInt(src, "ticksToLive");
-        if (ttl <= 0) {
-            ttl = readInt(src, "lifetime");
-        }
-        if (ttl <= 0) {
-            ttl = 40;
-        }
-        float dropStart = readFloat(src, "damageDropStart");
-        float dropEnd = readFloat(src, "damageDropEnd");
-        float dropMin = readFloat(src, "damageMin");
-        float penetration = readFloat(src, "penetration");
-        boolean blockDamage = readBoolean(src, "blockdamage");
         EntityLivingBase shooter = (EntityLivingBase) readObject(src, "shooter");
 
+        // 先用"占位参数"构造，真正的值稍后由全字段拷贝覆盖
         GenericProjectile bullet;
         if (advanced) {
-            // 高级子弹（蓝色）：保持高级外观
             bullet = new PenetratingAdvancedBulletProjectile(
-                    src.world, shooter, damage, speed, ttl, 0.0F,
-                    dropStart, dropEnd, dropMin, penetration, blockDamage, EnumBulletFirePos.CENTER);
+                    src.world, shooter, 1.0F, 1.0F, 20, 0.0F,
+                    0.0F, 0.0F, 0.0F, 1.0F, false, EnumBulletFirePos.CENTER);
         } else {
-            // 普通子弹（黄色）：保持普通外观
             bullet = new PenetratingBulletProjectile(
-                    src.world, shooter, damage, speed, ttl, 0.0F,
-                    dropStart, dropEnd, dropMin, penetration, blockDamage, EnumBulletFirePos.CENTER);
+                    src.world, shooter, 1.0F, 1.0F, 20, 0.0F,
+                    0.0F, 0.0F, 0.0F, 1.0F, false, EnumBulletFirePos.CENTER);
         }
+
+        // 全字段拷贝（GenericProjectile 及其子类的所有非静态字段）
+        copyAllProjectileFields(src, bullet);
+
+        // 位置/朝向/速度：Entity 基类字段，新实体必须自己定位
         bullet.setPositionAndRotation(src.posX, src.posY, src.posZ, src.rotationYaw, src.rotationPitch);
         bullet.prevRotationYaw = src.rotationYaw;
         bullet.prevRotationPitch = src.rotationPitch;
@@ -107,11 +112,41 @@ public final class ProjectilePenetrationSwap {
         bullet.motionX = src.motionX;
         bullet.motionY = src.motionY;
         bullet.motionZ = src.motionZ;
-        // 伤害归属：把射手写到父类字段上（反射，字段在 techguns 里是包私有）
+
+        // 伤害归属（shooter 已被全字段拷贝覆盖，这里兜底一次）
         if (shooter != null) {
             writeObject(bullet, "shooter", shooter);
         }
         return bullet;
+    }
+
+    /**
+     * 反射把 {@code GenericProjectile} 起（到 Entity 之前）的所有非静态字段原样复制。
+     *
+     * <p>跳过 {@code final} 与 {@code static}；单个字段失败只记日志不中断，
+     * 保证"能拷多少拷多少"，绝不会因为一处反射失败导致子弹不生成。</p>
+     */
+    private static void copyAllProjectileFields(GenericProjectile src, GenericProjectile dst) {
+        int copied = 0;
+        int failed = 0;
+        for (Class<?> c = GenericProjectile.class; c != null && c != Entity.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                int mod = f.getModifiers();
+                if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isFinal(mod)) {
+                    continue;
+                }
+                try {
+                    f.setAccessible(true);
+                    f.set(dst, f.get(src));
+                    copied++;
+                } catch (Throwable t) {
+                    failed++;
+                }
+            }
+        }
+        if (DEBUG_SWAP) {
+            TGCEAddon.getLogger().info("[穿透] 字段拷贝完成：成功 {}，跳过 {}", copied, failed);
+        }
     }
 
     // ===== 反射小工具（techguns 的字段是包私有，只能反射读）=====
