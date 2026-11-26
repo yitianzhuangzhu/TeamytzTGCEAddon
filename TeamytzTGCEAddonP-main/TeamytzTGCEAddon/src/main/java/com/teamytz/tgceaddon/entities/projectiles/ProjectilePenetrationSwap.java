@@ -42,17 +42,22 @@ public final class ProjectilePenetrationSwap {
             return;
         }
         Entity entity = event.getEntity();
-        if (entity == null || entity instanceof PenetratingBulletProjectile) {
+        if (entity == null
+                || entity instanceof PenetratingBulletProjectile
+                || entity instanceof PenetratingAdvancedBulletProjectile) {
             return;
         }
-        // 只处理"普通子弹"：精确的 GenericProjectile 与 AdvancedBulletProjectile
+        // 0.71.4：**按源类型分派**，保证外观与原来一致。
+        // 科技枪按实体类选渲染器（GenericProjectile=黄色普通弹，AdvancedBulletProjectile=蓝色高级弹），
+        // 统一替换成同一个类会让普通弹变成高级弹的外观。
         Class<?> clazz = entity.getClass();
-        if (clazz != GenericProjectile.class && !(entity instanceof AdvancedBulletProjectile)) {
+        boolean advanced = entity instanceof AdvancedBulletProjectile;
+        if (clazz != GenericProjectile.class && !advanced) {
             return;
         }
         GenericProjectile src = (GenericProjectile) entity;
         try {
-            GenericProjectile replacement = copyToPenetrating(src);
+            GenericProjectile replacement = copyToPenetrating(src, advanced);
             if (replacement != null) {
                 event.setCanceled(true);            // 原子弹不进世界
                 event.getWorld().spawnEntity(replacement);
@@ -63,8 +68,8 @@ public final class ProjectilePenetrationSwap {
         }
     }
 
-    /** 按原子弹的参数造一个会穿方块的副本 */
-    private static GenericProjectile copyToPenetrating(GenericProjectile src) throws Exception {
+    /** 按原子弹的参数造一个会穿方块的副本（advanced=true 时保持高级子弹外观） */
+    private static GenericProjectile copyToPenetrating(GenericProjectile src, boolean advanced) throws Exception {
         float damage = readFloat(src, "damage");
         float speed = readFloat(src, "speed");
         int ttl = readInt(src, "ticksToLive");
@@ -81,11 +86,18 @@ public final class ProjectilePenetrationSwap {
         boolean blockDamage = readBoolean(src, "blockdamage");
         EntityLivingBase shooter = (EntityLivingBase) readObject(src, "shooter");
 
-        // 0.71.3：改用 shooter 构造（AdvancedBulletProjectile 没有 x/y/z/yaw/pitch 版本），
-        // 再手动补齐位置、朝向与速度 —— 朝向必须复制，否则渲染会歪。
-        PenetratingBulletProjectile bullet = new PenetratingBulletProjectile(
-                src.world, shooter, damage, speed, ttl, 0.0F,
-                dropStart, dropEnd, dropMin, penetration, blockDamage, EnumBulletFirePos.CENTER);
+        GenericProjectile bullet;
+        if (advanced) {
+            // 高级子弹（蓝色）：保持高级外观
+            bullet = new PenetratingAdvancedBulletProjectile(
+                    src.world, shooter, damage, speed, ttl, 0.0F,
+                    dropStart, dropEnd, dropMin, penetration, blockDamage, EnumBulletFirePos.CENTER);
+        } else {
+            // 普通子弹（黄色）：保持普通外观
+            bullet = new PenetratingBulletProjectile(
+                    src.world, shooter, damage, speed, ttl, 0.0F,
+                    dropStart, dropEnd, dropMin, penetration, blockDamage, EnumBulletFirePos.CENTER);
+        }
         bullet.setPositionAndRotation(src.posX, src.posY, src.posZ, src.rotationYaw, src.rotationPitch);
         bullet.prevRotationYaw = src.rotationYaw;
         bullet.prevRotationPitch = src.rotationPitch;
