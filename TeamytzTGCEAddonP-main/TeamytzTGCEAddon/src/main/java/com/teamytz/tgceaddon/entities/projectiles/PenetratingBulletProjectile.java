@@ -5,6 +5,7 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.world.World;
+import techguns.entities.projectiles.AdvancedBulletProjectile;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.entities.projectiles.GenericProjectile;
 
@@ -17,18 +18,10 @@ import techguns.entities.projectiles.GenericProjectile;
  *
  * <p>M1 机枪用的就是它（原来直接用科技枪的子弹，见 {@code EntityM1Turret.tryFireMachineGun}）。</p>
  */
-public class PenetratingBulletProjectile extends GenericProjectile {
+public class PenetratingBulletProjectile extends AdvancedBulletProjectile {
 
     public PenetratingBulletProjectile(World worldIn) {
         super(worldIn);
-    }
-
-    public PenetratingBulletProjectile(World worldIn, double posX, double posY, double posZ,
-                                       float yaw, float pitch, float damage, float speed, int TTL,
-                                       float spread, float dmgDropStart, float dmgDropEnd, float dmgMin,
-                                       float penetration, boolean blockdamage, EnumBulletFirePos firePos) {
-        super(worldIn, posX, posY, posZ, yaw, pitch, damage, speed, TTL, spread,
-                dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage, firePos);
     }
 
     public PenetratingBulletProjectile(World world, EntityLivingBase shooter, float damage, float speed,

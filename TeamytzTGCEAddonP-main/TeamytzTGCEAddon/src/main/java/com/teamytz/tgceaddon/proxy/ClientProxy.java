@@ -194,10 +194,13 @@ public class ClientProxy extends CommonProxy
         // 普通炮塔的两种炮弹（0.27.0）：用实体模型画弹丸本身（科技枪画火箭弹的那套做法）
         RenderingRegistry.registerEntityRenderingHandler(HEShellProjectile.class, RenderHEShellProjectile::new);
         RenderingRegistry.registerEntityRenderingHandler(APFSDSShellProjectile.class, RenderAPFSDSShellProjectile::new);
-        // 会穿过树叶的普通子弹（0.36.0，M1 机枪用）：直接复用科技枪的子弹渲染器
+        // 会穿过树叶的普通子弹（0.36.0，M1 机枪用）。
+        // 0.71.3：必须用科技枪的**高级子弹渲染器** RenderAdvancedBulletProjectile ——
+        // 该实体已改为继承 AdvancedBulletProjectile。若继续用 RenderGenericProjectile，
+        // 所有科技枪子弹都会从"有朝向的弹头"退化成"斜着飞的十字面片"（很早就在的问题根源）。
         RenderingRegistry.registerEntityRenderingHandler(
                 com.teamytz.tgceaddon.entities.projectiles.PenetratingBulletProjectile.class,
-                techguns.client.render.entities.projectiles.RenderGenericProjectile::new);
+                techguns.client.render.entities.projectiles.RenderAdvancedBulletProjectile::new);
 
         // 相位光束弹丸（0.48.0）：改用自定义渲染器 —— **只画中间射线**，
         // 去掉科技枪 RenderNDRProjectile 自带的一圈圈螺旋缠绕带

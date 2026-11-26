@@ -81,15 +81,20 @@ public final class ProjectilePenetrationSwap {
         boolean blockDamage = readBoolean(src, "blockdamage");
         EntityLivingBase shooter = (EntityLivingBase) readObject(src, "shooter");
 
+        // 0.71.3：改用 shooter 构造（AdvancedBulletProjectile 没有 x/y/z/yaw/pitch 版本），
+        // 再手动补齐位置、朝向与速度 —— 朝向必须复制，否则渲染会歪。
         PenetratingBulletProjectile bullet = new PenetratingBulletProjectile(
-                src.world, src.posX, src.posY, src.posZ,
-                src.rotationYaw, src.rotationPitch,
-                damage, speed, ttl, 0.0F,
+                src.world, shooter, damage, speed, ttl, 0.0F,
                 dropStart, dropEnd, dropMin, penetration, blockDamage, EnumBulletFirePos.CENTER);
+        bullet.setPositionAndRotation(src.posX, src.posY, src.posZ, src.rotationYaw, src.rotationPitch);
+        bullet.prevRotationYaw = src.rotationYaw;
+        bullet.prevRotationPitch = src.rotationPitch;
+        bullet.lastTickPosX = src.posX;
+        bullet.lastTickPosY = src.posY;
+        bullet.lastTickPosZ = src.posZ;
         bullet.motionX = src.motionX;
         bullet.motionY = src.motionY;
         bullet.motionZ = src.motionZ;
-        bullet.setPosition(src.posX, src.posY, src.posZ);
         // 伤害归属：把射手写到父类字段上（反射，字段在 techguns 里是包私有）
         if (shooter != null) {
             writeObject(bullet, "shooter", shooter);
