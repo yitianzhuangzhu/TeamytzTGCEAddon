@@ -231,22 +231,9 @@ public class ClientProxy extends CommonProxy
      * 在 ModelRegistryEvent 期间注册所有物品模型
      * ModelLoader.setCustomModelResourceLocation 必须在此事件期间调用
      */
-    /**
-     * 0.73.2：把爆弹纹理注册进方块图集（atlas）。
-     * bake 出来的 BakedQuad 用图集 UV，纹理不在图集里就会解析成缺失贴图 → 肉眼看不见。
-     */
-    @SubscribeEvent
-    public static void onTextureStitch(net.minecraftforge.client.event.TextureStitchEvent.Pre event) {
-        if (event.getMap() == Minecraft.getMinecraft().getTextureMapBlocks()) {
-            event.getMap().registerSprite(new ResourceLocation(TGCEAddon.MODID, "entity/bolter_ammo"));
-        }
-    }
-
     @SubscribeEvent
     public static void registerModels(ModelRegistryEvent event) {
         ModItems.registerModels();
-        // 0.73.0：爆弹弹丸模型必须在模型加载阶段 bake（照科技枪 40mm 榴弹的做法）
-        com.teamytz.tgceaddon.client.render.entities.projectiles.RenderBoltProjectile.initModel();
     }
     
     @Override
