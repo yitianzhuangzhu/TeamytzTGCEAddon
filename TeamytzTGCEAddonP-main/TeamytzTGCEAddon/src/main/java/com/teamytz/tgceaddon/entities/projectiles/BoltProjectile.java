@@ -57,23 +57,12 @@ public class BoltProjectile extends GenericProjectile {
     }
 
     /**
-     * 方块穿透（0.36.0）：白名单方块（config「弹丸穿透」里的树叶等）直接穿过去，
-     * 玻璃则击碎后继续飞；其它方块保持原逻辑（命中即爆）。
+     * 0.73.2：**取消穿透**。爆弹是爆炸弹药，命中任何方块都应立即引爆 ——
+     * 穿过树叶会让它在树冠里穿出去再炸，观感和设计都不对。
+     * 这里直接走父类（命中即爆）。
      */
     @Override
     protected void onHit(RayTraceResult raytraceResultIn) {
-        if (!this.world.isRemote && raytraceResultIn != null
-                && raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
-            BlockPos pos = raytraceResultIn.getBlockPos();
-            net.minecraft.block.state.IBlockState state = this.world.getBlockState(pos);
-            if (BlockPenetration.isGlass(state)) {
-                BlockPenetration.shatterGlass(this.world, pos);
-                return;
-            }
-            if (BlockPenetration.isPenetrable(state)) {
-                return;
-            }
-        }
         super.onHit(raytraceResultIn);
     }
     

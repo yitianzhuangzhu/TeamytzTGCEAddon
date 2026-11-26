@@ -76,9 +76,14 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
         }
     }
 
+    /**
+     * 0.73.2：bake 出来的 BakedQuad 的 UV 是**图集（atlas）坐标**，
+     * 所以这里必须返回方块图集，而不是单独的 entity 纹理 ——
+     * 否则 UV 与绑定的纹理对不上，弹丸会完全看不见。
+     */
     @Override
     protected ResourceLocation getEntityTexture(GenericProjectile entity) {
-        return TEXTURE;
+        return net.minecraft.client.renderer.texture.TextureMap.LOCATION_BLOCKS_TEXTURE;
     }
 
     @Override
@@ -90,7 +95,7 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
 
         GlStateManager.pushMatrix();
         try {
-            this.bindTexture(TEXTURE);
+            this.bindTexture(net.minecraft.client.renderer.texture.TextureMap.LOCATION_BLOCKS_TEXTURE);
             GlStateManager.disableLighting();
             GlStateManager.disableCull();
 
