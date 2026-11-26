@@ -76,9 +76,8 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
             // 出生 2 tick 内略缩小（避免与枪模穿模），之后恢复正常尺寸
             float appear = entity.ticksExisted <= 1 ? 0.65F : 1.0F;
             GlStateManager.scale(appear, appear, appear);
-            // 让模型几何中心对齐实体原点，并放大到可见尺寸
             GlStateManager.scale(SCALE, SCALE, SCALE);
-            GlStateManager.translate(0.0F, -ModelBolterAmmo.CENTER_Y_OFFSET, -ModelBolterAmmo.CENTER_Z_OFFSET);
+            // 0.77.0：模型几何已以原点为中心（rotationPoint 归零），这里不再做任何补偿平移
             MODEL.renderAll(0.0625F);
         } catch (Throwable t) {
             TGCEAddon.getLogger().error("[爆弹] 渲染失败", t);

@@ -8,14 +8,27 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 /**
- * 爆弹弹丸模型（Blockbench 导出，0.72.0）。
+ * 爆弹弹丸模型（0.77.0 —— **以实体原点为中心**）。
  *
- * <p>源文件：{@code models/ammo/bolter/bolter_ammo.bbmodel}（modded_entity / 1.12 格式）。
- * 单个方块，模型单位 1×1×3（1/16 格），长轴沿 Z：{@code from z=-1 to z=2}。</p>
+ * <h3>关键修正：rotationPoint 必须归零</h3>
+ * <p>Blockbench 导出实体模型时给的是「脚底贴地」坐标系：</p>
+ * <pre>
+ *   rotationPoint(0, 24, 0)          // 24 单位 = 1.5 格
+ *   cube y 范围 -1..0
+ * </pre>
+ * <p>而 {@code ModelRenderer.render()} 会先做
+ * {@code glTranslatef(rotationPointX*scale, rotationPointY*scale, rotationPointZ*scale)}，
+ * 也就是<b>把整个模型向上平移 24×0.0625 = 1.5 格</b>！
+ * 这正是"弹丸从比枪口高很多的地方飞出"、"朝地面射击时模型跑到地下"的根因 ——
+ * 模型被抬高了 1.5 格，与实体真实位置脱节。</p>
  *
- * <p>贴图：{@code assets/tgceaddon/textures/entity/bolter_ammo.png}（16×16，UV 仅用左上 8×8）。</p>
- *
- * <p>渲染时由 {@code RenderBoltProjectile} 负责摆位与朝向，本类只管几何体。</p>
+ * <p>弹丸需要的是"几何中心落在实体原点"，所以这里：</p>
+ * <ul>
+ *   <li>{@code rotationPoint} 归零</li>
+ *   <li>cube 坐标改为以原点为中心：{@code x -0.5..0.5, y -0.5..0.5, z -1.5..1.5}</li>
+ * </ul>
+ * <p>渲染器因此**不需要任何补偿平移**，与科技枪 40mm 榴弹
+ * （IBakedModel 居中后直接画）是同一套思路。</p>
  */
 @SideOnly(Side.CLIENT)
 public class ModelBolterAmmo extends ModelBase {
@@ -26,16 +39,11 @@ public class ModelBolterAmmo extends ModelBase {
         this.textureWidth = 8;
         this.textureHeight = 8;
 
-        // Blockbench 1.12 导出：bb_main 的 rotationPoint 是 (0, 24, 0)（贴地修正）
+        // rotationPoint 归零 + cube 以原点为中心（长轴 3 单位沿 Z）
         this.main = new ModelRenderer(this);
-        this.main.setRotationPoint(0.0F, 24.0F, 0.0F);
-        this.main.cubeList.add(new ModelBox(this.main, 0, 0, -0.5F, -1.0F, -1.0F, 1, 1, 3, 0.0F, false));
+        this.main.setRotationPoint(0.0F, 0.0F, 0.0F);
+        this.main.cubeList.add(new ModelBox(this.main, 0, 0, -0.5F, -0.5F, -1.5F, 1, 1, 3, 0.0F, false));
     }
-
-    /** 模型长轴方向的前后偏移（格）：方块 z 范围 -1..2，中心在 0.5/16 处 */
-    public static final float CENTER_Z_OFFSET = 0.5F / 16.0F;
-    /** 模型高度方向的中心偏移（格）：y 范围 -1..0（相对 rotationPoint），中心 -0.5/16 */
-    public static final float CENTER_Y_OFFSET = -0.5F / 16.0F;
 
     @Override
     public void render(Entity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
