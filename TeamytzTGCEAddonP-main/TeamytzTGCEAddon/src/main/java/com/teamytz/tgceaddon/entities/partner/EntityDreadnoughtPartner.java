@@ -68,6 +68,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     private final PartnerAnimator animator = new PartnerAnimator(this);
     private final PartnerAim aim = new PartnerAim(this);
     private final PartnerLowerBody lowerBody = new PartnerLowerBody(this);
+    private final PartnerWeapons weapons = new PartnerWeapons(this);
 
     /**
      * 身体朝向（服务端权威，0.65.0）。
@@ -317,6 +318,9 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         if (this.dataManager.get(DATA_BODY_YAW) != this.bodyYaw) {
             this.dataManager.set(DATA_BODY_YAW, this.bodyYaw);
         }
+
+        // M4：武器（机炮）——在瞄准之后调用，用的是本 tick 最新的 aimYaw/aimPitch
+        this.weapons.tick(target);
 
         // 动画状态机（M1 简版：idle/walk）
         this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.getPhase(), wantMove);

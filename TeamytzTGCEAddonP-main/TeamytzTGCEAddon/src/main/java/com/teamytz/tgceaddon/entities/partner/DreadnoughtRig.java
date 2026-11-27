@@ -150,6 +150,13 @@ public final class DreadnoughtRig {
     public static final double WALK_ANIM_MIN_SPEED = 0.8D;
     public static final double WALK_ANIM_MAX_SPEED = 3.2D;
 
+    /** 机炮弹速（格/tick，同 M1 机枪） */
+    public static final float GATLING_SPEED = 6.0F;
+    /** 机炮存活 tick */
+    public static final int GATLING_TTL = 40;
+    /** 机炮散布（科技枪 spread 0.012 ≈ ±0.5°，很小） */
+    public static final float GATLING_SPREAD = 0.012F;
+
     /** 瞄准调试：M2 验收期开启（每 20 tick 打日志） */
     public static final boolean DEBUG_AIM = true;
 
