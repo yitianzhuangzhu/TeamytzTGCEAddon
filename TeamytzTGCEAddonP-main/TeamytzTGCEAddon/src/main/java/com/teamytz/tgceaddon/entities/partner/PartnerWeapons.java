@@ -82,17 +82,22 @@ public class PartnerWeapons {
         }
 
         // 用射手的 rotationYaw/Pitch 决定弹道方向 → 临时设置、立刻恢复
-        float keepYaw = e.rotationYaw;
+        // 0.78.1：**必须改 rotationYawHead，不是 rotationYaw**。
+        // 反编译 techguns GenericProjectile 确认：它的 initProjectile 读的是
+        // EntityLivingBase.field_70759_as（= rotationYawHead，头部朝向），
+        // 而不是 field_70177_z（rotationYaw）。改错字段 → 弹丸用旧朝向飞出去，
+        // 表现为"枪口朝目标、子弹飞向别处"。项目里 M1 机枪也是改 rotationYawHead。
+        float keepYawHead = e.rotationYawHead;
         float keepPitch = e.rotationPitch;
         PenetratingBulletProjectile bullet;
         try {
-            e.rotationYaw = wantYaw;
+            e.rotationYawHead = wantYaw;
             e.rotationPitch = wantPitch;
             bullet = new PenetratingBulletProjectile(e.world, e,
                     DreadnoughtRig.GATLING_DAMAGE, DreadnoughtRig.GATLING_SPEED, DreadnoughtRig.GATLING_TTL,
                     DreadnoughtRig.GATLING_SPREAD, 0.0F, 0.0F, 0.0F, 0.5F, false, EnumBulletFirePos.CENTER);
         } finally {
-            e.rotationYaw = keepYaw;
+            e.rotationYawHead = keepYawHead;
             e.rotationPitch = keepPitch;
         }
 
