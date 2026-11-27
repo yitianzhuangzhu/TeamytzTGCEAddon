@@ -204,11 +204,14 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         return PlayState.CONTINUE;
     }
 
-    /** M1：战斗通道空转（M4 武器、M6 动画接入） */
     /**
-     * 战斗通道（0.81.1 修复：0.81.0 的替换没生效，这里还是 PlayState.STOP）。
-     * 机炮三段旋转：起转(spin_up) -> 持续转动(main_gun_fire 循环) -> 停转(spin_down)。
-     * 只有"持续转动"期间才发射弹药（PartnerWeapons.isGatlingReady 门控）。
+     * 战斗通道：机炮三段旋转（起转 -> 持续转动 -> 停转）。
+     *
+     * <h3>0.81.3：停转结束不再 STOP</h3>
+     * <p>之前 IDLE 状态返回 {@code PlayState.STOP}，会立刻清空该通道的动画 →
+     * 枪管/滚轴这些骨骼回到"无动画驱动"的默认姿态 = 用户看到的"抖回去"。</p>
+     * <p>现在：{@code spin_down} 用 {@code playAndHold} 停在最后一帧（静止姿态），
+     * IDLE 时也返回 CONTINUE 保持该姿态。只有从没播过动画时通道才是空的。</p>
      */
     private <E extends IAnimatable> PlayState combatPredicate(AnimationEvent<E> event) {
         AnimationController<?> c = event.getController();
@@ -220,10 +223,12 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
                 c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_MAIN_GUN_FIRE));
                 break;
             case PartnerAnimator.ANIM_SPIN_DOWN:
-                c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_SPIN_DOWN));
+                // playAndHold：播完停在最后一帧，不回到默认姿态（GeckoLib 3.0.31 API）
+                c.setAnimation(new AnimationBuilder().playAndHold(DreadnoughtRig.ANIM_SPIN_DOWN));
                 break;
             default:
-                return PlayState.STOP;
+                // 停转结束后保持最后一帧（不再 STOP → 不再抖回默认姿态）
+                return PlayState.CONTINUE;
         }
         return PlayState.CONTINUE;
     }
