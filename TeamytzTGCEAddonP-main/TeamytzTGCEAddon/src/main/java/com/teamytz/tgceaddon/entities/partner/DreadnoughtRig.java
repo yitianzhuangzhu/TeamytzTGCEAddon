@@ -39,17 +39,18 @@ public final class DreadnoughtRig {
 
     // ==================== 模型几何（模型单位，改模型必须同步） ====================
     /** 转管机枪枪口 */
-    public static final double[] MUZZLE_GUN = {-31.0D, 30.0D, -40.0D};   // 新模型枪管实测 x-32..-30 y29..31 z前-38.5，前探至-40
+    // 0.80.1：模型渲染与坐标的 X 轴方向相反（实测"弹丸从左手出"），枪口/枢轴的 x 全部取反
+    public static final double[] MUZZLE_GUN = {31.0D, 30.0D, -40.0D};    // 枪管（渲染右侧），x 取反
     /** 火焰喷射器枪口 */
-    public static final double[] MUZZLE_FLAME = {31.0D, 24.0D, 4.0D};    // 新模型 fire 实测 x29..33 y14..32 z前5.5
+    public static final double[] MUZZLE_FLAME = {-31.0D, 24.0D, 4.0D};   // 火焰枪口（渲染左侧），x 取反
     /** 四连火箭发射器出口 */
     public static final double[] MUZZLE_ROCKET = {0.0D, 72.0D, 10.0D};   // 新模型发射器 y61..71 z10..18，出口顶部 y72 前缘 z10
     /** 躯干旋转中心（与 body 骨骼 pivot 一致） */
     public static final double[] PIVOT_BODY = {0.0D, 4.0D, 0.0D};        // body 骨骼枢轴实测 [0,4,0]
     /** 机枪俯仰枢轴（与 arm_minigun 骨骼 pivot 一致） */
-    public static final double[] PIVOT_MINIGUN = {-17.0D, 53.5D, 10.5D};  // 新模型 arm_minigun 枢轴
+    public static final double[] PIVOT_MINIGUN = {17.0D, 53.5D, 10.5D};  // arm_minigun 枢轴，x 取反
     /** 左臂俯仰枢轴（与 arm_l 骨骼 pivot 一致） */
-    public static final double[] PIVOT_ARM_L = {24.0D, 52.0D, 1.0D};     // 新模型 arm_l 枢轴
+    public static final double[] PIVOT_ARM_L = {-24.0D, 52.0D, 1.0D};    // arm_l 枢轴，x 取反
 
     // ==================== 符号与单位约定（渲染与弹道必须同号同单位） ====================
     /**

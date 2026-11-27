@@ -94,20 +94,19 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
             this.renderPitch += (targetPitch - this.renderPitch) * RENDER_SMOOTH;
             float pitchRad = (float) Math.toRadians(DreadnoughtRig.PITCH_SIGN * this.renderPitch);
 
-            // 上半身：无目标时与身体一体（rotY=0，零补偿）；有目标时绝对瞄准
+            // 0.80.1：**无目标时保持上半身姿态**，不再把 renderTorsoRel 归零。
+            //
+            // 之前这里 `renderTorsoRel = 0` → 服务端虽然已经不再归位，但客户端渲染仍然
+            // 立刻把上半身转回身体正前方 —— 就是用户看到的"一瞬间面向目标、又一瞬间回正"。
+            // 现在无目标时什么都不改，上半身停在最后的瞄准方向。
             boolean hasTarget = entity.hasAimTarget();
-            float torsoRad;
             if (hasTarget) {
-                // 瞄准角走 DATA_AIM_YAW 独立通道（有目标才用，不存在同时双通道的问题）
                 float torsoRel = net.minecraft.util.math.MathHelper.wrapDegrees(
                         entity.getAimYaw() - this.renderBodyYaw);
                 this.renderTorsoRel += net.minecraft.util.math.MathHelper.wrapDegrees(
                         torsoRel - this.renderTorsoRel) * RENDER_SMOOTH;
-                torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * this.renderTorsoRel);
-            } else {
-                this.renderTorsoRel = 0.0F;
-                torsoRad = 0.0F;
             }
+            float torsoRad = (float) Math.toRadians(DreadnoughtRig.TORSO_SIGN * this.renderTorsoRel);
 
             // 根骨骼 main：把模型从"原版瞬时 rotationYaw"补到"本帧的平滑值"。
             // 两边都来自同一通道 → 补偿量单调连续，原地转向不抖。
