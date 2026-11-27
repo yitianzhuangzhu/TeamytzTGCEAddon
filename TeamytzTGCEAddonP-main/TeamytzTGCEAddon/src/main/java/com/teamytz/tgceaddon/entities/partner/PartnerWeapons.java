@@ -1,7 +1,7 @@
 package com.teamytz.tgceaddon.entities.partner;
 
 import com.teamytz.tgceaddon.TGCEAddon;
-import com.teamytz.tgceaddon.entities.projectiles.PenetratingBulletProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.GatlingBoltProjectile;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.MathHelper;
@@ -89,11 +89,11 @@ public class PartnerWeapons {
         // 表现为"枪口朝目标、子弹飞向别处"。项目里 M1 机枪也是改 rotationYawHead。
         float keepYawHead = e.rotationYawHead;
         float keepPitch = e.rotationPitch;
-        PenetratingBulletProjectile bullet;
+        GatlingBoltProjectile bullet;
         try {
             e.rotationYawHead = wantYaw;
             e.rotationPitch = wantPitch;
-            bullet = new PenetratingBulletProjectile(e.world, e,
+            bullet = new GatlingBoltProjectile(e.world, e,
                     DreadnoughtRig.GATLING_DAMAGE, DreadnoughtRig.GATLING_SPEED, DreadnoughtRig.GATLING_TTL,
                     DreadnoughtRig.GATLING_SPREAD, 0.0F, 0.0F, 0.0F, 0.5F, false, EnumBulletFirePos.CENTER);
         } finally {
@@ -109,9 +109,18 @@ public class PartnerWeapons {
 
         this.gatlingCooldown = DreadnoughtRig.GATLING_INTERVAL;
         if (DreadnoughtRig.DEBUG_AIM && e.ticksExisted % 20 == 0) {
-            TGCEAddon.getLogger().info("[机甲][机炮] 开火 目标={} 枪口=({},{},{}) yaw={} pitch={}",
+            // 诊断：把枪口换算到**机体坐标系**，x>0 表示机体右侧，可直接对照模型判断左右手
+            double mdx = muzzle.x - e.posX;
+            double mdz = muzzle.z - e.posZ;
+            double rad = Math.toRadians(e.rotationYaw);
+            double bodyRight = mdx * Math.cos(rad) + mdz * Math.sin(rad);
+            double bodyFwd = -mdx * Math.sin(rad) + mdz * Math.cos(rad);
+            TGCEAddon.getLogger().info("[机甲][机炮] 开火 目标={} 机体=({},{},{}) 机体yaw={} 枪口相对=(右{} 前{} 高{}) yaw={} pitch={}",
                     target.getName(),
-                    String.format("%.2f", muzzle.x), String.format("%.2f", muzzle.y), String.format("%.2f", muzzle.z),
+                    String.format("%.2f", e.posX), String.format("%.2f", e.posY), String.format("%.2f", e.posZ),
+                    String.format("%.1f", e.rotationYaw),
+                    String.format("%.2f", bodyRight), String.format("%.2f", bodyFwd),
+                    String.format("%.2f", muzzle.y - e.posY),
                     String.format("%.1f", wantYaw), String.format("%.1f", wantPitch));
         }
         return true;

@@ -394,5 +394,19 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("penetrating_advanced_bullet 实体注册完成");
+
+        // 机炮弹（爆弹外观、不爆炸，0.79.0）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "gatling_bolt"),
+            com.teamytz.tgceaddon.entities.projectiles.GatlingBoltProjectile.class,
+            "gatling_bolt",
+            3026,  // ID
+            TGCEAddon.MODID,
+            128,
+            10,
+            true
+        );
+
+        TGCEAddon.getLogger().info("gatling_bolt 实体注册完成");
 }
 }

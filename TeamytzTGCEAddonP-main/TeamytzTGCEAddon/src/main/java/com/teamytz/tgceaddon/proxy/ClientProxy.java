@@ -203,6 +203,10 @@ public class ClientProxy extends CommonProxy
         RenderingRegistry.registerEntityRenderingHandler(
                 com.teamytz.tgceaddon.entities.projectiles.PenetratingAdvancedBulletProjectile.class,
                 techguns.client.render.entities.projectiles.RenderAdvancedBulletProjectile::new);
+        // 机炮弹：复用爆弹模型渲染器（0.79.0）
+        RenderingRegistry.registerEntityRenderingHandler(
+                com.teamytz.tgceaddon.entities.projectiles.GatlingBoltProjectile.class,
+                RenderBoltProjectile::new);
         // 相位光束弹丸（0.48.0）：改用自定义渲染器 —— **只画中间射线**，
         // 去掉科技枪 RenderNDRProjectile 自带的一圈圈螺旋缠绕带
         RenderingRegistry.registerEntityRenderingHandler(ModeBeamProjectile.class,
