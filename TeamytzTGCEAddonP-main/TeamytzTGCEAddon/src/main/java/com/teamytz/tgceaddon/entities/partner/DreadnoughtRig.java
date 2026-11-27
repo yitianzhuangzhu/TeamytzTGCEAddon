@@ -158,6 +158,11 @@ public final class DreadnoughtRig {
     /** 机炮散布（科技枪 spread 0.012 ≈ ±0.5°，很小） */
     public static final float GATLING_SPREAD = 0.012F;
 
+    /** 机枪起转动画时长（tick）：animation.spin_up 长度 1s */
+    public static final int SPIN_UP_TICKS = 20;
+    /** 机枪停转动画时长（tick）：animation.spin_down 长度 1s */
+    public static final int SPIN_DOWN_TICKS = 20;
+
     /** 瞄准调试：M2 验收期开启（每 20 tick 打日志） */
     public static final boolean DEBUG_AIM = true;
 

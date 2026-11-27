@@ -254,6 +254,11 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         return this.dataManager.get(DATA_AIM_PITCH);
     }
 
+    /** 机炮是否已进入持续转动（只有此时开火） */
+    public boolean isGatlingReady() {
+        return this.animator.isGatlingReady();
+    }
+
     /** 身体绝对朝向（客户端渲染用，每 tick 同步，不受原版包阈值影响） */
     public float getBodyYaw() {
         return this.dataManager.get(DATA_BODY_YAW);
@@ -323,7 +328,7 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         this.weapons.tick(target);
 
         // 动画状态机（M1 简版：idle/walk）
-        this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.getPhase(), wantMove);
+        this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.getPhase(), wantMove, target != null);
         this.prevPosX = this.posX;
         this.prevPosZ = this.posZ;
     }
