@@ -151,7 +151,9 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     @Override
     public void registerControllers(AnimationData data) {
         data.addAnimationController(new AnimationController<>(this, "movement", 3, this::movementPredicate));
-        data.addAnimationController(new AnimationController<>(this, "combat", 0, this::combatPredicate));
+        // 0.81.2：第三个参数是**动画过渡 tick**。原来是 0 = 无过渡，spin_up 最后一帧直接跳到
+        // main_gun_fire 第一帧（两段姿态不同）→ 枪管"抖一下"。改成 4 tick 平滑混合。
+        data.addAnimationController(new AnimationController<>(this, "combat", 4, this::combatPredicate));
     }
 
     /**
