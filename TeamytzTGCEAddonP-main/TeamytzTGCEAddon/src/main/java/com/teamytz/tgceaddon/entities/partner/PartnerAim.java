@@ -46,21 +46,15 @@ public class PartnerAim {
         if (this.target != null) {
             this.computeAim(this.target);
         } else {
-            // 无目标（0.61.0 修正）：**直接等于下半身朝向**，不做"追赶"。
+            // 0.80.0：**目标消失后保持当前朝向，不归位**。
             //
-            // 之前是 approachAngle(aimYaw → rotationYaw)，等于让上半身"追"下半身：
-            // 下半身每 tick 转 1°，上半身又以 8°/tick 追过去，两者都在动 →
-            // 相对角 body.rotY = aimYaw - rotationYaw 一直在剧烈变化 = 抽搐；
-            // 而且它总在"往身体正前方靠" = 用户看到的"转回去"。
+            // 之前无目标时 aimYaw 直接等于 bodyYaw（上半身立刻转回下半身方向），
+            // 用户反馈"目标一离开射程就立刻归位"很突兀。现在上半身停在最后瞄准的方向，
+            // 直到出现新目标才继续转动。
             //
-            // 直接赋值后：body.rotY 恒为 0（上半身永远正对前方、随身体一起转），
-            // 零抽搐；只有存在目标时才由瞄准逻辑接管。
-            // 0.69.0：下半身原地转向流程中**冻结上半身**（不受下半身影响，如同稳定炮塔）
-            if (!this.entity.isBodyTurning()) {
-                this.entity.aimYaw = this.entity.bodyYaw;
-            }
-            this.entity.aimPitch = approachAngle(this.entity.aimPitch, 0.0F,
-                    DreadnoughtRig.RETURN_SPEED);
+            // 历史教训保留：绝不能写成 approachAngle(aimYaw → rotationYaw) 的"追赶"，
+            // 那样两个都在动的量会让 body.rotY 剧烈变化（抽搐）。这里干脆不改 aimYaw。
+            this.entity.syncHasTarget(false);
         }
         // 同步给客户端渲染（0.63.1：同时告知"是否有目标"，客户端据此决定是否补偿）
         this.entity.syncHasTarget(this.target != null);
