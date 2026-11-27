@@ -101,17 +101,12 @@ public class PartnerWeapons {
             e.rotationPitch = keepPitch;
         }
 
-        // 0.80.0 调试：在枪口位置生成一小簇火粒子，用来目视确认"服务器计算的枪口"
-        // 是否正好在机枪枪管上（粒子在枪管上=计算正确，在别处=坐标或骨骼有问题）
-        if (DreadnoughtRig.DEBUG_AIM) {
-            for (int i = 0; i < 4; i++) {
-                e.world.spawnParticle(net.minecraft.util.EnumParticleTypes.FLAME,
-                        muzzle.x, muzzle.y, muzzle.z,
-                        (e.world.rand.nextDouble() - 0.5D) * 0.05D,
-                        (e.world.rand.nextDouble() - 0.5D) * 0.05D,
-                        (e.world.rand.nextDouble() - 0.5D) * 0.05D);
-            }
-        }
+        // 0.81.1：枪口闪光改用**科技枪自己的 FX 系统**（PacketSpawnParticle），
+        // 与玩家开枪时的枪口闪光同源，观感统一；不再用原版 EnumParticleTypes.FLAME。
+        techguns.TGPackets.wrapper.sendToAllAround(
+                new techguns.packets.PacketSpawnParticle("MuzzleFlash",
+                        muzzle.x, muzzle.y, muzzle.z),
+                techguns.TGPackets.targetPointAroundEnt(this.entity, 64.0F));
         bullet.setPosition(muzzle.x, muzzle.y, muzzle.z);
         e.world.spawnEntity(bullet);
 

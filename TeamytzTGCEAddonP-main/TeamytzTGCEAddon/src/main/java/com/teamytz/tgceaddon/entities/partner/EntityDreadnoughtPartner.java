@@ -203,8 +203,27 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     }
 
     /** M1：战斗通道空转（M4 武器、M6 动画接入） */
+    /**
+     * 战斗通道（0.81.1 修复：0.81.0 的替换没生效，这里还是 PlayState.STOP）。
+     * 机炮三段旋转：起转(spin_up) -> 持续转动(main_gun_fire 循环) -> 停转(spin_down)。
+     * 只有"持续转动"期间才发射弹药（PartnerWeapons.isGatlingReady 门控）。
+     */
     private <E extends IAnimatable> PlayState combatPredicate(AnimationEvent<E> event) {
-        return PlayState.STOP;
+        AnimationController<?> c = event.getController();
+        switch (this.getCombatAnim()) {
+            case PartnerAnimator.ANIM_SPIN_UP:
+                c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_SPIN_UP));
+                break;
+            case PartnerAnimator.ANIM_FIRE:
+                c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_MAIN_GUN_FIRE));
+                break;
+            case PartnerAnimator.ANIM_SPIN_DOWN:
+                c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_SPIN_DOWN));
+                break;
+            default:
+                return PlayState.STOP;
+        }
+        return PlayState.CONTINUE;
     }
 
     @Override
