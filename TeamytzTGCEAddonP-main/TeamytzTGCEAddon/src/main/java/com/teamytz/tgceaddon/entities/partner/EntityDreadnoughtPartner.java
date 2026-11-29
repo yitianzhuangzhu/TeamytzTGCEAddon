@@ -2,6 +2,7 @@ package com.teamytz.tgceaddon.entities.partner;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.init.ModItems;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.player.EntityPlayer;
@@ -364,6 +365,14 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
                 && this.getDistance(target) > DreadnoughtRig.FLAME_RANGE
                 && this.getDistance(target) < DreadnoughtRig.ROCKET_MIN_RANGE;
         this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.getPhase(), wantMove, useGatling);
+
+        // 0.85.0 站桩：没有行走意图时强制水平速度为 0。
+        // 放在 onUpdate 末尾（此时 super.onUpdate 的 travel/碰撞推挤都已执行完），
+        // 确保击退、碰撞、流体推动都不会让无畏滑走 —— 它只会站桩。
+        if (!wantMove) {
+            this.motionX = 0.0D;
+            this.motionZ = 0.0D;
+        }
         this.prevPosX = this.posX;
         this.prevPosZ = this.posZ;
     }
@@ -537,5 +546,32 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
             return false;
         }
         return super.attackEntityFrom(source, amount);
+    }
+
+    // ==================================================================
+    // 站桩特性（0.85.0）
+    // ==================================================================
+
+    /**
+     * **不被任何实体推动**。
+     *
+     * <p>问题：玩家/怪物与无畏的碰撞体积重叠时，原版 {@code applyEntityCollision} 会把
+     * 双方互相推开 → 无畏位置每 tick 抖动 → 方向计算 (ownerYaw/bodyYaw) 跟着抖 →
+     * 表现为"原地快速左右转"。</p>
+     *
+     * <p>做法：先记录自己的位置，让父类去推**对方**（对方仍然会被挡开），
+     * 然后把位置还原 —— 无畏纹丝不动，别人也不再被我们推得来回弹。</p>
+     */
+    @Override
+    public void applyEntityCollision(Entity entityIn) {
+        if (this.world.isRemote || entityIn == null) {
+            super.applyEntityCollision(entityIn);
+            return;
+        }
+        double keepX = this.posX;
+        double keepZ = this.posZ;
+        super.applyEntityCollision(entityIn);
+        // 还原位置（不动），但对方已被 super 推开
+        this.setPosition(keepX, this.posY, keepZ);
     }
 }

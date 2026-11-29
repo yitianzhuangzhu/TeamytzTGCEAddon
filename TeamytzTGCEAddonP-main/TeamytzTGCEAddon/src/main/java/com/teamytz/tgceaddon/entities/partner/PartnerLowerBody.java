@@ -185,9 +185,15 @@ public class PartnerLowerBody {
 
     // ==================== 内部 ====================
 
+    /**
+     * 停下：0.85.0 改为**硬归零**。
+     * <p>原来只做 {@code motion *= 0.4} 让惯性自然衰减，结果被攻击/被碰撞推挤产生的
+     * motion 会持续几拍，表现为"被打就往后滑退"、以及"目标死了还在后撤"。</p>
+     * <p>无畏是站桩单位：不需要保留任何水平惯性。</p>
+     */
     private void stopMoving(EntityDreadnoughtPartner e) {
-        e.motionX *= 0.4D;
-        e.motionZ *= 0.4D;
+        e.motionX = 0.0D;
+        e.motionZ = 0.0D;
     }
 
     /**
