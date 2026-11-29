@@ -37,6 +37,8 @@ public class PartnerWeapons {
     private int flameCooldown;
     /** 火箭冷却计数 */
     private int rocketCooldown;
+    /** 火焰音效播放间隔计数 */
+    private int flameSoundCooldown;
 
     public PartnerWeapons(EntityDreadnoughtPartner entity) {
         this.entity = entity;
@@ -225,6 +227,14 @@ public class PartnerWeapons {
         }
         flame.setPosition(muzzle.x, muzzle.y, muzzle.z);
         e.world.spawnEntity(flame);
+
+        // 0.83.0 音效：科技枪火焰喷射器音效，每 4 tick 播一次（每 tick 播会糊成噪音）
+        if (--this.flameSoundCooldown <= 0) {
+            this.flameSoundCooldown = DreadnoughtRig.FLAME_SOUND_INTERVAL;
+            e.world.playSound(null, muzzle.x, muzzle.y, muzzle.z,
+                    TGSounds.FLAMETHROWER_FIRE, SoundCategory.HOSTILE, 1.4F,
+                    0.95F + e.world.rand.nextFloat() * 0.1F);
+        }
         return true;
     }
 
@@ -250,8 +260,11 @@ public class PartnerWeapons {
             double dy = aim.y - muzzle.y;
             double dz = aim.z - muzzle.z;
             double horiz = MathHelper.sqrt(dx * dx + dz * dz);
+            // 0.83.0：**垂直发射**。火箭先从发射筒冲天而起，再由制导（4°/tick）转向目标，
+            // 这样才是"垂发导弹"的观感；直接朝目标射会像炮弹。
+            // 水平朝向仍指向目标（决定转向平面），仰角固定为接近垂直向上。
             e.rotationYawHead = (float) (MathHelper.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
-            e.rotationPitch = (float) (-(MathHelper.atan2(dy, Math.max(horiz, 0.01D)) * 180.0D / Math.PI));
+            e.rotationPitch = DreadnoughtRig.ROCKET_LAUNCH_PITCH;
             missile = new com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile(e.world, e,
                     DreadnoughtRig.ROCKET_DAMAGE, DreadnoughtRig.ROCKET_SPEED, DreadnoughtRig.ROCKET_TTL,
                     0.02F, DreadnoughtRig.ROCKET_DROP_START, DreadnoughtRig.ROCKET_DROP_END,
@@ -265,6 +278,10 @@ public class PartnerWeapons {
         }
         missile.setPosition(muzzle.x, muzzle.y, muzzle.z);
         e.world.spawnEntity(missile);
+
+        // 0.83.0 音效：科技枪火箭发射音效
+        e.world.playSound(null, muzzle.x, muzzle.y, muzzle.z,
+                TGSounds.ROCKET_FIRE, SoundCategory.HOSTILE, 2.0F, 1.0F);
         return true;
     }
 }

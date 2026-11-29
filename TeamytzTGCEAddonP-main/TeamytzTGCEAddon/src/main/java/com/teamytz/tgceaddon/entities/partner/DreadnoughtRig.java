@@ -175,6 +175,11 @@ public final class DreadnoughtRig {
     /** 火焰喷射间隔（tick） */
     public static final int FLAME_INTERVAL = 1;
 
+    /** 火箭垂直发射仰角（MC 约定负=向上；-85 度≈近垂直，制导 4°/tick 会转向目标） */
+    public static final float ROCKET_LAUNCH_PITCH = -85.0F;
+    /** 火焰音效播放间隔（tick）：每 tick 播会糊成噪音 */
+    public static final int FLAME_SOUND_INTERVAL = 4;
+
     /** 四联火箭参数（PLAN M5） */
     public static final float ROCKET_SPEED = 3.0F;
     public static final int ROCKET_TTL = 400;
