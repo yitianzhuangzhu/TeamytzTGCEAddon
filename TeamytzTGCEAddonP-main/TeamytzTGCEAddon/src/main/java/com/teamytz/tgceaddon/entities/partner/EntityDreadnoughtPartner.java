@@ -351,6 +351,13 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         // 原版实体 yaw 的同步有阈值（约 11° 才发一次包），慢速转动时客户端会
         // "不动 → 突然跳一段"，这就是"播完动画直接到位"的真相。
         // 走 DataParameter 每 tick 精确同步，再由客户端做帧插值。
+        // 0.88.0：**rotationYaw 必须跟随 bodyYaw**。
+        // 之前两者互不同步：渲染以 rotationYaw 为基准（原版同步包用它），
+        // 而枪口/瞄准算的是 bodyYaw → 上半身补偿方向错位，
+        // 表现为"枪管朝一个方向、弹丸朝另一个方向"。
+        // 统一后 main 骨骼补偿恒为 0，body.rotY 直接就是 aimYaw - bodyYaw。
+        this.rotationYaw = this.bodyYaw;
+        this.rotationYawHead = this.bodyYaw;
         if (this.dataManager.get(DATA_BODY_YAW) != this.bodyYaw) {
             this.dataManager.set(DATA_BODY_YAW, this.bodyYaw);
         }

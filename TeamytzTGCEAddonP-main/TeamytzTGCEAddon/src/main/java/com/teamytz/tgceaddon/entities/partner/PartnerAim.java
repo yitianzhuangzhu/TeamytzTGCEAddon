@@ -68,7 +68,7 @@ public class PartnerAim {
                     this.target.getName(),
                     String.format("%.1f", this.entity.aimYaw),
                     String.format("%.1f", this.entity.aimPitch),
-                    String.format("%.1f", this.entity.rotationYaw),
+                    String.format("%.1f", this.entity.bodyYaw),
                     String.format("%.2f", muzzle.x), String.format("%.2f", muzzle.y),
                     String.format("%.2f", muzzle.z),
                     String.format("%.1f", MathHelper.wrapDegrees(wantYaw - this.entity.aimYaw)));
