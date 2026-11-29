@@ -151,9 +151,11 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     @Override
     public void registerControllers(AnimationData data) {
         data.addAnimationController(new AnimationController<>(this, "movement", 3, this::movementPredicate));
-        // 0.81.2：第三个参数是**动画过渡 tick**。原来是 0 = 无过渡，spin_up 最后一帧直接跳到
-        // main_gun_fire 第一帧（两段姿态不同）→ 枪管"抖一下"。改成 4 tick 平滑混合。
-        data.addAnimationController(new AnimationController<>(this, "combat", 4, this::combatPredicate));
+        // 0.81.4：transition 必须为 0。
+        // spin_down 结束时 roll 角度是 360°，而"无动画"时骨骼默认是 0°；
+        // 有 transition 时 GeckoLib 会在两者之间插值 → 反向转一整圈（用户看到的"快速往回转一圈"）。
+        // 360° 与 0° 视觉上完全相同，所以不插值反而无感。
+        data.addAnimationController(new AnimationController<>(this, "combat", 0, this::combatPredicate));
     }
 
     /**
@@ -223,8 +225,10 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
                 c.setAnimation(new AnimationBuilder().loop(DreadnoughtRig.ANIM_MAIN_GUN_FIRE));
                 break;
             case PartnerAnimator.ANIM_SPIN_DOWN:
-                // playAndHold：播完停在最后一帧，不回到默认姿态（GeckoLib 3.0.31 API）
-                c.setAnimation(new AnimationBuilder().playAndHold(DreadnoughtRig.ANIM_SPIN_DOWN));
+                // 0.81.4：用 playOnce（不用 playAndHold）。
+                // spin_down 动画本身就是"0° → 360°"整一圈，结束角度 360° ≡ 0°，
+                // 播完后骨骼回默认 0° 视觉上完全相同 → 不会有任何跳动。
+                c.setAnimation(new AnimationBuilder().playOnce(DreadnoughtRig.ANIM_SPIN_DOWN));
                 break;
             default:
                 // 停转结束后保持最后一帧（不再 STOP → 不再抖回默认姿态）
