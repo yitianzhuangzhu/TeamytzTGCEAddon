@@ -33,25 +33,78 @@ public class PartnerWeapons {
 
     /** 机炮射击间隔计数 */
     private int gatlingCooldown;
+    /** 火焰喷射间隔计数 */
+    private int flameCooldown;
+    /** 火箭冷却计数 */
+    private int rocketCooldown;
 
     public PartnerWeapons(EntityDreadnoughtPartner entity) {
         this.entity = entity;
     }
 
-    /** 每 tick（服务端） */
+    /**
+     * 每 tick（服务端）。按距离分派三种武器（PLAN M4/M5）：
+     * <ul>
+     *   <li>目标 30 格外 → 四联火箭（冷却 120 tick）</li>
+     *   <li>目标 10 格内 → 火焰喷射器（持续喷）</li>
+     *   <li>其余 → 转管机炮</li>
+     * </ul>
+     */
     public void tick(EntityLivingBase target) {
-        if (this.entity.world.isRemote) {
+        EntityDreadnoughtPartner e = this.entity;
+        if (e.world.isRemote) {
             return;
+        }
+        if (this.rocketCooldown > 0) {
+            this.rocketCooldown--;
         }
         if (target == null || !target.isEntityAlive()) {
             this.gatlingCooldown = 0;
+            this.flameCooldown = 0;
+            this.setFlameActive(false);
             return;
         }
-        if (this.gatlingCooldown > 0) {
-            this.gatlingCooldown--;
-            return;
+        double dist = e.getDistance(target);
+
+        // ===== 1. 远距离：四联火箭 =====
+        if (dist >= DreadnoughtRig.ROCKET_MIN_RANGE && this.rocketCooldown == 0) {
+            if (this.tryFireRockets(target, dist)) {
+                this.rocketCooldown = DreadnoughtRig.ROCKET_COOLDOWN;
+            }
         }
-        this.tryFireGatling(target);
+
+        // ===== 2. 近距离：火焰喷射器 =====
+        if (dist <= DreadnoughtRig.FLAME_RANGE) {
+            if (this.flameCooldown == 0 && this.tryFireFlame(target)) {
+                this.flameCooldown = DreadnoughtRig.FLAME_INTERVAL;
+                this.setFlameActive(true);
+            } else if (this.flameCooldown > 0) {
+                this.flameCooldown--;
+            }
+        } else if (dist > DreadnoughtRig.FLAME_OFF_RANGE) {
+            this.setFlameActive(false);   // 离开滞回范围才关火
+        }
+
+        // ===== 3. 中距离：转管机炮 =====
+        if (dist > DreadnoughtRig.FLAME_RANGE && dist < DreadnoughtRig.ROCKET_MIN_RANGE) {
+            this.setFlameActive(false);
+            if (this.gatlingCooldown > 0) {
+                this.gatlingCooldown--;
+            } else if (e.isGatlingReady()) {
+                // 机械逻辑：只有机炮进入"持续转动"状态才允许开火
+                if (this.tryFireGatling(target)) {
+                    this.gatlingCooldown = DreadnoughtRig.GATLING_INTERVAL;
+                }
+            }
+        }
+    }
+
+    /** 火焰激活状态同步到客户端（用于左臂抬起的渲染） */
+    private void setFlameActive(boolean active) {
+        EntityDreadnoughtPartner e = this.entity;
+        if (e.flameActive != active) {
+            e.flameActive = active;
+        }
     }
 
     /** @return true = 打出了一发 */
@@ -129,6 +182,89 @@ public class PartnerWeapons {
                     String.format("%.2f", muzzle.y - e.posY),
                     String.format("%.1f", wantYaw), String.format("%.1f", wantPitch));
         }
+        return true;
+    }
+
+    // ==================================================================
+    // 火焰喷射器（左臂，近距离；参数与科技枪原版火焰喷射器一致）
+    // ==================================================================
+
+    /**
+     * 发射一发火焰。
+     *
+     * <p>参数照科技枪原版 Flamethrower：伤害 8、速度 0.5、存活 16 tick、
+     * 散布 0.05、距离衰减 4~16 格（最低 4）、重力 0.01。</p>
+     */
+    private boolean tryFireFlame(EntityLivingBase target) {
+        EntityDreadnoughtPartner e = this.entity;
+        Vec3d muzzle = DreadnoughtRig.muzzleWorld(e,
+                DreadnoughtRig.MUZZLE_FLAME, DreadnoughtRig.PIVOT_ARM_L, e.aimYaw, e.aimPitch);
+
+        Vec3d aim = new Vec3d(target.posX, target.posY + target.height * 0.5D, target.posZ);
+        double dx = aim.x - muzzle.x;
+        double dy = aim.y - muzzle.y;
+        double dz = aim.z - muzzle.z;
+        double horiz = MathHelper.sqrt(dx * dx + dz * dz);
+        float wantYaw = (float) (MathHelper.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+        float wantPitch = (float) (-(MathHelper.atan2(dy, Math.max(horiz, 0.01D)) * 180.0D / Math.PI));
+
+        float keepYawHead = e.rotationYawHead;
+        float keepPitch = e.rotationPitch;
+        techguns.entities.projectiles.FlamethrowerProjectile flame;
+        try {
+            e.rotationYawHead = wantYaw;
+            e.rotationPitch = wantPitch;
+            flame = new techguns.entities.projectiles.FlamethrowerProjectile(e.world, e,
+                    DreadnoughtRig.FLAME_DAMAGE, DreadnoughtRig.FLAME_SPEED, DreadnoughtRig.FLAME_TTL,
+                    DreadnoughtRig.FLAME_SPREAD, DreadnoughtRig.FLAME_DROP_START,
+                    DreadnoughtRig.FLAME_DROP_END, DreadnoughtRig.FLAME_DROP_MIN,
+                    0.0F, false, EnumBulletFirePos.CENTER, DreadnoughtRig.FLAME_GRAVITY);
+        } finally {
+            e.rotationYawHead = keepYawHead;
+            e.rotationPitch = keepPitch;
+        }
+        flame.setPosition(muzzle.x, muzzle.y, muzzle.z);
+        e.world.spawnEntity(flame);
+        return true;
+    }
+
+    // ==================================================================
+    // 四联火箭（顶部发射器，远距离）
+    // ==================================================================
+
+    /**
+     * 发射一枚火箭（制导）。参数照项目里已验收的 EntityRolandTurret：
+     * 只把伤害降到 40、爆炸半径按 PLAN 收小，且不破坏地形。
+     */
+    private boolean tryFireRockets(EntityLivingBase target, double dist) {
+        EntityDreadnoughtPartner e = this.entity;
+        Vec3d muzzle = DreadnoughtRig.muzzleWorld(e,
+                DreadnoughtRig.MUZZLE_ROCKET, DreadnoughtRig.PIVOT_BODY, e.aimYaw, e.aimPitch);
+
+        float keepYawHead = e.rotationYawHead;
+        float keepPitch = e.rotationPitch;
+        com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile missile;
+        try {
+            Vec3d aim = new Vec3d(target.posX, target.posY + target.height * 0.5D, target.posZ);
+            double dx = aim.x - muzzle.x;
+            double dy = aim.y - muzzle.y;
+            double dz = aim.z - muzzle.z;
+            double horiz = MathHelper.sqrt(dx * dx + dz * dz);
+            e.rotationYawHead = (float) (MathHelper.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+            e.rotationPitch = (float) (-(MathHelper.atan2(dy, Math.max(horiz, 0.01D)) * 180.0D / Math.PI));
+            missile = new com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile(e.world, e,
+                    DreadnoughtRig.ROCKET_DAMAGE, DreadnoughtRig.ROCKET_SPEED, DreadnoughtRig.ROCKET_TTL,
+                    0.02F, DreadnoughtRig.ROCKET_DROP_START, DreadnoughtRig.ROCKET_DROP_END,
+                    DreadnoughtRig.ROCKET_DROP_MIN, 0.25F, false,
+                    EnumBulletFirePos.CENTER, DreadnoughtRig.ROCKET_BLAST, 0.0F,
+                    target.getEntityId(), true,
+                    DreadnoughtRig.ROCKET_BLAST, DreadnoughtRig.ROCKET_BLAST_MIN, 6.0F, 12.0F, false);
+        } finally {
+            e.rotationYawHead = keepYawHead;
+            e.rotationPitch = keepPitch;
+        }
+        missile.setPosition(muzzle.x, muzzle.y, muzzle.z);
+        e.world.spawnEntity(missile);
         return true;
     }
 }

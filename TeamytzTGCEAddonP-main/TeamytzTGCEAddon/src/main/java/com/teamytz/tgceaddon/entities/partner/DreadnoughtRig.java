@@ -163,6 +163,27 @@ public final class DreadnoughtRig {
     /** 机枪停转动画时长（tick）：animation.spin_down 长度 1s */
     public static final int SPIN_DOWN_TICKS = 20;
 
+    /** 火焰喷射器参数（与科技枪原版一致，PLAN M5） */
+    public static final float FLAME_DAMAGE = 8.0F;
+    public static final float FLAME_SPEED = 0.5F;
+    public static final int FLAME_TTL = 16;
+    public static final float FLAME_SPREAD = 0.05F;
+    public static final float FLAME_DROP_START = 4.0F;
+    public static final float FLAME_DROP_END = 16.0F;
+    public static final float FLAME_DROP_MIN = 4.0F;
+    public static final double FLAME_GRAVITY = 0.01D;
+    /** 火焰喷射间隔（tick） */
+    public static final int FLAME_INTERVAL = 1;
+
+    /** 四联火箭参数（PLAN M5） */
+    public static final float ROCKET_SPEED = 3.0F;
+    public static final int ROCKET_TTL = 400;
+    public static final float ROCKET_DROP_START = 40.0F;
+    public static final float ROCKET_DROP_END = 120.0F;
+    public static final float ROCKET_DROP_MIN = 30.0F;
+    public static final float ROCKET_BLAST = 40.0F;
+    public static final float ROCKET_BLAST_MIN = 20.0F;
+
     /** 瞄准调试：M2 验收期开启（每 20 tick 打日志） */
     public static final boolean DEBUG_AIM = true;
 
