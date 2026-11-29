@@ -369,9 +369,17 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         // 0.85.0 站桩：没有行走意图时强制水平速度为 0。
         // 放在 onUpdate 末尾（此时 super.onUpdate 的 travel/碰撞推挤都已执行完），
         // 确保击退、碰撞、流体推动都不会让无畏滑走 —— 它只会站桩。
-        if (!wantMove) {
+        // 0.87.0 站桩：**只要存在战斗目标就绝对不移动**，不看 wantMove。
+        // 日志实测：身体 yaw 与枪口坐标在战斗中持续漂移（147->126->182，枪口 235->238->230），
+        // 说明无论 wantMove 怎么算，机甲都在动。这里用目标做最终闸门。
+        boolean inCombat = target != null && target.isEntityAlive();
+        if (!wantMove || inCombat) {
             this.motionX = 0.0D;
             this.motionZ = 0.0D;
+        }
+        // 战斗中锁定朝向：bodyYaw 不再追主人（否则目标在身边时身体会一直左右摆）
+        if (inCombat) {
+            this.lowerBody.lockBodyYaw(this);
         }
         this.prevPosX = this.posX;
         this.prevPosZ = this.posZ;

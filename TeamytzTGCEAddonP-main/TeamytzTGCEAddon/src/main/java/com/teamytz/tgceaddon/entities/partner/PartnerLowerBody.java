@@ -104,7 +104,17 @@ public class PartnerLowerBody {
         float off = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.bodyYaw));
 
         // ===== 3. 原地转向流程（跑完才做别的事）=====
+        // 0.87.0：**不想移动时必须立刻中止流程**。
+        // 之前这里只判 phase != IDLE 就把流程跑完（朝主人转），
+        // 战斗中目标出现后流程还在转主人 → 身体一直左右摆。
         if (this.phase != PHASE_IDLE) {
+            if (!wantMove) {
+                this.resetPhase();
+                this.hasLast = false;
+                this.stopMoving(e);
+                this.log(e, ownerYaw, dist, off, false);
+                return false;
+            }
             this.stopMoving(e);       // 流程中不走
             this.hasLast = false;
             this.runTurnPhase(e, ownerYaw);
@@ -262,5 +272,20 @@ public class PartnerLowerBody {
             return target;
         }
         return current + Math.signum(diff) * maxDelta;
+    }
+
+    /**
+     * 战斗中锁定下半身朝向（0.87.0）。
+     *
+     * <p>战斗中 bodyYaw 必须保持不动 —— 只要它还在追主人/目标，
+     * 渲染出来的躯干就会一直在左右摆（日志里 bodyYaw 147→126→182 就是这么来的）。</p>
+     * <p>同时把转向流程强制复位，避免流程继续改写 bodyYaw。</p>
+     */
+    public void lockBodyYaw(EntityDreadnoughtPartner e) {
+        if (this.phase != PHASE_IDLE) {
+            this.resetPhase();
+        }
+        this.walkLockTicks = 0;
+        this.stopMoving(e);
     }
 }
