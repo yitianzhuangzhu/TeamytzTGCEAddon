@@ -62,6 +62,8 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
             IBone body = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_BODY);
             IBone minigun = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_MINIGUN);
             IBone armL = this.getAnimationProcessor().getBone(DreadnoughtRig.BONE_ARM_L);
+            // 0.81.5：枪管滚转骨骼（第三段旋转动画驱动它）
+            IBone roll = this.getAnimationProcessor().getBone("roll");
 
             if (!this.hierarchyLogged) {
                 this.hierarchyLogged = true;
@@ -145,6 +147,15 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
                 armL.setRotationX(pitchRad);
                 armL.setRotationY(0.0F);
                 armL.setRotationZ(0.0F);
+            }
+
+            // 0.81.5：**枪管滚转骨骼接管**。
+            // 旋转动画的 roll 关键帧是 0->360 / 0->1080 / 0->360，切换或结束时
+            // GeckoLib 在 360 与 0 之间插值 → 看起来"快速反转一圈"。
+            // 360° 与 0° 视觉等价，所以战斗通道回到空闲（IDLE=0）时直接把枪管角度
+            // 钉在 0，禁止任何插值画出反向旋转。
+            if (roll != null && entity.getCombatAnim() == 0) {
+                roll.setRotationZ(0.0F);
             }
         } catch (Throwable t) {
             TGCEAddon.getLogger().error("[机甲] setLivingAnimations 失败", t);
