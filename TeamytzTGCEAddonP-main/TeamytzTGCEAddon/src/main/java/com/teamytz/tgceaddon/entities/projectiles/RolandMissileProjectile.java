@@ -31,6 +31,16 @@ public class RolandMissileProjectile extends CommandLineMissileProjectile {
 
     /** 转向上限:每 tick 4°(低机动防空弹,玩家绕圈机动可甩脱;原 9° 太灵活可绕玩家转圈) */
     public static final double MAX_TURN_ANGLE = 4.0 * MathUtil.D2R;
+    /** 0.84.0：本枚导弹的转向率（弧度/tick）。默认用 MAX_TURN_ANGLE；
+     *  垂发导弹需要更大的转向率（否则先冲天再拐弯会绕出很大的圈）。 */
+    private double turnRate = MAX_TURN_ANGLE;
+    private boolean turnRateSet = false;
+
+    /** 设置转向率（度/tick）。必须在 spawn 前调用。 */
+    public void setTurnRateDegPerTick(double degPerTick) {
+        this.turnRate = degPerTick * MathUtil.D2R;
+        this.turnRateSet = true;
+    }
     /** 近炸引信距离(格):引导目标进入该距离内直接引爆 */
     public static final double PROXIMITY_FUSE_DIST = 3.0D;
 
@@ -187,10 +197,11 @@ public class RolandMissileProjectile extends CommandLineMissileProjectile {
         double dot = MathUtil.clamp(v1.dotProduct(v2), -1.0, 1.0);
         double angle = Math.acos(dot);
         Vec3d axis = v1.crossProduct(v2);
-        if (angle < MAX_TURN_ANGLE) {
+        double turn = this.turnRate;
+        if (angle < turn) {
             motion = v2.scale(speed);
         } else if (axis.lengthVector() > 1.0E-6) {
-            motion = MathUtil.rotateVector(v1, axis.normalize(), MAX_TURN_ANGLE).scale(speed);
+            motion = MathUtil.rotateVector(v1, axis.normalize(), turn).scale(speed);
         } else {
             motion = v2.scale(speed);
         }

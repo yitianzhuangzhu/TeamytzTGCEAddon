@@ -276,6 +276,8 @@ public class PartnerWeapons {
             e.rotationYawHead = keepYawHead;
             e.rotationPitch = keepPitch;
         }
+        // 0.84.0：垂发导弹需要更强的转向（默认 4°/tick 会绕出大圈）
+        missile.setTurnRateDegPerTick(DreadnoughtRig.ROCKET_TURN_DEG_PER_TICK);
         missile.setPosition(muzzle.x, muzzle.y, muzzle.z);
         e.world.spawnEntity(missile);
 

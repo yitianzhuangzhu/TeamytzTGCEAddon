@@ -358,7 +358,12 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         this.weapons.tick(target);
 
         // 动画状态机（M1 简版：idle/walk）
-        this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.getPhase(), wantMove, target != null);
+        // 只有中距离（机炮射程）且目标是活体时才推进机炮旋转动画；
+        // 火焰（<=10 格）与火箭（>=30 格）阶段枪管保持静止。
+        boolean useGatling = target != null && target.isEntityAlive()
+                && this.getDistance(target) > DreadnoughtRig.FLAME_RANGE
+                && this.getDistance(target) < DreadnoughtRig.ROCKET_MIN_RANGE;
+        this.animator.tick(this.prevPosX, this.prevPosZ, this.lowerBody.getPhase(), wantMove, useGatling);
         this.prevPosX = this.posX;
         this.prevPosZ = this.posZ;
     }

@@ -175,6 +175,11 @@ public final class DreadnoughtRig {
     /** 火焰喷射间隔（tick） */
     public static final int FLAME_INTERVAL = 1;
 
+    /** 火焰喷射时左臂抬起的角度（度） */
+    public static final double FLAME_ARM_PITCH = 62.0D;
+    /** 机甲导弹转向率（度/tick）：垂发后要快速转向目标，4°/tick 会飞出大圈 */
+    public static final double ROCKET_TURN_DEG_PER_TICK = 12.0D;
+
     /** 火箭垂直发射仰角（MC 约定负=向上；-85 度≈近垂直，制导 4°/tick 会转向目标） */
     public static final float ROCKET_LAUNCH_PITCH = -85.0F;
     /** 火焰音效播放间隔（tick）：每 tick 播会糊成噪音 */

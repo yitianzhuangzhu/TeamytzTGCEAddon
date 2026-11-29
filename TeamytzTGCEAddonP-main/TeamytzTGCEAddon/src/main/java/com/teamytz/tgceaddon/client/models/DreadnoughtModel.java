@@ -143,8 +143,12 @@ public class DreadnoughtModel extends AnimatedGeoModel<EntityDreadnoughtPartner>
                 minigun.setRotationZ(0.0F);
             }
             if (armL != null) {
-                // 左臂随仰角抬降（M5 再叠加"喷射时抬起 62°"）
-                armL.setRotationX(pitchRad);
+                // 0.84.0：火焰喷射器激活时左臂抬到固定喷射角（Rig.FLAME_ARM_PITCH），
+                // 否则仍然跟随瞄准仰角。
+                float armPitch = entity.flameActive
+                        ? (float) Math.toRadians(DreadnoughtRig.FLAME_ARM_PITCH)
+                        : pitchRad;
+                armL.setRotationX(armPitch);
                 armL.setRotationY(0.0F);
                 armL.setRotationZ(0.0F);
             }

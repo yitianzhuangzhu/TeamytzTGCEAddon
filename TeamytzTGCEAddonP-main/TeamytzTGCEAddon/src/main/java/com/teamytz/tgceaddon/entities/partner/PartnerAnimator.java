@@ -67,7 +67,7 @@ public class PartnerAnimator {
     /**
      * 每 tick 推进（服务端调用），把结果写进 DataParameter 同步给客户端渲染。
      */
-    public void tick(double prevX, double prevZ, int turnPhase, boolean wantMove, boolean hasTarget) {
+    public void tick(double prevX, double prevZ, int turnPhase, boolean wantMove, boolean useGatling) {
         // 0.70.3：走动判定用**意图**（wantMove），绝不能再用实际速度！
         // 否则死锁：速度 = 基础速度 × motionFactor，而 motionFactor 又由"有没有速度"决定
         //   → factor=0 → 速度为 0 → 判定"没在走" → factor 保持 0 → 机甲永远不动。
@@ -116,8 +116,9 @@ public class PartnerAnimator {
         this.entity.syncMoveAnim(moveAnim);
 
         // ===== 战斗通道：机炮三段旋转（起转 -> 持续 -> 停转）=====
+        // 0.84.0：只有**使用机炮**时才推进（火焰/火箭时枪管不该转）。
         // 只有 PHASE_FIRE 才允许发射弹药（由 PartnerWeapons 通过 isGatlingReady 判断）
-        if (hasTarget) {
+        if (useGatling) {
             switch (this.combatState) {
                 case 0:   // 闲置 -> 起转
                     this.combatState = ANIM_SPIN_UP;
