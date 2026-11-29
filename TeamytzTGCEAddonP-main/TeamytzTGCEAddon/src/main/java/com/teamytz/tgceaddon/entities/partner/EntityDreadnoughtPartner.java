@@ -545,7 +545,11 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
         if (source == DamageSource.FALL) {
             return false;
         }
-        return super.attackEntityFrom(source, amount);
+        boolean result = super.attackEntityFrom(source, amount);
+        // 0.86.0：受击后立刻把水平速度清零 —— 站桩单位不接受任何位移
+        this.motionX = 0.0D;
+        this.motionZ = 0.0D;
+        return result;
     }
 
     // ==================================================================

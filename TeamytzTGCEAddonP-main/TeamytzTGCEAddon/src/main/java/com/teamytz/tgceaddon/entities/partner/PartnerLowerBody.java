@@ -93,8 +93,14 @@ public class PartnerLowerBody {
                     * 180.0D / Math.PI) - 90.0F;
             dist = e.getDistance(owner);
         }
+        // 0.86.0：**战斗中站桩**。
+        // 之前只要 FOLLOW 模式 + 主人距离 > FOLLOW_START 就会走过去；
+        // 玩家站在机甲身后时，这个移动看起来就是"被打就向后滑行"，
+        // 目标死掉后还在走（因为还在追主人）。
+        // 现在有目标时禁止一切移动与转身 —— 无畏是站桩战斗单位。
         boolean wantMove = e.getMode() == EntityDreadnoughtPartner.MODE_FOLLOW
-                && owner != null && dist > DreadnoughtRig.FOLLOW_START;
+                && owner != null && dist > DreadnoughtRig.FOLLOW_START
+                && target == null;
         float off = Math.abs(MathHelper.wrapDegrees(ownerYaw - e.bodyYaw));
 
         // ===== 3. 原地转向流程（跑完才做别的事）=====
