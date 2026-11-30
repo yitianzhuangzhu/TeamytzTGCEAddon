@@ -89,9 +89,18 @@ public class ClientProxy extends CommonProxy
         // 但 loadFXListFile(String) 是 public，内部用 TGFX.class.getResourceAsStream(绝对路径)，
         // 走的是游戏 classloader → 能读到我们 jar 里的资源。
         try {
+            int fxBefore = techguns.client.particle.TGFX.FXList.size();
             techguns.client.particle.TGFX.loadFXListFile("/assets/tgceaddon/particles/tracer.txt");
+            int fxAfter = techguns.client.particle.TGFX.FXList.size();
+            StringBuilder mine = new StringBuilder();
+            for (String k : techguns.client.particle.TGFX.FXList.keySet()) {
+                if (k.toUpperCase().startsWith("TGCE")) {
+                    mine.append(k).append(' ');
+                }
+            }
             com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
-                    "[曳光] FX 配置加载完成，TGCE_TRACER 已注册={}",
+                    "[曳光] FX 解析：前 {} 条 / 后 {} 条（新增 {}）；本mod=[{}]；可用={}",
+                    fxBefore, fxAfter, (fxAfter - fxBefore), mine.toString().trim(),
                     techguns.client.particle.TGFX.FXList.containsKey("TGCE_TRACER"));
         } catch (Throwable t) {
             com.teamytz.tgceaddon.TGCEAddon.getLogger().error("[曳光] FX 配置加载失败", t);
