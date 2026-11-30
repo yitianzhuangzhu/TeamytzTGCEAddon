@@ -366,7 +366,7 @@ public class EntityM1Turret extends EntityBaseTurret {
         float keepPitch = this.rotationPitch;
         this.rotationYawHead = ang[0];
         this.rotationPitch = ang[1];
-        GenericProjectile bullet = new com.teamytz.tgceaddon.entities.projectiles.PenetratingBulletProjectile(
+        com.teamytz.tgceaddon.entities.projectiles.M1BulletProjectile bullet = new com.teamytz.tgceaddon.entities.projectiles.M1BulletProjectile(
                 this.world, this, MG_DAMAGE, MG_SPEED, MG_TTL,
                 MG_SPREAD, DROP_START, DROP_END, DROP_MIN, 0.0F, false, EnumBulletFirePos.CENTER);
         this.rotationYawHead = keepYawHead;

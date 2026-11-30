@@ -20,6 +20,43 @@ import techguns.entities.projectiles.GenericProjectile;
  */
 public class PenetratingBulletProjectile extends GenericProjectile {
 
+    /** 曳光是否已挂载（0.94.0） */
+    private boolean tracerAttached = false;
+
+    /**
+     * 是否使用**粗版**曳光与飞行光源。
+     *
+     * <p>科技枪普通子弹：细版曳光、无光源（false）；M1 机枪弹药：粗版 + 光源（true）。</p>
+     *
+     * <p>不直接用字段而用可覆写方法：客户端实体走空构造反射创建、不执行服务端 shooter 构造，
+     * 字段无法跨端保持；而 techguns 的 {@code GenericProjectile} 以 srg 名实现 {@code entityInit}，
+     * 编译期无法 {@code super.entityInit()} 注册 DataParameter。用子类覆写最稳。</p>
+     */
+    protected boolean thickTracer() {
+        return false;
+    }
+
+    /**
+     * 客户端曳光：科技枪子弹用细版、M1 弹药用粗版（粗版才带飞行光源）。
+     */
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (!this.world.isRemote || this.isDead) {
+            return;
+        }
+        boolean thick = this.thickTracer();
+        if (!this.tracerAttached) {
+            this.tracerAttached = true;
+            com.teamytz.tgceaddon.client.fx.TracerHelper.attach(this,
+                    thick ? com.teamytz.tgceaddon.client.fx.TracerHelper.FX_THICK
+                          : com.teamytz.tgceaddon.client.fx.TracerHelper.FX_NORMAL);
+        }
+        if (thick && (this.ticksExisted & 1) == 0) {
+            com.teamytz.tgceaddon.client.fx.TracerHelper.light(this.world, this.posX, this.posY, this.posZ);
+        }
+    }
+
     public PenetratingBulletProjectile(World worldIn) {
         super(worldIn);
     }

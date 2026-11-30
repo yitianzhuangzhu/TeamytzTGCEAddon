@@ -35,7 +35,7 @@ public class BoltProjectile extends GenericProjectile {
      * 所以配置写 {@code TGCE_TRACER}，注册后实际键是 {@code tgce_tracer}。
      * 用大写查表会拿到 null → createFX 静默返回空 → 看不到任何效果。</p>
      */
-    public static final String TRACER_FX = "tgce_tracer";
+    public static final String TRACER_FX = com.teamytz.tgceaddon.client.fx.TracerHelper.FX_THICK;
 
     /**
      * 是否为本发弹丸生成曳光尾迹（客户端渲染用）。
@@ -147,7 +147,7 @@ public class BoltProjectile extends GenericProjectile {
                     TRACER_FX, registered, probe == null ? -1 : probe.size());
 
             // 实际挂载
-            techguns.client.ClientProxy.get().createFXOnEntity(TRACER_FX, this);
+            com.teamytz.tgceaddon.client.fx.TracerHelper.attach(this, TRACER_FX);
 
             // 对照组：科技枪自己的火箭尾迹（确认调用路径本身是否有效）
             if (TRACER_PROBE_TECHGUNS) {
@@ -168,6 +168,10 @@ public class BoltProjectile extends GenericProjectile {
         // 客户端首帧挂一次。判断走 shouldAttachTracer()（双端一致），不能用构造期字段
         if (this.world.isRemote && !this.isDead && this.shouldAttachTracer()) {
             this.attachTracerTrail();
+            // 飞行光源：光照半径为火箭弹的一半，每 2 tick 一次（避免 LightPulse 泛滥）
+            if ((this.ticksExisted & 1) == 0) {
+                com.teamytz.tgceaddon.client.fx.TracerHelper.light(this.world, this.posX, this.posY, this.posZ);
+            }
         }
     }
 

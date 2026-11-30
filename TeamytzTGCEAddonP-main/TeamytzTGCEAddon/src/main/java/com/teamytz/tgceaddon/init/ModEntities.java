@@ -408,5 +408,19 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("gatling_bolt 实体注册完成");
+
+        // M1 机枪专用弹药（粗版曳光 + 光源，0.94.0）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "m1_bullet"),
+            com.teamytz.tgceaddon.entities.projectiles.M1BulletProjectile.class,
+            "m1_bullet",
+            3027,
+            TGCEAddon.MODID,
+            128,
+            10,
+            true
+        );
+
+        TGCEAddon.getLogger().info("m1_bullet 实体注册完成");
 }
 }

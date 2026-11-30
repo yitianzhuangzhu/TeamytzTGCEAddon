@@ -22,6 +22,22 @@ import techguns.entities.projectiles.EnumBulletFirePos;
  */
 public class PenetratingAdvancedBulletProjectile extends AdvancedBulletProjectile {
 
+    /** 曳光是否已挂载（0.94.0：科技枪高级子弹用细版曳光） */
+    private boolean tracerAttached = false;
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (!this.world.isRemote || this.isDead) {
+            return;
+        }
+        if (!this.tracerAttached) {
+            this.tracerAttached = true;
+            com.teamytz.tgceaddon.client.fx.TracerHelper.attach(this,
+                    com.teamytz.tgceaddon.client.fx.TracerHelper.FX_NORMAL);
+        }
+    }
+
     public PenetratingAdvancedBulletProjectile(World worldIn) {
         super(worldIn);
     }

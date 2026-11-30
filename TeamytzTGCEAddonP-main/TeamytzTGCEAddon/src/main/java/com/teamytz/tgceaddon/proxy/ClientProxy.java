@@ -166,6 +166,10 @@ public class ClientProxy extends CommonProxy
         TGCEAddon.getLogger().info("注册实体渲染器...");
         // 注册爆弹投射物渲染器
         RenderingRegistry.registerEntityRenderingHandler(BoltProjectile.class, RenderBoltProjectile::new);
+        // M1 机枪专用弹药：与科技枪普通子弹同款 billboard 渲染（0.94.0）
+        RenderingRegistry.registerEntityRenderingHandler(
+                com.teamytz.tgceaddon.entities.projectiles.M1BulletProjectile.class,
+                techguns.client.render.entities.projectiles.RenderGenericProjectile::new);
         // 注册机炮炮弹投射物渲染器
         RenderingRegistry.registerEntityRenderingHandler(CannonShellProjectile.class, RenderCannonShellProjectile::new);
         // 注册 BMPT 炮塔实体渲染器

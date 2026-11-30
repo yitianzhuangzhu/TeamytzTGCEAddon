@@ -30,6 +30,34 @@ VolumeType = POINT
 VelocityType = NONE
 }
 
+// 0.94.0: 粗版曳光 —— 用于爆弹、M1 机枪弹药、BMPT 机炮炮弹。
+// 与 TGCE_TRACER 的唯一区别是 Size 更粗（4.5~6.0 格宽），并配合动态光源使用。
+TGCE_TRACER_THICK {
+Texture = tgceaddon:textures/fx/tracer.png
+RenderType = ADDITIVE
+Streak = true
+Rows = 1
+Columns = 1
+Frames = 1
+Lifetime = 3 3
+SpawnDelay = 0 0
+SystemLifetime = 0 0
+InitialDelay = 0 0
+Size = 4.5 6.0
+SizeRate = -0.5 -0.5
+SizeRateDamping = 0.92 0.92
+Alpha = 0 0
+Alpha = 1 0.15
+Alpha = 0 1
+Color = 255 255 255 0
+Color = 255 255 255 0.15
+Color = 255 255 255 1
+ParticleCount = 1 1
+Gravity = 0.0
+VolumeType = POINT
+VelocityType = NONE
+}
+
 TGCE_TRACER_FLARE {
 Texture = tgceaddon:textures/fx/tracer.png
 RenderType = ADDITIVE
