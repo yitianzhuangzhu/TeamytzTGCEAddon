@@ -89,9 +89,12 @@ public final class DreadnoughtRig {
     public static final int GATLING_INTERVAL = 2;
     public static final float GATLING_DAMAGE = 15.0F;
     public static final double FLAME_RANGE = 10.0D;
+    /** 四联火箭最小交战距离（格） */
     public static final double ROCKET_MIN_RANGE = 30.0D;
+    /** 四联火箭单发伤害 */
     public static final float ROCKET_DAMAGE = 40.0F;
-    public static final int ROCKET_COOLDOWN = 120;
+    /** 四联火箭发射间隔（tick）：0.90.0 由 120 减半为 60（3 秒一发） */
+    public static final int ROCKET_COOLDOWN = 60;
 
     // ==================== 火焰喷射器左臂抬起 ====================
     public static final float FLAME_RAISE_DEG = 62.0F;
