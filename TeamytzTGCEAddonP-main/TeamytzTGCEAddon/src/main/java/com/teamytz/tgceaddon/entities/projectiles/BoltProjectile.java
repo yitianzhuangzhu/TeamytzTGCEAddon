@@ -19,6 +19,11 @@ import techguns.packets.PacketSpawnParticle;
 
 public class BoltProjectile extends GenericProjectile {
 
+    /** 引爆诊断开关（排查"命中方块无特效"用） */
+    public static boolean DEBUG_EXPLODE = true;
+    /** 引爆诊断计数（前 5 次） */
+    private static int explodeLogCount = 0;
+
     public BoltProjectile(World worldIn) {
         super(worldIn);
     }
@@ -71,15 +76,24 @@ public class BoltProjectile extends GenericProjectile {
     }
     
     protected void explode(double x, double y, double z) {
+        if (DEBUG_EXPLODE && explodeLogCount < 5 && !this.world.isRemote) {
+            explodeLogCount++;
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                    "[爆弹][引爆] 类型={} 坐标=({},{},{})",
+                    this.getClass().getSimpleName(),
+                    String.format("%.2f", x), String.format("%.2f", y), String.format("%.2f", z));
+        }
         if (!this.world.isRemote) {
-            // 发送爆炸粒子效果
-            TGPackets.wrapper.sendToAllAround(new PacketSpawnParticle("MiningChargeBlockExplosion", x, y, z), 
+            // 科技枪特效包
+            TGPackets.wrapper.sendToAllAround(new PacketSpawnParticle("MiningChargeBlockExplosion", x, y, z),
                 TGPackets.targetPointAroundEnt(this, 100.0f));
-            
-            // 创建爆炸 - 小型爆炸，不破坏方块
+
+            // 0.89.0：doExplosionB 参数是 **spawnParticles**，之前传 false = 不生成任何爆炸粒子，
+            // 所以"命中方块没有爆炸特效"（只有科技枪那层粒子，命中实体时因为其他特效盖过才显得有）。
+            // 改成 true：原版爆炸烟雾/火花会通过 SPacketExplosion 发给客户端。
             Explosion exp = new Explosion(world, this, x, y, z, 1.0f, false, false);
             exp.doExplosionA();
-            exp.doExplosionB(false);
+            exp.doExplosionB(true);
         } else {
             // 客户端播放闪光效果
             Techguns.proxy.createLightPulse(x, y, z, 5, 15, 3.0f, 0.5f, 1f, 0.9f, 0.5f);

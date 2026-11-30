@@ -6,18 +6,16 @@ import net.minecraft.world.World;
 import techguns.entities.projectiles.EnumBulletFirePos;
 
 /**
- * 机炮弹丸（0.79.0）—— **爆弹外观的高射速弹**。
+ * 机炮弹丸（0.79.0 引入，0.89.0 修正命中表现）—— **爆弹外观的高射速弹**。
  *
  * <p>需求：无畏机炮打出来的应该是爆弹（用 {@code bolter_ammo} 模型渲染），
  * 而不是科技枪原版黄色子弹。</p>
  *
- * <p>但它不能像 {@link BoltProjectile} 那样命中就爆炸 —— 机炮 2 tick/发，
- * 每发都爆会把机甲自己炸飞。所以这里继承 {@code BoltProjectile} 复用
- * 渲染器与弹道，只把两个爆炸回调覆写成空：</p>
- * <ul>
- *   <li>{@link #onHitEffect} —— 命中实体时不再起爆（伤害由父类 {@code onHit} 正常结算）</li>
- *   <li>{@link #hitBlock} —— 命中方块时不再起爆</li>
- * </ul>
+ * <h3>0.89.0：命中方块也要有爆炸</h3>
+ * <p>0.79.0 时把 {@code onHitEffect} 与 {@code hitBlock} 都覆写成空（担心高射速爆炸），
+ * 结果<b>命中实体和命中方块都没有任何特效</b>。用户反馈"只有命中目标才有爆炸，
+ * 打普通方块什么都没有"——现在两个回调都交还父类 {@link BoltProjectile}，
+ * 命中实体/方块一律起爆（尺寸 1.0 的小爆炸，不破坏地形）。</p>
  */
 public class GatlingBoltProjectile extends BoltProjectile {
 
@@ -32,17 +30,25 @@ public class GatlingBoltProjectile extends BoltProjectile {
                 penetration, blockdamage, firePos);
     }
 
-    /** 命中实体：不爆炸（伤害已由父类 onHit 结算） */
+    /**
+     * 命中实体：走父类的爆炸（{@link BoltProjectile#onHitEffect}）。
+     *
+     * <p>父类 {@code BoltProjectile#onHitEffect} 会调用 {@code explode(...)}，
+     * 尺寸 1.0、不破坏方块，仅提供爆炸粒子与闪光。</p>
+     */
     @Override
     protected void onHitEffect(EntityLivingBase ent, RayTraceResult raytraceResultIn) {
-        // 故意留空：机炮弹不爆炸
+        super.onHitEffect(ent, raytraceResultIn);
     }
 
-    /** 命中方块：不爆炸 */
+    /**
+     * 命中方块：走父类的爆炸（{@link BoltProjectile#hitBlock}）。
+     *
+     * <p>这是 0.89.0 的关键修复点 —— 之前这里只 {@code setDead()}，
+     * 所以打墙/打地面完全没有爆炸特效。</p>
+     */
     @Override
     protected void hitBlock(RayTraceResult raytraceResultIn) {
-        if (!this.world.isRemote) {
-            this.setDead();
-        }
+        super.hitBlock(raytraceResultIn);
     }
 }
