@@ -375,6 +375,11 @@ public class EntityM1Turret extends EntityBaseTurret {
         bullet.setPosition(muzzle[0], muzzle[1], muzzle[2]);
         this.world.spawnEntity(bullet);
 
+        // 0.94.1：M1 机枪开火枪口闪光（光强 15、时长 4 tick，与爆弹枪基准一致）
+        com.teamytz.tgceaddon.entities.EntityMuzzleLight.spawnFlash(
+                this.world, muzzle[0], muzzle[1], muzzle[2], 15,
+                com.teamytz.tgceaddon.client.fx.TracerHelper.FLASH_TICKS);
+
         this.world.playSound(null, this.posX, this.posY, this.posZ,
                 TGSounds.LMG_FIRE, SoundCategory.BLOCKS, 1.6F, 1.0F + this.world.rand.nextFloat() * 0.1F);
         return true;

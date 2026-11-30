@@ -197,6 +197,12 @@ public class TurretBaseGui extends PoweredTileEntGui {
                     + (this.tileent.attackAnimals
                     ? net.minecraft.util.text.TextFormatting.RED + TextUtil.trans("techguns.yes")
                     : net.minecraft.util.text.TextFormatting.GREEN + TextUtil.trans("techguns.no")), mx, my);
+        } else if (isInRect(mx, my, -22, 130, 20, 20)) {
+            // ===== 攻击敌对生物按钮 tooltip（0.94.1：与动物/PVP 按钮同款文字效果）=====
+            this.drawHoveringText(TextUtil.trans("techguns.turret.targetMobs") + ": "
+                    + (this.tileent.attackMobs
+                    ? net.minecraft.util.text.TextFormatting.GREEN + TextUtil.trans("techguns.yes")
+                    : net.minecraft.util.text.TextFormatting.RED + TextUtil.trans("techguns.no")), mx, my);
         } else if (isInRect(mx, my, -22, 100, 20, 20)) {
             // ===== PVP 设置按钮 tooltip =====
             List<String> tooltip = new ArrayList<>(2);

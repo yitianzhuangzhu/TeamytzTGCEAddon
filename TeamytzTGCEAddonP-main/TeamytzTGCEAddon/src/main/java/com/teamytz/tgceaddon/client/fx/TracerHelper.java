@@ -45,18 +45,22 @@ public final class TracerHelper {
     // 用户要求：曳光光源与火箭弹同类，但**光照等级只有火箭弹的一半** → rad_start = 5。
     // 其余参数同比缩小，避免曳光光源盖过火箭弹。
 
-    /** 光源存活 tick（火箭 5 的一半取整） */
-    private static final int LIGHT_LIFETIME = 3;
-    /** 淡入 tick（火箭 15 的一半取整） */
-    private static final int LIGHT_FADE_IN = 8;
-    /** 起始光照半径 —— 火箭弹是 10.0f，这里取一半 = 5.0f */
-    private static final float LIGHT_RAD_START = 5.0F;
-    /** 结束光照半径（火箭 1.0f 的一半） */
-    private static final float LIGHT_RAD_END = 0.5F;
-    /** 橙黄光色（与火箭弹同色系） */
-    private static final float LIGHT_R = 1.0F;
-    private static final float LIGHT_G = 0.9F;
-    private static final float LIGHT_B = 0.5F;
+    // ==================== 飞行光源参数（0.94.1 重做）====================
+    //
+    // 教训：**不能用 Techguns.proxy.createLightPulse** —— 它内部构造的是
+    // elucent.albedo.lighting.Light，依赖 Albedo 这个独立 mod；本整合包没有 Albedo，
+    // 调用后什么都不会发生。这正是"爆弹沿途照亮地面"一直无效的根因。
+    //
+    // 改用项目自己的 EntityMuzzleLight（走 OptiFine 动态光源，导弹尾焰已验证可用）。
+
+    /** 统一闪烁时长（tick）：基准是爆弹枪的 spawnFlash(.., 4) */
+    public static final int FLASH_TICKS = 4;
+
+    /**
+     * 光强档位（0~15）。火箭弹用 15（萤石满亮度），曳光按用户要求取**一半** → 7。
+     * <p>EntityMuzzleLight 的档位映射：15=萤石、11~14=传送门/火把、7~10=红石火把。</p>
+     */
+    private static final int LIGHT_LEVEL = 7;
 
     /** 曳光挂载状态记录（避免同一实体重复挂载） */
     private static final java.util.Map<Integer, Boolean> ATTACHED = new java.util.HashMap<>();
@@ -95,16 +99,19 @@ public final class TracerHelper {
     /**
      * 在弹丸当前位置生成一枚动态光源（客户端）。
      *
-     * <p>光照半径是火箭弹的一半。为控制 {@code LightPulse} 对象数量，由调用方按 tick 间隔限频。</p>
+     * <p>走项目自己的 {@link com.teamytz.tgceaddon.entities.EntityMuzzleLight}（OptiFine 动态光源），
+     * 光强档位 7 = 火箭弹（15）的一半。由调用方按 tick 间隔限频。</p>
      */
     public static void light(World world, double x, double y, double z) {
         if (world == null || !world.isRemote) {
             return;
         }
+        if (!com.teamytz.tgceaddon.config.ConfigHandler.tracerLightEnabled) {
+            return;
+        }
         try {
-            techguns.Techguns.proxy.createLightPulse(x, y, z,
-                    LIGHT_LIFETIME, LIGHT_FADE_IN, LIGHT_RAD_START, LIGHT_RAD_END,
-                    LIGHT_R, LIGHT_G, LIGHT_B);
+            com.teamytz.tgceaddon.entities.EntityMuzzleLight
+                    .spawnTracerLight(world, x, y, z, LIGHT_LEVEL);
         } catch (Throwable t) {
             TGCEAddon.getLogger().error("[曳光] 光源生成失败", t);
         }

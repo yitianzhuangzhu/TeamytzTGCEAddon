@@ -68,6 +68,25 @@ public class EntityMuzzleLight extends EntityLivingBase {
      * 一次性闪烁光源(枪口闪光):光强 light 持续 ticks 后快速衰减消失。
      * 受配置文件"光效.muzzleFlash"开关控制。仅客户端生成;服务端调用返回 null。
      */
+    /**
+     * 曳光弹 / 火焰喷射器的飞行光源（0.94.1）。
+     *
+     * <p>与 {@link #spawnFlash} 的区别：受 {@code tracerLight} 开关控制（与导弹光效同源），
+     * 时长统一为 4 tick —— 和爆弹枪枪口闪光完全一致。</p>
+     */
+    public static EntityMuzzleLight spawnTracerLight(World world, double x, double y, double z, int light) {
+        if (world == null || world.isRemote == false || !com.teamytz.tgceaddon.config.ConfigHandler.tracerLightEnabled) {
+            return null;
+        }
+        EntityMuzzleLight e = new EntityMuzzleLight(world);
+        e.setPosition(x, y, z);
+        e.lifetime = 4;
+        e.spawnLifetime = e.lifetime;
+        e.setLight(light);
+        world.spawnEntity(e);
+        return e;
+    }
+
     public static EntityMuzzleLight spawnFlash(World world, double x, double y, double z, int light, int ticks) {
         if (world == null || world.isRemote == false || !com.teamytz.tgceaddon.config.ConfigHandler.muzzleFlashEnabled) {
             return null;

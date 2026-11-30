@@ -168,6 +168,11 @@ public class PartnerWeapons {
         e.world.playSound(null, muzzle.x, muzzle.y, muzzle.z,
                 TGSounds.LMG_FIRE, SoundCategory.HOSTILE, 1.6F, 1.0F + e.world.rand.nextFloat() * 0.1F);
 
+        // 0.94.1：枪口闪光（动态光源）。只在客户端生成，光强 15、时长 4 tick
+        // —— 与爆弹枪 / M1 炮塔 / BMPT 完全一致的基准参数。
+        com.teamytz.tgceaddon.entities.EntityMuzzleLight.spawnFlash(
+                e.world, muzzle.x, muzzle.y, muzzle.z, 15, com.teamytz.tgceaddon.client.fx.TracerHelper.FLASH_TICKS);
+
         this.gatlingCooldown = DreadnoughtRig.GATLING_INTERVAL;
         if (DreadnoughtRig.DEBUG_AIM && e.ticksExisted % 20 == 0) {
             // 诊断：把枪口换算到**机体坐标系**，x>0 表示机体右侧，可直接对照模型判断左右手
@@ -227,6 +232,9 @@ public class PartnerWeapons {
         }
         flame.setPosition(muzzle.x, muzzle.y, muzzle.z);
         e.world.spawnEntity(flame);
+
+        // 0.94.1：火焰喷射器的动态光源（客户端；光强 7 = 曳光同档，为火箭的一半）
+        com.teamytz.tgceaddon.client.fx.TracerHelper.light(e.world, muzzle.x, muzzle.y, muzzle.z);
 
         // 0.83.0 音效：科技枪火焰喷射器音效，每 4 tick 播一次（每 tick 播会糊成噪音）
         if (--this.flameSoundCooldown <= 0) {

@@ -146,3 +146,4 @@ item.tgceaddon.dreadnought_partner.mode.empty=Beacon is empty: right-click the m
 entity.tgceaddon.dreadnought_partner.name=Dreadnought
 
 item.tgceaddon.dreadnought_partner.tip_empty=Empty beacon: right-click the mech to recall it
+techguns.turret.targetMobs=Target Hostile Mobs

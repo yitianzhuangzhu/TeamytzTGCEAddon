@@ -35,6 +35,8 @@ public class ConfigHandler {
     public static boolean muzzleFlashEnabled = false;
     /** 导弹持续光效(动力段尾焰光) */
     public static boolean missileLightEnabled = true;
+    /** 曳光弹/火焰的飞行光源（0.94.1）。与导弹光效同源，默认开启。 */
+    public static boolean tracerLightEnabled = true;
     /** 实体红外热信号数值列表(格式 modid:entityname:热值) */
     public static String[] entityHeatValues = new String[0];
     /** 未在列表中的实体的默认红外热值 */
@@ -72,11 +74,14 @@ public class ConfigHandler {
         // 动态光源走 OptiFine 动态光源(需在 OptiFine 视频设置中开启"动态光源");
         // 未装 OptiFine 或关闭对应开关时无光效,不影响其他功能。
         muzzleFlashEnabled = config.getBoolean("muzzleFlash", CATEGORY_LIGHT,
-                false,
+                true,   // 0.94.1：默认改为开启 —— 之前 false 导致 spawnFlash 从未执行
                 "开启火药武器的枪口闪光");
         missileLightEnabled = config.getBoolean("missileLight", CATEGORY_LIGHT,
                 true,
                 "开启导弹的持续光效");
+        tracerLightEnabled = config.getBoolean("tracerLight", CATEGORY_LIGHT,
+                true,
+                "开启曳光弹与火焰喷射器的飞行光源");
 
         // ===== 红外设置 =====
         entityHeatValues = config.getStringList("entityHeatValues", CATEGORY_IR,
