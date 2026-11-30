@@ -51,4 +51,13 @@ public class GatlingBoltProjectile extends BoltProjectile {
     protected void hitBlock(RayTraceResult raytraceResultIn) {
         super.hitBlock(raytraceResultIn);
     }
+    
+    /**
+     * 机炮是高射速武器 —— **每一发都挂曳光**（覆盖父类的 1/4 概率）。
+     */
+    @Override
+    protected boolean shouldAttachTracer() {
+        return true;
+    }
+
 }

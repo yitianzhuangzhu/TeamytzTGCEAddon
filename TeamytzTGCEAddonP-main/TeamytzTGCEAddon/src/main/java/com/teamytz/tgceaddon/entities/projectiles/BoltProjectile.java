@@ -32,7 +32,19 @@ public class BoltProjectile extends GenericProjectile {
      * 是否为本发弹丸生成曳光尾迹（客户端渲染用）。
      * 机炮弹恒为 true（每发都亮）；普通爆弹按 1/4 概率（现实里曳光弹每 3~5 发夹一发）。
      */
-    protected boolean tracerEnabled = false;
+    /**
+     * 是否为本发弹丸挂曳光尾迹。
+     *
+     * <p><b>不能用构造期字段</b>：客户端实体是走空构造 {@code (World)} 由实体注册表反射创建的，
+     * 不会执行服务端的 {@code (World, shooter, ...)} 构造，所以构造里设置的标志在客户端恒为 false
+     * —— 这正是之前"tail 根本没挂载"的原因。</p>
+     *
+     * <p>改用双端一致的计算：实体 ID 在两端相同，取模结果一致，无需额外同步。</p>
+     */
+    protected boolean shouldAttachTracer() {
+        // 爆弹枪：每 4 发夹一发曳光（实体 ID 取模，双端一致）
+        return (this.getEntityId() & 3) == 0;
+    }
 
     /** 引爆诊断开关（排查"命中方块无特效"用） */
     public static boolean DEBUG_EXPLODE = true;
@@ -54,8 +66,7 @@ public class BoltProjectile extends GenericProjectile {
             float spread, float dmgDropStart, float dmgDropEnd, float dmgMin, float penetration, boolean blockdamage,
             EnumBulletFirePos firePos) {
         super(par2World, p, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage, firePos);
-        // 爆弹枪：每 4 发夹一发曳光（与现实的曳光弹配比一致）
-        this.tracerEnabled = par2World.rand.nextInt(4) == 0;
+
         // 0.76.2：**不再在实体层做枪口偏移**。
         // 之前 setPosition 挪出生点会污染弹道起点（而且服务端改位置时 spawn 包已发出，
         // 客户端首帧仍在旧位置 → 观感上"从更高处飞出"、第三人称还会穿到地面下方）。
@@ -144,8 +155,8 @@ public class BoltProjectile extends GenericProjectile {
     @Override
     public void onUpdate() {
         super.onUpdate();
-        // 客户端首帧挂一次即可（父构造先跑、子类再改 tracerEnabled，所以不能放在构造里）
-        if (this.world.isRemote && this.tracerEnabled && !this.isDead) {
+        // 客户端首帧挂一次。判断走 shouldAttachTracer()（双端一致），不能用构造期字段
+        if (this.world.isRemote && !this.isDead && this.shouldAttachTracer()) {
             this.attachTracerTrail();
         }
     }
