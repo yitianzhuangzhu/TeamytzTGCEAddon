@@ -30,8 +30,10 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(TGCEAddon.MODID, "textures/entity/bolter_ammo.png");
     private static final ModelBolterAmmo MODEL = new ModelBolterAmmo();
-    /** 缩放倍率（1.0 = 原始 6cm 粗；1.5 ≈ 9cm，0.77.1 按需求减半） */
-    private static final float SCALE = 1.5F;
+    /** 玩家爆弹枪的缩放倍率（1.0 = 原始 6cm 粗；0.93.2 由 1.5 缩到 1.0，用户反馈太大） */
+    private static final float SCALE_PLAYER = 1.0F;
+    /** 无畏机炮弹的缩放倍率（机甲远处自动射击，需要比玩家弹略大才看得见） */
+    private static final float SCALE_GATLING = 1.5F;
     private static boolean hasLogged = false;
 
     public RenderBoltProjectile(RenderManager renderManager) {
@@ -76,7 +78,10 @@ public class RenderBoltProjectile extends RenderGenericProjectile<BoltProjectile
             // 出生 2 tick 内略缩小（避免与枪模穿模），之后恢复正常尺寸
             float appear = entity.ticksExisted <= 1 ? 0.65F : 1.0F;
             GlStateManager.scale(appear, appear, appear);
-            GlStateManager.scale(SCALE, SCALE, SCALE);
+            float modelScale = (entity instanceof com.teamytz.tgceaddon.entities.projectiles.GatlingBoltProjectile)
+                    ? SCALE_GATLING
+                    : SCALE_PLAYER;
+            GlStateManager.scale(modelScale, modelScale, modelScale);
             // 0.77.0：模型几何已以原点为中心（rotationPoint 归零），这里不再做任何补偿平移
             MODEL.renderAll(0.0625F);
         } catch (Throwable t) {
