@@ -1,0 +1,57 @@
+﻿// 曳光轨迹（0.91.0）
+// 原理：Streak=true 时 TGParticleSystem 会把同一系统的粒子用 prev/next 连成链，
+// 每段由 TGParticleStreak 按「宽度方向 = 视线 × 弹道」的叉积构建 ribbon，
+// 透视自动正确（侧看最宽、迎看塌缩只剩弹头）。
+// 贴图：assets/tgceaddon/textures/fx/tracer.png（128x128，横向长条，已着色黄橙）
+// 注意：TGParticleStreak 有 v=1/columns 的已知 bug，必须 Rows == Columns（这里 1x1）
+
+TGCE_TRACER {
+    Texture = tgceaddon:textures/fx/tracer.png
+    RenderType = ADDITIVE
+    Streak = true
+    Rows = 1
+    Columns = 1
+    Frames = 1
+    // 存活 3 tick：机炮 6 格/tick → 尾长约 18 格；爆弹 5 格/tick → 约 15 格
+    Lifetime = 3 3
+    SpawnDelay = 0 0
+    SystemLifetime = 0 0
+    InitialDelay = 0 0
+    Size = 0.55 0.75
+    SizeRate = -0.06 -0.06
+    SizeRateDamping = 0.92 0.92
+    // 三段 alpha 关键帧：出生暗 → 中段亮 → 尾部淡出
+    Alpha = 0 0
+    Alpha = 1 0.15
+    Alpha = 0 1
+    // 贴图本身已着色（黄橙），这里全白 = 保持原色
+    Color = 255 255 255 0
+    Color = 255 255 255 0.15
+    Color = 255 255 255 1
+    ParticleCount = 1 1
+    Gravity = 0.0
+    VolumeType = POINT
+    VelocityType = NONE
+}
+
+// 弹头亮斑：命中前的那一点白热核心（可选叠加）
+TGCE_TRACER_FLARE {
+    Texture = tgceaddon:textures/fx/tracer.png
+    RenderType = ADDITIVE
+    Rows = 1
+    Columns = 1
+    Frames = 1
+    Lifetime = 2 2
+    SpawnDelay = 0 0
+    SystemLifetime = 0 0
+    Size = 1.2 1.5
+    SizeRate = -0.2 -0.2
+    Alpha = 0 1
+    Alpha = 1 0
+    Color = 255 255 255 0
+    Color = 255 255 255 1
+    ParticleCount = 1 1
+    Gravity = 0.0
+    VolumeType = POINT
+    VelocityType = NONE
+}

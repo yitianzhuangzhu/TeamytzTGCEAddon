@@ -19,6 +19,15 @@ import techguns.packets.PacketSpawnParticle;
 
 public class BoltProjectile extends GenericProjectile {
 
+    /** 曳光 FX 名（定义在 assets/tgceaddon/particles/tracer.txt） */
+    public static final String TRACER_FX = "TGCE_TRACER";
+
+    /**
+     * 是否为本发弹丸生成曳光尾迹（客户端渲染用）。
+     * 机炮弹恒为 true（每发都亮）；普通爆弹按 1/4 概率（现实里曳光弹每 3~5 发夹一发）。
+     */
+    protected boolean tracerEnabled = false;
+
     /** 引爆诊断开关（排查"命中方块无特效"用） */
     public static boolean DEBUG_EXPLODE = true;
     /** 引爆诊断计数（前 5 次） */
@@ -39,6 +48,8 @@ public class BoltProjectile extends GenericProjectile {
             float spread, float dmgDropStart, float dmgDropEnd, float dmgMin, float penetration, boolean blockdamage,
             EnumBulletFirePos firePos) {
         super(par2World, p, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage, firePos);
+        // 爆弹枪：每 4 发夹一发曳光（与现实的曳光弹配比一致）
+        this.tracerEnabled = par2World.rand.nextInt(4) == 0;
         // 0.76.2：**不再在实体层做枪口偏移**。
         // 之前 setPosition 挪出生点会污染弹道起点（而且服务端改位置时 spawn 包已发出，
         // 客户端首帧仍在旧位置 → 观感上"从更高处飞出"、第三人称还会穿到地面下方）。
@@ -75,6 +86,23 @@ public class BoltProjectile extends GenericProjectile {
         super.onHit(raytraceResultIn);
     }
     
+    /**
+     * 曳光尾迹：**只在客户端**生成。
+     *
+     * <p>Techguns 的 FX 系统是纯客户端特效（TGFX.FXList 在客户端初始化时加载），
+     * 服务端调用没有意义。Streak 模式会把相邻 tick 的粒子用 prev/next 连成 ribbon，
+     * 所以这里每 tick 在弹丸当前位置撒一个点即可，连线由引擎完成。</p>
+     */
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (!this.world.isRemote || !this.tracerEnabled || this.isDead) {
+            return;
+        }
+        techguns.client.particle.TGFX.createFX(this.world, TRACER_FX,
+                this.posX, this.posY, this.posZ, 0.0D, 0.0D, 0.0D);
+    }
+
     protected void explode(double x, double y, double z) {
         if (DEBUG_EXPLODE && explodeLogCount < 5 && !this.world.isRemote) {
             explodeLogCount++;

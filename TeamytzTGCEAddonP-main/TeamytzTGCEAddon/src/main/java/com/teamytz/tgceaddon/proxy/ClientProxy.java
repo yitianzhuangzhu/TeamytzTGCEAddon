@@ -84,6 +84,18 @@ public class ClientProxy extends CommonProxy
     public void preInit(FMLPreInitializationEvent event)
     {
         super.preInit(event);
+        // 0.91.0：加载**本 mod 自己的**粒子 FX 配置（曳光尾迹）。
+        // Techguns 的 TGFX.loadFXList() 只硬编码扫描 /assets/techguns/particles/，
+        // 但 loadFXListFile(String) 是 public，内部用 TGFX.class.getResourceAsStream(绝对路径)，
+        // 走的是游戏 classloader → 能读到我们 jar 里的资源。
+        try {
+            techguns.client.particle.TGFX.loadFXListFile("/assets/tgceaddon/particles/tracer.txt");
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                    "[曳光] FX 配置加载完成，TGCE_TRACER 已注册={}",
+                    techguns.client.particle.TGFX.FXList.containsKey("TGCE_TRACER"));
+        } catch (Throwable t) {
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().error("[曳光] FX 配置加载失败", t);
+        }
         // 注册炮塔基座 TESR（master 形成后渲染炮塔底座大模型）
         net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
                 com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster.class,
