@@ -19,8 +19,14 @@ import techguns.packets.PacketSpawnParticle;
 
 public class BoltProjectile extends GenericProjectile {
 
-    /** 曳光 FX 名（定义在 assets/tgceaddon/particles/tracer.txt） */
-    public static final String TRACER_FX = "TGCE_TRACER";
+    /**
+     * 曳光 FX 名（定义在 assets/tgceaddon/particles/tracer.txt）。
+     *
+     * <p><b>必须全小写</b>：科技枪的 FX 解析器会把配置里的块名统一 toLowerCase 后放入 FXList，
+     * 所以配置写 {@code TGCE_TRACER}，注册后实际键是 {@code tgce_tracer}。
+     * 用大写查表会拿到 null → createFX 静默返回空 → 看不到任何效果。</p>
+     */
+    public static final String TRACER_FX = "tgce_tracer";
 
     /**
      * 是否为本发弹丸生成曳光尾迹（客户端渲染用）。

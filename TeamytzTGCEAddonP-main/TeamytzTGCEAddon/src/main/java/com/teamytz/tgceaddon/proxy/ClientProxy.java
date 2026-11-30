@@ -94,14 +94,14 @@ public class ClientProxy extends CommonProxy
             int fxAfter = techguns.client.particle.TGFX.FXList.size();
             StringBuilder mine = new StringBuilder();
             for (String k : techguns.client.particle.TGFX.FXList.keySet()) {
-                if (k.toUpperCase().startsWith("TGCE")) {
+                if (k.toLowerCase().startsWith("tgce")) {
                     mine.append(k).append(' ');
                 }
             }
             com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
                     "[曳光] FX 解析：前 {} 条 / 后 {} 条（新增 {}）；本mod=[{}]；可用={}",
                     fxBefore, fxAfter, (fxAfter - fxBefore), mine.toString().trim(),
-                    techguns.client.particle.TGFX.FXList.containsKey("TGCE_TRACER"));
+                    techguns.client.particle.TGFX.FXList.containsKey("tgce_tracer"));
         } catch (Throwable t) {
             com.teamytz.tgceaddon.TGCEAddon.getLogger().error("[曳光] FX 配置加载失败", t);
         }
