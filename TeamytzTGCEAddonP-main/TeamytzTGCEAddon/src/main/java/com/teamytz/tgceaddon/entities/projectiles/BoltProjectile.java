@@ -108,13 +108,34 @@ public class BoltProjectile extends GenericProjectile {
      * {@code ClientProxy.get().createFXOnEntity("RocketLauncherExhaust", this)}。
      * 附着后系统随实体移动，实体死亡（setDead）时系统一并消失。</p>
      */
+    /** 对照组开关：为 true 时同时挂科技枪已验证的火箭尾迹，用于二分定位 */
+    public static boolean TRACER_PROBE_TECHGUNS = true;
+
     private void attachTracerTrail() {
         if (this.tracerAttached) {
             return;
         }
         this.tracerAttached = true;
         try {
+            // 探测：只创建不挂载，确认 FX 定义能否产出粒子系统
+            java.util.List<techguns.client.particle.TGParticleSystem> probe =
+                    techguns.client.particle.TGFX.createFXOnEntity(this, TRACER_FX);
+            boolean registered = techguns.client.particle.TGFX.FXList.containsKey(TRACER_FX);
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                    "[曳光] attach: fx={} 已注册={} 探测系统数={}",
+                    TRACER_FX, registered, probe == null ? -1 : probe.size());
+
+            // 实际挂载
             techguns.client.ClientProxy.get().createFXOnEntity(TRACER_FX, this);
+
+            // 对照组：科技枪自己的火箭尾迹（确认调用路径本身是否有效）
+            if (TRACER_PROBE_TECHGUNS) {
+                java.util.List<techguns.client.particle.TGParticleSystem> ref =
+                        techguns.client.particle.TGFX.createFXOnEntity(this, "RocketLauncherExhaust");
+                com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                        "[曳光] 对照(科技枪火箭尾迹) 探测系统数={}", ref == null ? -1 : ref.size());
+                techguns.client.ClientProxy.get().createFXOnEntity("RocketLauncherExhaust", this);
+            }
         } catch (Throwable t) {
             com.teamytz.tgceaddon.TGCEAddon.getLogger().error("[曳光] 附着尾迹失败", t);
         }
