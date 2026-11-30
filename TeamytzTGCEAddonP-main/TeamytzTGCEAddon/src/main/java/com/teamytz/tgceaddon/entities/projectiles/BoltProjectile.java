@@ -22,6 +22,15 @@ public class BoltProjectile extends GenericProjectile {
     /**
      * 曳光 FX 名（定义在 assets/tgceaddon/particles/tracer.txt）。
      *
+     * <h3>设计要点（0.93.1 记录）</h3>
+     * <p><b>我们要的曳光粒子是"跟着弹药一起飞"的</b> —— 贴在弹丸身后连成一条光带，
+     * 弹丸飞到哪光带到哪、命中即消失。</p>
+     * <p>这与科技枪自带的 {@code RocketLauncherExhaust} 不同：那套是粒子<i>留在原地</i>慢慢淡出，
+     * 因为火箭速度慢（1~3 格/tick）且飞得久，原地留存就够形成轨迹；
+     * 我们的子弹 5~6 格/tick，粒子若留在原地会断成一串不相连的点。</p>
+     * <p>实现手段：用 {@code ClientProxy.createFXOnEntity} 把整个粒子系统一次性附着到弹丸实体上，
+     * 由系统随实体移动持续产出粒子并用 prev/next 链连成 ribbon。</p>
+     *
      * <p><b>必须全小写</b>：科技枪的 FX 解析器会把配置里的块名统一 toLowerCase 后放入 FXList，
      * 所以配置写 {@code TGCE_TRACER}，注册后实际键是 {@code tgce_tracer}。
      * 用大写查表会拿到 null → createFX 静默返回空 → 看不到任何效果。</p>
@@ -42,8 +51,9 @@ public class BoltProjectile extends GenericProjectile {
      * <p>改用双端一致的计算：实体 ID 在两端相同，取模结果一致，无需额外同步。</p>
      */
     protected boolean shouldAttachTracer() {
-        // 爆弹枪：每 4 发夹一发曳光（实体 ID 取模，双端一致）
-        return (this.getEntityId() & 3) == 0;
+        // 0.93.1：**每一发都有曳光**（用户要求先全量，暂不做 3~4 发间隔）。
+        // 若要恢复间隔，改回 `return (this.getEntityId() & 3) == 0;` 即可（双端一致）。
+        return true;
     }
 
     /** 引爆诊断开关（排查"命中方块无特效"用） */
@@ -120,7 +130,7 @@ public class BoltProjectile extends GenericProjectile {
      * 附着后系统随实体移动，实体死亡（setDead）时系统一并消失。</p>
      */
     /** 对照组开关：为 true 时同时挂科技枪已验证的火箭尾迹，用于二分定位 */
-    public static boolean TRACER_PROBE_TECHGUNS = true;
+    public static boolean TRACER_PROBE_TECHGUNS = false;   // 0.93.1：对照组已确认链路可用，关闭
 
     private void attachTracerTrail() {
         if (this.tracerAttached) {
