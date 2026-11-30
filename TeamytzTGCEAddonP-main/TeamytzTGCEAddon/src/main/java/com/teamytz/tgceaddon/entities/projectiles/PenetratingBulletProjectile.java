@@ -87,8 +87,9 @@ public class PenetratingBulletProjectile extends GenericProjectile {
             boolean glass = BlockPenetration.isGlass(state);
             boolean soft = BlockPenetration.isPenetrable(state);
             if (glass || soft) {
-                // 玻璃由服务端击碎（原版破坏粒子即效果），其余什么都不做 → 两端都不播命中特效
-                if (!this.world.isRemote && glass) {
+                // 0.94.2：玻璃击碎**遵循科技枪安全模式** —— 安全模式开启时不破坏方块，
+                // 但子弹仍然穿过去（与穿透白名单同行为），避免安全模式下被玻璃挡死。
+                if (!this.world.isRemote && glass && BlockPenetration.canBreakBlocks(this.shooter)) {
                     BlockPenetration.shatterGlass(this.world, pos);
                 }
                 return;

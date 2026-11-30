@@ -75,6 +75,34 @@ public final class BlockPenetration {
     }
 
     /** 是否玻璃类方块（会被子弹击碎，不需要配白名单） */
+    /**
+     * **是否允许破坏方块**（0.94.2）—— 遵循科技枪的"安全模式"。
+     *
+     * <p>科技枪的语义：{@code TGExtendedPlayer.enableSafemode == true} 表示安全模式开启，
+     * 此时武器不破坏方块；玩家按科技枪的键位关掉安全模式（不安全模式）才允许破坏。
+     * 服务端还会用 {@code TGPermissions.canUseUnsafeMode} 限制非 OP 玩家。</p>
+     *
+     * <p>非玩家射手（炮塔、召唤物）没有这套设置，按"允许破坏"处理。</p>
+     */
+    public static boolean canBreakBlocks(net.minecraft.entity.EntityLivingBase shooter) {
+        if (shooter == null) {
+            return true;
+        }
+        if (!(shooter instanceof net.minecraft.entity.player.EntityPlayer)) {
+            return true;
+        }
+        try {
+            techguns.capabilities.TGExtendedPlayer props =
+                    techguns.capabilities.TGExtendedPlayer.get((net.minecraft.entity.player.EntityPlayer) shooter);
+            if (props == null) {
+                return false;
+            }
+            // enableSafemode = true → 安全模式 → 不允许破坏
+            return !props.enableSafemode;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
     public static boolean isGlass(IBlockState state) {
         if (state == null) {
             return false;

@@ -1,6 +1,7 @@
 package com.teamytz.tgceaddon.entities.projectiles;
 
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.world.Explosion;
@@ -108,8 +109,26 @@ public class BoltProjectile extends GenericProjectile {
      * 穿过树叶会让它在树冠里穿出去再炸，观感和设计都不对。
      * 这里直接走父类（命中即爆）。
      */
+    /**
+     * 0.94.2：爆弹**也能穿过树叶**，并像子弹一样击碎玻璃（都遵循科技枪安全模式）。
+     *
+     * <p>注意顺序：命中树叶时直接 return（不引爆、不播特效）；命中玻璃时先按安全模式决定
+     * 是否击碎，然后照常引爆 —— 因为爆弹是爆炸弹药，玻璃后面应该吃到爆炸。</p>
+     */
     @Override
     protected void onHit(RayTraceResult raytraceResultIn) {
+        if (raytraceResultIn != null && raytraceResultIn.typeOfHit == RayTraceResult.Type.BLOCK) {
+            BlockPos pos = raytraceResultIn.getBlockPos();
+            IBlockState state = this.world.getBlockState(pos);
+            if (com.teamytz.tgceaddon.entities.projectiles.BlockPenetration.isPenetrable(state)) {
+                // 树叶/藤蔓/蛛网：直接穿过去（不引爆）
+                return;
+            }
+            if (!this.world.isRemote && BlockPenetration.isGlass(state)
+                    && BlockPenetration.canBreakBlocks(this.shooter)) {
+                BlockPenetration.shatterGlass(this.world, pos);
+            }
+        }
         super.onHit(raytraceResultIn);
     }
     
@@ -137,6 +156,11 @@ public class BoltProjectile extends GenericProjectile {
             return;
         }
         this.tracerAttached = true;
+        // 0.94.2：首帧在弹丸位置补一次枪口闪光（光强 15、时长统一 4 tick）。
+        // 服务端无法生成该光源，只能由客户端在这里补，弹丸首帧位置≈炮口。
+        com.teamytz.tgceaddon.entities.EntityMuzzleLight.spawnFlash(
+                this.world, this.posX, this.posY, this.posZ, 15,
+                com.teamytz.tgceaddon.client.fx.TracerHelper.FLASH_TICKS);
         try {
             // 探测：只创建不挂载，确认 FX 定义能否产出粒子系统
             java.util.List<techguns.client.particle.TGParticleSystem> probe =

@@ -116,4 +116,18 @@ public final class TracerHelper {
             TGCEAddon.getLogger().error("[曳光] 光源生成失败", t);
         }
     }
+
+    /**
+     * 给科技枪的火焰弹丸（{@code FlamethrowerProjectile}）挂发光效果（0.94.2）。
+     *
+     * <p>科技枪的火焰弹本身没有光源，飞出去在黑夜里完全看不见轨迹。
+     * 这里在客户端给它挂一个短寿命的曳光系统 + 每 tick 一枚飞行光源。</p>
+     *
+     * <p>由于火焰弹不是我们的实体，无法覆写 onUpdate，改由
+     * {@link com.teamytz.tgceaddon.client.fx.FlameLightHandler} 在每帧 tick 时调用。</p>
+     */
+    public static void flameLight(World world, double x, double y, double z) {
+        light(world, x, y, z);
+    }
+
 }

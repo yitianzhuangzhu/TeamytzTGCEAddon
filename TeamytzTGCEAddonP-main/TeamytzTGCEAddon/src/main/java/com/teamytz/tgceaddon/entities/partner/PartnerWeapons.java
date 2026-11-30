@@ -168,10 +168,10 @@ public class PartnerWeapons {
         e.world.playSound(null, muzzle.x, muzzle.y, muzzle.z,
                 TGSounds.LMG_FIRE, SoundCategory.HOSTILE, 1.6F, 1.0F + e.world.rand.nextFloat() * 0.1F);
 
-        // 0.94.1：枪口闪光（动态光源）。只在客户端生成，光强 15、时长 4 tick
-        // —— 与爆弹枪 / M1 炮塔 / BMPT 完全一致的基准参数。
-        com.teamytz.tgceaddon.entities.EntityMuzzleLight.spawnFlash(
-                e.world, muzzle.x, muzzle.y, muzzle.z, 15, com.teamytz.tgceaddon.client.fx.TracerHelper.FLASH_TICKS);
+        // 0.94.2：枪口闪光**不能在服务端调** —— EntityMuzzleLight.spawnFlash 首行就是
+        // `if (world.isRemote == false) return null;`，而 tryFireGatling 整体跑在服务端，
+        // 所以 0.94.1 加的那次调用等于没加（这就是"无畏机炮没有光效"的原因）。
+        // 改由机炮弹丸在客户端首帧于自身位置打一次闪光（弹丸此时就在炮口附近）。
 
         this.gatlingCooldown = DreadnoughtRig.GATLING_INTERVAL;
         if (DreadnoughtRig.DEBUG_AIM && e.ticksExisted % 20 == 0) {
