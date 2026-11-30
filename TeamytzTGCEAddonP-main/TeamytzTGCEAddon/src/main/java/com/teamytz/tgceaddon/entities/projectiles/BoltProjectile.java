@@ -92,21 +92,41 @@ public class BoltProjectile extends GenericProjectile {
         super.onHit(raytraceResultIn);
     }
     
+    /** 曳光粒子系统是否已经附着过（每个弹丸只挂一次） */
+    private boolean tracerAttached = false;
+
     /**
-     * 曳光尾迹：**只在客户端**生成。
+     * 曳光尾迹：**在客户端首帧把整个粒子系统附着到本实体上**，只调一次。
      *
-     * <p>Techguns 的 FX 系统是纯客户端特效（TGFX.FXList 在客户端初始化时加载），
-     * 服务端调用没有意义。Streak 模式会把相邻 tick 的粒子用 prev/next 连成 ribbon，
-     * 所以这里每 tick 在弹丸当前位置撒一个点即可，连线由引擎完成。</p>
+     * <h3>为什么不能每 tick createFX</h3>
+     * <p>Streak 的 ribbon 是靠<b>同一个粒子系统内</b>相邻粒子的 {@code prev/next} 链连起来的
+     * （见 {@code TGParticleSystem} / {@code TGParticleStreak}）。
+     * 之前每 tick 调一次 {@code TGFX.createFX(world, name, x,y,z)} 会新建一个**只含 1 个粒子**的系统，
+     * 链永远连不起来 → 一个粒子都看不到。</p>
+     *
+     * <p>科技枪自己的火箭尾迹就是一次性附着：{@code RocketProjectile.createTrailFX()} 里
+     * {@code ClientProxy.get().createFXOnEntity("RocketLauncherExhaust", this)}。
+     * 附着后系统随实体移动，实体死亡（setDead）时系统一并消失。</p>
      */
+    private void attachTracerTrail() {
+        if (this.tracerAttached) {
+            return;
+        }
+        this.tracerAttached = true;
+        try {
+            techguns.client.ClientProxy.get().createFXOnEntity(TRACER_FX, this);
+        } catch (Throwable t) {
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().error("[曳光] 附着尾迹失败", t);
+        }
+    }
+
     @Override
     public void onUpdate() {
         super.onUpdate();
-        if (!this.world.isRemote || !this.tracerEnabled || this.isDead) {
-            return;
+        // 客户端首帧挂一次即可（父构造先跑、子类再改 tracerEnabled，所以不能放在构造里）
+        if (this.world.isRemote && this.tracerEnabled && !this.isDead) {
+            this.attachTracerTrail();
         }
-        techguns.client.particle.TGFX.createFX(this.world, TRACER_FX,
-                this.posX, this.posY, this.posZ, 0.0D, 0.0D, 0.0D);
     }
 
     protected void explode(double x, double y, double z) {
