@@ -1,0 +1,349 @@
+package com.teamytz.tgceaddon.util;
+
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.monster.EntityBlaze;
+import net.minecraft.entity.monster.EntityMagmaCube;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
+import net.minecraftforge.common.BiomeDictionary;
+
+/**
+ * 拟真温度系统（0.95.0）—— **单位：摄氏度 °C**。
+ *
+ * <h3>为什么改成摄氏度</h3>
+ * <p>旧的红外系统用的是抽象"热值"（玩家 100 / 导弹 70 / 诱饵 200，0~200 无量纲），
+ * 既无法和现实对照，也没法用于热成像仪这种需要"显示具体温度"的界面。
+ * 这里统一改成摄氏度，所有数值可直接对照现实文献。</p>
+ *
+ * <h3>红外制导为什么要看"相对环境的温差"而不是绝对温度</h3>
+ * <p>现实红外导引头测的是目标与背景的<b>辐射对比度</b>。人体 37°C 在 20°C 环境里
+ * 温差 17°C 就能被锁定；同样的 37°C 放在 45°C 的沙漠里则几乎隐身。
+ * 所以判定必须用 {@link #deltaAboveAmbient}，不能直接比绝对温度。</p>
+ *
+ * <h3>与光照亮度的类比</h3>
+ * <p>温度与光照都是"0~15 强度档位"可以表达的量。{@link #toBrightness} 把温差
+ * 映射成 0~15，与 {@code EntityMuzzleLight} 的光强档位是同一套语义，
+ * 热成像仪可直接复用光照的明暗映射。</p>
+ *
+ * <h3>数据来源</h3>
+ * <ul>
+ *   <li>岩浆 700~1200°C（硅酸盐熔体）→ 取 1100</li>
+ *   <li>木材火焰 600~900°C → 火方块取 800，火把取 750（火焰小）</li>
+ *   <li>人体核心 37°C、皮肤表面 33~35°C → 取 37</li>
+ *   <li>镁燃烧（热诱弹）2200°C，但受燃烧速率限制取 1500</li>
+ *   <li>火箭发动机尾焰 1200~1700°C → 取 1200</li>
+ *   <li>积雪 -10°C、冰 -5°C、水 20°C</li>
+ *   <li>对流层温度递减率 6.5°C/km → 折算到 MC 高度</li>
+ * </ul>
+ */
+public final class TemperatureSystem {
+
+    // ==================================================================
+    // 环境温度（按生物群系基准值）
+    // ==================================================================
+
+    /** 雪原 / 冰刺 */
+    public static final double AMBIENT_SNOW = -10.0D;
+    /** 针叶林 / 冷带 */
+    public static final double AMBIENT_TAIGA = 5.0D;
+    /** 森林 / 丘陵 */
+    public static final double AMBIENT_FOREST = 18.0D;
+    /** 平原 / 河流（基准） */
+    public static final double AMBIENT_PLAINS = 20.0D;
+    /** 丛林 / 沼泽 */
+    public static final double AMBIENT_JUNGLE = 30.0D;
+    /** 沙漠 / 恶地 */
+    public static final double AMBIENT_DESERT = 45.0D;
+    /** 下界 */
+    public static final double AMBIENT_NETHER = 60.0D;
+    /** 末地 */
+    public static final double AMBIENT_END = -20.0D;
+
+    /** 夜间降温幅度（无日照） */
+    public static final double NIGHT_DROP = 5.0D;
+    /** 每上升多少格降温 1°C（现实对流层递减 6.5°C/km，MC 一格按 1 米折算放大约 100 倍以可感知） */
+    public static final double ALTITUDE_CELLS_PER_DEGREE = 100.0D;
+
+    // ==================================================================
+    // 方块温度
+    // ==================================================================
+
+    /** 岩浆（源 / 流动） */
+    public static final double BLOCK_LAVA = 1100.0D;
+    /** 火方块 */
+    public static final double BLOCK_FIRE = 800.0D;
+    /** 荧石 */
+    public static final double BLOCK_GLOWSTONE = 850.0D;
+    /** 火把（火焰小，比火方块低） */
+    public static final double BLOCK_TORCH = 750.0D;
+    /** 末地烛 */
+    public static final double BLOCK_END_ROD = 400.0D;
+    /** 红石火把（发光但热辐射低） */
+    public static final double BLOCK_REDSTONE_TORCH = 550.0D;
+    /** 岩浆块（固体表面，远低于流体岩浆） */
+    public static final double BLOCK_MAGMA = 400.0D;
+    /** 熔炉（工作时） */
+    public static final double BLOCK_FURNACE_LIT = 600.0D;
+    /** 冰 */
+    public static final double BLOCK_ICE = -5.0D;
+    /** 浮冰 / 蓝冰 */
+    public static final double BLOCK_PACKED_ICE = -15.0D;
+    /** 雪块 / 雪层 */
+    public static final double BLOCK_SNOW = -10.0D;
+    /** 水 */
+    public static final double BLOCK_WATER = 20.0D;
+    /** 普通固体方块（石头/土/木等）—— 与地表同温 */
+    public static final double BLOCK_ORDINARY = 20.0D;
+
+    // ==================================================================
+    // 实体温度
+    // ==================================================================
+
+    /** 玩家（核心体温） */
+    public static final double ENTITY_PLAYER = 37.0D;
+    /** 普通生物（僵尸/骷髅/动物） */
+    public static final double ENTITY_MUNDANE = 36.0D;
+    /** 烈焰人 */
+    public static final double ENTITY_BLAZE = 500.0D;
+    /** 岩浆怪 */
+    public static final double ENTITY_MAGMA_CUBE = 300.0D;
+    /** 恶魂（体内高温） */
+    public static final double ENTITY_GHAST = 200.0D;
+    /** 末地水晶（能量体，游戏内无现实对应） */
+    public static final double ENTITY_END_CRYSTAL = 600.0D;
+    /** 火箭 / 导弹发动机尾焰 */
+    public static final double ENTITY_MISSILE_EXHAUST = 1200.0D;
+    /** 热诱弹（镁燃烧） */
+    public static final double ENTITY_FLARE = 1500.0D;
+    /** 火焰弹丸 */
+    public static final double ENTITY_FIRE_PROJECTILE = 900.0D;
+    /** 着火中的加成 */
+    public static final double BURNING_BONUS = 300.0D;
+
+    // ==================================================================
+    // 热成像映射（与光照亮度同构：0~15）
+    // ==================================================================
+
+    /** 映射到亮度档位时的温差上限（达到即满档 15） */
+    public static final double BRIGHTNESS_FULL_DELTA = 400.0D;
+
+    private TemperatureSystem() {
+    }
+
+    // ==================================================================
+    // 查询 API
+    // ==================================================================
+
+    /**
+     * 环境温度（°C）：生物群系基准 + 高度修正 + 昼夜修正。
+     *
+     * @param world 世界（下界/末地直接返回固定值）
+     * @param pos   位置
+     * @return 摄氏度
+     */
+    public static double ambient(World world, BlockPos pos) {
+        if (world == null || pos == null) {
+            return AMBIENT_PLAINS;
+        }
+        if (world.provider.getDimension() == -1) {
+            return AMBIENT_NETHER;
+        }
+        if (world.provider.getDimension() == 1) {
+            return AMBIENT_END;
+        }
+
+        double base;
+        Biome biome = world.getBiome(pos);
+        if (BiomeDictionary.hasType(biome, BiomeDictionary.Type.SNOWY)) {
+            base = AMBIENT_SNOW;
+        } else if (BiomeDictionary.hasType(biome, BiomeDictionary.Type.COLD)) {
+            base = AMBIENT_TAIGA;
+        } else if (BiomeDictionary.hasType(biome, BiomeDictionary.Type.HOT)
+                || BiomeDictionary.hasType(biome, BiomeDictionary.Type.SANDY)) {
+            base = AMBIENT_DESERT;
+        } else if (BiomeDictionary.hasType(biome, BiomeDictionary.Type.JUNGLE)
+                || BiomeDictionary.hasType(biome, BiomeDictionary.Type.SWAMP)) {
+            base = AMBIENT_JUNGLE;
+        } else if (BiomeDictionary.hasType(biome, BiomeDictionary.Type.FOREST)) {
+            base = AMBIENT_FOREST;
+        } else {
+            base = AMBIENT_PLAINS;
+        }
+
+        // 高度：每 ALTITUDE_CELLS_PER_DEGREE 格降 1°C（海平面 63 为基准）
+        base -= (pos.getY() - 63) / ALTITUDE_CELLS_PER_DEGREE;
+
+        // 昼夜：白天有日照，夜间降温
+        if (!world.isDaytime()) {
+            base -= NIGHT_DROP;
+        }
+        return base;
+    }
+
+    /** 环境温度（按实体所在位置） */
+    public static double ambientAt(Entity entity) {
+        if (entity == null) {
+            return AMBIENT_PLAINS;
+        }
+        return ambient(entity.world, new BlockPos(entity.posX, entity.posY, entity.posZ));
+    }
+
+    /**
+     * 方块温度（°C）。未特殊标记的方块取"与地表同温"，即该位置的 {@link #ambient}。
+     */
+    public static double block(World world, BlockPos pos) {
+        if (world == null || pos == null) {
+            return BLOCK_ORDINARY;
+        }
+        IBlockState state = world.getBlockState(pos);
+        if (state == null) {
+            return BLOCK_ORDINARY;
+        }
+        net.minecraft.block.Block b = state.getBlock();
+
+        if (b == Blocks.LAVA || b == Blocks.FLOWING_LAVA) {
+            return BLOCK_LAVA;
+        }
+        if (b == Blocks.FIRE) {
+            return BLOCK_FIRE;
+        }
+        if (b == Blocks.GLOWSTONE) {
+            return BLOCK_GLOWSTONE;
+        }
+        if (b == Blocks.TORCH) {
+            return BLOCK_TORCH;
+        }
+        if (b == Blocks.END_ROD) {
+            return BLOCK_END_ROD;
+        }
+        if (b == Blocks.REDSTONE_TORCH) {   // 1.12.2 红石火把是单方块 + LIT 属性，无独立 lit 方块
+            return BLOCK_REDSTONE_TORCH;
+        }
+        if (b == Blocks.MAGMA) {
+            return BLOCK_MAGMA;
+        }
+        if (b == Blocks.LIT_FURNACE) {
+            return BLOCK_FURNACE_LIT;
+        }
+        if (b == Blocks.ICE) {
+            return BLOCK_ICE;
+        }
+        if (b == Blocks.PACKED_ICE) {
+            return BLOCK_PACKED_ICE;
+        }
+        if (b == Blocks.SNOW || b == Blocks.SNOW_LAYER) {
+            return BLOCK_SNOW;
+        }
+
+        // 流体 / 普通固体：与地表同温
+        return ambient(world, pos);
+    }
+
+    /**
+     * 实体温度（°C）：按实体类型给基准值，再叠加状态修正。
+     *
+     * <p>状态修正：着火 +{@link #BURNING_BONUS}；加速飞行的玩家额外升温（体力产热）。</p>
+     */
+    public static double entity(Entity entity) {
+        if (entity == null) {
+            return ENTITY_MUNDANE;
+        }
+        double base;
+        if (entity instanceof EntityPlayer) {
+            base = ENTITY_PLAYER;
+            EntityPlayer p = (EntityPlayer) entity;
+            // 剧烈运动产热：冲刺 / 飞行加速时核心体温上浮
+            if (p.isSprinting()) {
+                base += 1.5D;
+            }
+            if (p.isElytraFlying()) {
+                base += 3.0D;
+            }
+        } else if (entity instanceof EntityBlaze) {
+            base = ENTITY_BLAZE;
+        } else if (entity instanceof EntityMagmaCube) {
+            base = ENTITY_MAGMA_CUBE;
+        } else if (entity instanceof net.minecraft.entity.monster.EntityGhast) {
+            base = ENTITY_GHAST;
+        } else if (entity instanceof EntityLivingBase) {
+            base = ENTITY_MUNDANE;
+        } else {
+            // 非生物实体默认按环境温度（它们本身不产热）
+            base = ambientAt(entity);
+        }
+
+        if (entity.isBurning()) {
+            base += BURNING_BONUS;
+        }
+        return base;
+    }
+
+    /**
+     * **相对环境的温差**（°C）—— 红外制导/热成像的判定量。
+     *
+     * <p>裸温差不代表可探测性：37°C 的人在 20°C 环境里温差 17°C 很显眼，
+     * 在 45°C 沙漠里则几乎淹没在背景中。</p>
+     */
+    public static double deltaAboveAmbient(double temperature, double ambient) {
+        return temperature - ambient;
+    }
+
+    /** 实体相对其所在环境的温差 */
+    public static double entityDelta(Entity entity) {
+        if (entity == null) {
+            return 0.0D;
+        }
+        return entity(entity) - ambientAt(entity);
+    }
+
+    /**
+     * 温差 → 热成像亮度档位（0~15，与光照等级同构）。
+     *
+     * <p>{@link #BRIGHTNESS_FULL_DELTA}（400°C）时达到满档 15；
+     * 温差 ≤ 0（比环境冷，如冰块）恒为 0。热成像仪可直接用这个值画灰度。</p>
+     */
+    public static int toBrightness(double delta) {
+        if (delta <= 0.0D) {
+            return 0;
+        }
+        double ratio = Math.min(1.0D, delta / BRIGHTNESS_FULL_DELTA);
+        return MathHelper.clamp((int) Math.round(ratio * 15.0D), 0, 15);
+    }
+
+    /** 温度格式化（热成像仪 / 调试 HUD 用） */
+    public static String format(double celsius) {
+        return String.format("%.1f°C", celsius);
+    }
+
+    /** 温差格式化（带符号，便于看出比环境热还是冷） */
+    public static String formatDelta(double delta) {
+        return String.format("%+.1f°C", delta);
+    }
+
+    /**
+     * 旧的抽象热值（0~200 无量纲）→ 摄氏度的粗映射，供迁移期兼容使用。
+     *
+     * <p>映射锚点：旧 100（玩家满热）= 37°C；旧 200（诱饵）= 1500°C；
+     * 旧 0 = 环境温度。分段线性，仅用于把已有配置值平滑迁到新单位。</p>
+     */
+    public static double fromLegacyHeat(float legacyHeat) {
+        if (legacyHeat <= 0.0F) {
+            return AMBIENT_PLAINS;
+        }
+        float h = Math.min(legacyHeat, 200.0F);
+        if (h <= 100.0F) {
+            // 0~100 → 20~37°C
+            return AMBIENT_PLAINS + (h / 100.0D) * (ENTITY_PLAYER - AMBIENT_PLAINS);
+        }
+        // 100~200 → 37~1500°C
+        double t = (h - 100.0D) / 100.0D;
+        return ENTITY_PLAYER + t * (ENTITY_FLARE - ENTITY_PLAYER);
+    }
+}
