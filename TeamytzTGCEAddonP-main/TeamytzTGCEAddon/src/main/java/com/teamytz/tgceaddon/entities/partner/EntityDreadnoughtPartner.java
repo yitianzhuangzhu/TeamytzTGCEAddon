@@ -99,6 +99,22 @@ public class EntityDreadnoughtPartner extends net.minecraft.entity.EntityCreatur
     public float aimPitch = 0.0F;
     public boolean flameActive = false;
 
+    // ==================== 渲染缓存（0.94.3，客户端专用）====================
+    //
+    // ⚠️ 这些字段必须放在**实体**上，不能放在 DreadnoughtModel 上。
+    // GeckoLib 的模型实例由渲染器持有、全类实体共用（DreadnoughtRenderer 里 new 一次），
+    // 把平滑量存在模型上会导致同屏多台机甲每帧互相覆盖 → 平滑失效、渲染抽搐。
+    // 炮塔族（EntityBaseTurret）一直是这个做法，这里对齐。
+
+    /** 平滑追踪 getBodyYaw() 的渲染角度（度） */
+    public float renderBodyYaw = 0.0F;
+    /** 平滑追踪上半身相对角（度） */
+    public float renderTorsoRel = 0.0F;
+    /** 平滑追踪 getAimPitch()（度） */
+    public float renderPitch = 0.0F;
+    /** 是否已完成首帧初始化（首帧直接对齐，不做平滑） */
+    public boolean renderInit = false;
+
     public EntityDreadnoughtPartner(World world) {
         super(world);
         this.setSize(1.8F, 4.2F);   // 0.67.1 收窄：2.6 宽在树林/门口容易卡住寻路
