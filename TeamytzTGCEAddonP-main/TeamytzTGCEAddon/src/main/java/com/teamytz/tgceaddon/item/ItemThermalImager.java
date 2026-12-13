@@ -29,6 +29,9 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 public class ItemThermalImager extends Item implements IBauble {
 
     public ItemThermalImager(String name) {
+        // 必须显式 setRegistryName：registerItem 不会自动命名，缺了会在注册时抛
+        // NullPointerException: Can't use a null-name for the registry（0.96.0 启动崩溃的根因）
+        this.setRegistryName(new net.minecraft.util.ResourceLocation(TGCEAddon.MODID, name));
         this.setUnlocalizedName(TGCEAddon.MODID + "." + name);
         this.setMaxStackSize(1);
         this.setCreativeTab(com.teamytz.tgceaddon.init.ModCreativeTabs.TAB_TGCEADDON);
