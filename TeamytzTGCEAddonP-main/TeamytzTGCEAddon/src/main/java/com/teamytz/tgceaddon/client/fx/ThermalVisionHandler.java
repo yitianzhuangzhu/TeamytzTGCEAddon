@@ -90,6 +90,16 @@ public final class ThermalVisionHandler {
             return;
         }
 
+        // 0.97.0：**优先走全屏灰度后处理着色器** —— 把整个画面按亮度重绘成灰度色阶，
+        // 玩家看不出材质颜色（石头/草/水都只是不同明暗的灰），这才是真正的热成像视觉。
+        // 着色器不可用时（OptiFine core profile / 编译失败）自动降级为下面的压暗罩。
+        int dw = mc.displayWidth;
+        int dh = mc.displayHeight;
+        if (HeatVisionShader.renderPostProcess(dw, dh)) {
+            return;
+        }
+
+        // ===== 降级路径：冷色压暗罩 =====
         GlStateManager.disableTexture2D();
         GlStateManager.enableBlend();
         GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
