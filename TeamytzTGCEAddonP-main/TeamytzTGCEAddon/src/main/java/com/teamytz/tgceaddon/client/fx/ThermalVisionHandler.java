@@ -53,6 +53,9 @@ public final class ThermalVisionHandler {
     private static final float OVERLAY_A = 0.82F;
 
     /** 热源光斑基础尺寸（格）与随亮度放大的上限 */
+    /** 径向渐变光斑贴图（0.98.2 新增，由 tools 脚本生成的纯白→透明圆斑） */
+    private static final net.minecraft.util.ResourceLocation GLOW_TEX =
+            new net.minecraft.util.ResourceLocation(TGCEAddon.MODID, "textures/fx/glow.png");
     private static final float GLOW_BASE_SIZE = 0.8F;
     private static final float GLOW_MAX_SIZE = 2.0F;
 
@@ -166,13 +169,11 @@ public final class ThermalVisionHandler {
             }
             targets.add((EntityLivingBase) e);
         }
-        if (targets.isEmpty()) {
-            return;
-        }
-
         GlStateManager.pushMatrix();
         try {
-            GlStateManager.disableTexture2D();
+            // 0.98.2：光斑用径向渐变纹理，必须启用纹理并绑定 glow.png
+            GlStateManager.enableTexture2D();
+            Minecraft.getMinecraft().getTextureManager().bindTexture(GLOW_TEX);
             GlStateManager.enableBlend();
             // ADDITIVE：叠加后自然发光
             GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
@@ -210,18 +211,14 @@ public final class ThermalVisionHandler {
 
                 Tessellator tessellator = Tessellator.getInstance();
                 BufferBuilder buf = tessellator.getBuffer();
-                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+                // 0.98.2：用**径向渐变纹理**画光斑（纯色 quad 会变成白方块）
+                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
                 float half = size * 0.5F;
-                // 灰度白热：温度越高越白（三层叠画增强中心）
-                for (int layer = 0; layer < 2; layer++) {
-                    float s = half * (layer == 0 ? 1.0F : 0.55F);
-                    float a = alpha * (layer == 0 ? 0.55F : 1.0F);
-                    float c = ratio;
-                    buf.pos(-s, -s, 0).color(c, c, c, a).endVertex();
-                    buf.pos(s, -s, 0).color(c, c, c, a).endVertex();
-                    buf.pos(s, s, 0).color(c, c, c, a).endVertex();
-                    buf.pos(-s, s, 0).color(c, c, c, a).endVertex();
-                }
+                float c = 0.45F + 0.55F * ratio;
+                buf.pos(-half, -half, 0).tex(0.0F, 1.0F).color(c, c, c, alpha).endVertex();
+                buf.pos(half, -half, 0).tex(1.0F, 1.0F).color(c, c, c, alpha).endVertex();
+                buf.pos(half, half, 0).tex(1.0F, 0.0F).color(c, c, c, alpha).endVertex();
+                buf.pos(-half, half, 0).tex(0.0F, 0.0F).color(c, c, c, alpha).endVertex();
                 tessellator.draw();
                 GlStateManager.popMatrix();
             }
@@ -266,17 +263,14 @@ public final class ThermalVisionHandler {
 
                         Tessellator bts = Tessellator.getInstance();
                         BufferBuilder bbuf = bts.getBuffer();
-                        bbuf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-                        float bh = bsize * 0.5F;
-                        for (int layer = 0; layer < 2; layer++) {
-                            float s = bh * (layer == 0 ? 1.0F : 0.5F);
-                            float a = balpha * (layer == 0 ? 0.5F : 1.0F);
-                            float c = 0.7F + 0.3F * bratio;
-                            bbuf.pos(-s, -s, 0).color(c, c, c, a).endVertex();
-                            bbuf.pos(s, -s, 0).color(c, c, c, a).endVertex();
-                            bbuf.pos(s, s, 0).color(c, c, c, a).endVertex();
-                            bbuf.pos(-s, s, 0).color(c, c, c, a).endVertex();
-                        }
+                        // 0.98.2：径向渐变纹理，尺寸放大到覆盖方块周围（不是方块本身）
+                        bbuf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+                        float bh = bsize * 0.75F;
+                        float bc = 0.55F + 0.45F * bratio;
+                        bbuf.pos(-bh, -bh, 0).tex(0.0F, 1.0F).color(bc, bc, bc, balpha).endVertex();
+                        bbuf.pos(bh, -bh, 0).tex(1.0F, 1.0F).color(bc, bc, bc, balpha).endVertex();
+                        bbuf.pos(bh, bh, 0).tex(1.0F, 0.0F).color(bc, bc, bc, balpha).endVertex();
+                        bbuf.pos(-bh, bh, 0).tex(0.0F, 0.0F).color(bc, bc, bc, balpha).endVertex();
                         bts.draw();
                         GlStateManager.popMatrix();
                     }
