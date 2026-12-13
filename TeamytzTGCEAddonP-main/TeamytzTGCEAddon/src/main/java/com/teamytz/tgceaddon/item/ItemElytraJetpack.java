@@ -103,6 +103,15 @@ public class ItemElytraJetpack extends Item implements ITGSpecialSlot {
         return ACTIVE.containsKey(player);
     }
 
+    /**
+     * 玩家是否正在**动力加速**中（0.95.1，供温度系统查询）。
+     *
+     * <p>动力段时背包喷口温度可达 1000°C 量级，是红外制导的强热源。</p>
+     */
+    public static boolean isBoosting(EntityPlayer player) {
+        return player != null && BOOSTING.getOrDefault(player, false);
+    }
+
     /** 设置/清除加速状态(由 BoostStateMessage 在服务端调用) */
     public static void setBoosting(EntityPlayer player, boolean boosting) {
         if (boosting) {

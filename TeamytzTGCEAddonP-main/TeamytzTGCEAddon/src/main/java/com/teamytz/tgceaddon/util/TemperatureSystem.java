@@ -64,8 +64,8 @@ public final class TemperatureSystem {
     /** 下界 */
     public static final double AMBIENT_NETHER = 60.0D;
     /** 末地 */
-    public static final double AMBIENT_END = -20.0D;
-
+    /** 末地（0.95.1：用户指定 20°C，不再按"虚空极寒"处理） */
+    public static final double AMBIENT_END = 20.0D;
     /** 夜间降温幅度（无日照） */
     public static final double NIGHT_DROP = 5.0D;
     /** 每上升多少格降温 1°C（现实对流层递减 6.5°C/km，MC 一格按 1 米折算放大约 100 倍以可感知） */
@@ -86,8 +86,8 @@ public final class TemperatureSystem {
     /** 末地烛 */
     public static final double BLOCK_END_ROD = 400.0D;
     /** 红石火把（发光但热辐射低） */
-    public static final double BLOCK_REDSTONE_TORCH = 550.0D;
-    /** 岩浆块（固体表面，远低于流体岩浆） */
+    /** 红石火把（0.95.1：用户指定 200°C —— 比火把低得多，等效弱热源） */
+    public static final double BLOCK_REDSTONE_TORCH = 200.0D;
     public static final double BLOCK_MAGMA = 400.0D;
     /** 熔炉（工作时） */
     public static final double BLOCK_FURNACE_LIT = 600.0D;
@@ -124,6 +124,18 @@ public final class TemperatureSystem {
     public static final double ENTITY_FLARE = 1500.0D;
     /** 火焰弹丸 */
     public static final double ENTITY_FIRE_PROJECTILE = 900.0D;
+    // ===== 机械单位 / 装备（0.95.1 新增）=====
+
+    /** 炮塔（电子设备 + 连续射击的枪管与伺服，外壳温度） */
+    public static final double ENTITY_TURRET = 85.0D;
+    /** 无畏机甲（大型动力炉 + 液压系统） */
+    public static final double ENTITY_DREADNOUGHT = 180.0D;
+    /** 科技枪武装直升机（涡轴发动机排气段） */
+    public static final double ENTITY_HELICOPTER = 500.0D;
+    /** 玩家佩戴喷气背包滑翔中（无动力，仅背包外壳散热）：37 + 5 */
+    public static final double PLAYER_JETPACK_GLIDE_BONUS = 5.0D;
+    /** 玩家动力加速中（尾焰包裹，整机被高温气流包住）：37 + 763 ≈ 800 */
+    public static final double PLAYER_JETPACK_BOOST_BONUS = 763.0D;
     /** 着火中的加成 */
     public static final double BURNING_BONUS = 300.0D;
 
@@ -137,6 +149,13 @@ public final class TemperatureSystem {
     private TemperatureSystem() {
     }
 
+    /** 科技枪武装直升机的类名（用字符串匹配，避免对 techguns NPC 包硬依赖） */
+    private static final String HELICOPTER_CLASS = "techguns.entities.npcs.AttackHelicopter";
+
+    /** 是否为科技枪的武装直升机（0.95.1） */
+    private static boolean isTechgunsHelicopter(Entity entity) {
+        return entity != null && HELICOPTER_CLASS.equals(entity.getClass().getName());
+    }
     // ==================================================================
     // 查询 API
     // ==================================================================
@@ -266,6 +285,26 @@ public final class TemperatureSystem {
             if (p.isElytraFlying()) {
                 base += 3.0D;
             }
+            // 0.95.1：**喷气背包**是强热源，分两档 ——
+            //   滑翔（无动力）：仅背包外壳散热 → +5°C
+            //   动力加速：尾焰把整个人包在高温气流里 → +763°C（≈800°C），
+            //             这正是红外制导在玩家加速时更容易锁定他的物理依据。
+            if (com.teamytz.tgceaddon.item.ItemElytraJetpack.isActive(p)) {
+                if (com.teamytz.tgceaddon.item.ItemElytraJetpack.isBoosting(p)) {
+                    base += PLAYER_JETPACK_BOOST_BONUS;
+                } else {
+                    base += PLAYER_JETPACK_GLIDE_BONUS;
+                }
+            }
+        } else if (entity instanceof com.teamytz.tgceaddon.entities.EntityBaseTurret) {
+            // 0.95.1：炮塔是机械单位（电子设备 + 伺服 + 枪管），不是生物 36°C
+            base = ENTITY_TURRET;
+        } else if (entity instanceof com.teamytz.tgceaddon.entities.partner.EntityDreadnoughtPartner) {
+            // 0.95.1：无畏机甲（动力炉 + 液压）
+            base = ENTITY_DREADNOUGHT;
+        } else if (isTechgunsHelicopter(entity)) {
+            // 0.95.1：科技枪武装直升机（涡轴发动机排气）
+            base = ENTITY_HELICOPTER;
         } else if (entity instanceof EntityBlaze) {
             base = ENTITY_BLAZE;
         } else if (entity instanceof EntityMagmaCube) {
