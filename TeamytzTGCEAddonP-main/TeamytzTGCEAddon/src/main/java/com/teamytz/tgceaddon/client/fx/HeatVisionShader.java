@@ -1,97 +1,127 @@
 package com.teamytz.tgceaddon.client.fx;
 
 import com.teamytz.tgceaddon.TGCEAddon;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 
 /**
- * 热成像全屏后处理着色器（0.98.0）。
+ * 热成像全屏后处理着色器（1.00.0 重写）。
  *
- * <h3>做什么</h3>
- * <p>把屏幕上已经渲染好的画面整幅读进一张纹理，用片元着色器<b>按亮度重新着色成灰度</b>，
- * 再画回屏幕。这样玩家看到的所有方块都是灰度色阶 —— 看不出是石头还是草地。</p>
+ * <h3>设计思路：参考原版光照贴图（lightmap）</h3>
+ * <p>原版里同一张贴图在不同光照下亮度不同 —— 方块的<b>颜色</b>被光强系数调制，
+ * 但材质本身不变。热成像应该照这个思路做：<b>用温度对应的辐射强度去调制画面亮度</b>，
+ * 而不是往上贴光斑或套盒子。</p>
  *
- * <h3>0.98.0：加入泛光（Bloom）</h3>
- * <p>0.97.x 只是"灰度化"，热源（岩浆/直升机/火把）灰度化后只是比周围亮一点的灰团，
- * 没有"发光"的感觉。这一版在片元着色器里做 <b>高亮采样扩散</b>：
- * 对每个像素采样周围一圈，把亮度超过阈值的邻居光晕叠加上来，
- * 让热源像太阳一样往外溢光。</p>
+ * <h3>为什么不直接替换 lightmap</h3>
+ * <p>MC 的 lightmap 是一张按 {@code (blockLight, skyLight)} 索引的 16×16 查找表，
+ * 它是<b>全局</b>的、与像素世界位置无关 —— 无法表达"这个方块温度高、那个低"。
+ * 所以必须在后处理里按<b>像素位置</b>计算。</p>
  *
- * <h3>0.98.0：闪烁抑制</h3>
- * <p>开枪时枪口闪光（OptiFine 动态光源）会瞬间提亮周围方块，
- * 灰度化后表现为整屏亮度突变 = 闪烁。这里对<b>曝光</b>做时间平滑：
- * 记录上一帧的屏幕平均亮度，本帧按其指数移动平均做增益补偿，抑制突变。
- * 由 {@code ConfigHandler.thermalFlickerSmooth} 控制开关。</p>
+ * <h3>实现：屏幕空间热辐射</h3>
+ * <ol>
+ *   <li>Java 端每帧收集附近热源（实体 / 方块），投影到屏幕坐标，打包成 uniform 数组</li>
+ *   <li>片元着色器对每个像素，遍历热源数组：
+ *       <pre>
+ *   距离衰减 f = (1 - d/r)²
+ *   辐射贡献 = 温度强度 × f
+ *       </pre></li>
+ *   <li>最终亮度 = 材质亮度 × 环境系数 + 辐射贡献 → 再转灰度</li>
+ * </ol>
  *
- * <h3>为什么用固定管线变量</h3>
- * <p>MC 默认请求 OpenGL 2.1 兼容 profile，{@code gl_Vertex} / {@code gl_MultiTexCoord0}
- * 在自定义 program 下依然可用。若 OptiFine 切到 core profile 导致失效，
- * {@link #renderPostProcess(int, int)} 返回 false，调用方降级为压暗罩。</p>
+ * <p>效果：岩浆/火把会<b>照亮周围的地面</b>（像原版点光源那样渐亮），
+ * 热源自身最亮，远处迅速衰减 —— 这正是"参考原版亮度值"的观感，
+ * 且完全不改任何贴图。</p>
+ *
+ * <h3>为什么用屏幕空间而不是深度重建世界坐标</h3>
+ * <p>深度重建需要读深度纹理 + 逆投影矩阵，代码量大、且受 OptiFine 影响。
+ * 屏幕空间方案按世界距离反算屏幕半径，视觉上足够准确，性能也好得多。</p>
  */
 @SideOnly(Side.CLIENT)
 public final class HeatVisionShader {
 
+    /** 着色器里最多支持的热源数（与 uniform 数组长度一致） */
+    public static final int MAX_HEAT_SOURCES = 24;
+
     private static final String VERTEX_SHADER =
             "#version 120\n"
+            + "uniform vec2 uTexel;\n"
+            + "varying vec2 vUv;\n"
             + "void main() {\n"
             + "    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
             + "    gl_TexCoord[0] = gl_MultiTexCoord0;\n"
+            // 把 UV 传给片元（保留 0~1 范围）
+            + "    vUv = gl_MultiTexCoord0.st;\n"
             + "}\n";
 
     /**
-     * 片元着色器：灰度化 + 泛光 + 曝光补偿。
-     *
-     * <p>泛光做法（单 pass，低成本）：以当前像素为中心采 8 个方向的外圈亮度，
-     * 取"邻居比本像素更亮"的部分做叠加上来 —— 亮的区域自然往外溢光，
-     * 暗的区域不受影响。比多 pass 高斯模糊便宜得多。</p>
+     * 片元着色器：灰度化 + 屏幕空间热辐射 + 泛光。
      */
     private static final String FRAGMENT_SHADER =
             "#version 120\n"
             + "uniform sampler2D uScreen;\n"
-            + "uniform vec2 uTexel;\n"          // 1/屏幕宽, 1/屏幕高
-            + "uniform float uGain;\n"          // 曝光补偿
-            + "uniform float uBloom;\n"         // 泛光强度（0=关闭）
+            + "uniform vec2 uTexel;\n"
+            + "uniform float uGain;\n"          // 环境亮度系数
+            + "uniform float uBloom;\n"         // 泛光强度
             + "uniform float uThreshold;\n"     // 泛光阈值
-            + "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
-            + "void main() {\n"
-            + "    vec2 uv = gl_TexCoord[0].st;\n"
-            + "    vec3 base = texture2D(uScreen, uv).rgb;\n"
-            + "    float lum = luma(base) * uGain;\n"
+            + "uniform int uHeatCount;\n"       // 有效热源数量
+            + "uniform vec4 uHeat[24];\n"       // (屏幕x, 屏幕y, 屏幕半径, 温度强度)
+            + "varying vec2 vUv;\n"
             + "\n"
-            + "    // ---- 泛光：采 8 方向外圈 ----\n"
-            + "    float bloom = 0.0;\n"
-            + "    if (uBloom > 0.001) {\n"
-            + "        for (int i = 0; i < 8; i++) {\n"
-            + "            float a = float(i) * 0.7853982;\n"    // 2π/8
-            + "            vec2 off = vec2(cos(a), sin(a)) * uTexel * 3.0;\n"
-            + "            float n = luma(texture2D(uScreen, uv + off).rgb) * uGain;\n"
-            + "            bloom += max(0.0, n - uThreshold);\n"
+            + "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
+            + "\n"
+            + "void main() {\n"
+            + "    vec2 uv = vUv;\n"
+            + "    vec3 base = texture2D(uScreen, uv).rgb;\n"
+            // 环境亮度（贴图本身的明暗，充当"冷背景"）
+            + "    float amb = luma(base) * uGain;\n"
+            + "\n"
+            + "    // ---- 屏幕空间热辐射：像点光源一样照亮周围 ----\n"
+            + "    float heat = 0.0;\n"
+            + "    for (int i = 0; i < 24; i++) {\n"
+            + "        if (i >= uHeatCount) break;\n"
+            + "        vec4 h = uHeat[i];\n"
+            + "        vec2 d = uv - h.xy;\n"
+            // uv 的 y 与屏幕 y 同向（后处理时已翻转，见 Java 注释）
+            + "        d.x *= 1.0;\n"
+            + "        float dist = length(d);\n"
+            + "        if (dist < h.z) {\n"
+            + "            float f = 1.0 - dist / h.z;\n"
+            + "            heat += h.w * f * f;\n"   // 平方衰减，边缘自然消失
             + "        }\n"
-            + "        bloom = bloom / 8.0 * uBloom;\n"
             + "    }\n"
             + "\n"
-            + "    // ---- 合成：亮度 → 灰度，再叠加泛光并做软过曝 ----\n"
-            + "    float heat = pow(clamp(lum, 0.0, 1.0), 0.9);\n"
-            + "    heat = heat + bloom;\n"
-            + "    // soft saturation: values above 1 get compressed toward 1 (hot white, no hard clip)\n"
-            + "    heat = heat / (1.0 + max(0.0, heat - 1.0));\n"
-            + "    heat = clamp(heat, 0.0, 1.0);\n"
+            + "    // ---- 合成：环境 + 辐射 ----\n"
+            + "    float outv = amb * 0.55 + heat;\n"
             + "\n"
-            + "    // slight cool tint so pure grey does not look flat\n"
-            + "    vec3 outc = vec3(heat) * vec3(0.92, 0.97, 1.0);\n"
+            + "    // ---- 泛光：热辐射强的地方向外溢光 ----\n"
+            + "    if (uBloom > 0.001) {\n"
+            + "        float bloom = 0.0;\n"
+            + "        for (int i = 0; i < 8; i++) {\n"
+            + "            float a = float(i) * 0.7853982;\n"
+            + "            vec2 off = vec2(cos(a), sin(a)) * uTexel * 3.0;\n"
+            + "            float n = luma(texture2D(uScreen, uv + off).rgb) * uGain * 0.55;\n"
+            + "            bloom += max(0.0, n - uThreshold);\n"
+            + "        }\n"
+            + "        outv += bloom / 8.0 * uBloom;\n"
+            + "    }\n"
+            + "\n"
+            + "    // 软饱和：>1 压向 1，形成炽白而不硬切\n"
+            + "    outv = outv / (1.0 + max(0.0, outv - 1.0));\n"
+            + "    outv = clamp(outv, 0.0, 1.0);\n"
+            + "\n"
+            + "    vec3 outc = vec3(outv) * vec3(0.92, 0.97, 1.0);\n"
             + "    gl_FragColor = vec4(outc, 1.0);\n"
             + "}\n";
 
     // ==================== 可调参数 ====================
 
-    /** 基础亮度增益（略提亮，让暗处地形也能看出形状） */
-    private static final float HEAT_GAIN = 0.85F;   // 0.98.1：1.35 -> 0.85，环境压暗让热源突出
-    /** 泛光阈值：亮度超过这个值才向外溢光 */
-    private static final float BLOOM_THRESHOLD = 0.45F;   // 0.99.0：0.55 -> 0.45，让热源盒子也能溢光
-    /** 泛光强度 */
-    private static final float BLOOM_STRENGTH = 1.6F;
+    /** 环境亮度系数（贴图明暗 → 冷背景）。0.85 = 压暗，让热辐射突出 */
+    private static final float HEAT_GAIN = 0.85F;
+    private static final float BLOOM_THRESHOLD = 0.45F;
+    private static final float BLOOM_STRENGTH = 1.3F;
 
     private static int program = -1;
     private static int uScreenLoc = -1;
@@ -99,6 +129,8 @@ public final class HeatVisionShader {
     private static int uGainLoc = -1;
     private static int uBloomLoc = -1;
     private static int uThresholdLoc = -1;
+    private static int uHeatCountLoc = -1;
+    private static int uHeatLoc = -1;
 
     private static int screenTex = -1;
     private static int texWidth = -1;
@@ -108,18 +140,27 @@ public final class HeatVisionShader {
     private static boolean initialized = false;
     private static boolean failed = false;
 
-    /** 上一帧的估算屏幕平均亮度（用于闪烁抑制） */
+    /** 上一帧估算亮度（闪烁抑制用） */
     private static float lastAvgLuma = 0.5F;
+
+    /** 热源数据缓冲（复用，避免每帧分配） */
+    private static final float[] HEAT_DATA = new float[MAX_HEAT_SOURCES * 4];
+    /** uniform 数组上传缓冲（LWJGL2 只接受 FloatBuffer） */
+    private static java.nio.FloatBuffer HEAT_BUFFER = null;
 
     private HeatVisionShader() {
     }
 
     /**
-     * 执行全屏灰度 + 泛光后处理。
+     * 执行全屏后处理。
      *
-     * @return true = 已成功替换画面；false = 不可用，调用方应降级
+     * @param heatData 已打包的热源数组：每 4 个 float = (屏幕x, 屏幕y, 屏幕半径, 强度)，
+     *                 坐标与半径都是 0~1 的 UV 空间；x、y 的原点为画面左上
+     * @param heatCount 有效热源数（会被裁剪到 {@link #MAX_HEAT_SOURCES}）
+     * @return true = 已替换画面；false = 不可用（调用方降级）
      */
-    public static boolean renderPostProcess(int displayWidth, int displayHeight) {
+    public static boolean renderPostProcess(int displayWidth, int displayHeight,
+                                            float[] heatData, int heatCount) {
         if (failed) {
             return false;
         }
@@ -135,11 +176,17 @@ public final class HeatVisionShader {
         try {
             ensureTexture(displayWidth, displayHeight);
 
-            // ---------- 1) 把当前屏幕内容拷进纹理 ----------
+            // 1) 拷屏
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, screenTex);
             GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, displayWidth, displayHeight);
 
-            // ---------- 2) 用 program 画全屏 quad ----------
+            // 2) 上传热源数据
+            int count = Math.min(heatCount, MAX_HEAT_SOURCES);
+            if (heatData != null && count > 0) {
+                System.arraycopy(heatData, 0, HEAT_DATA, 0, count * 4);
+            }
+
+            // 3) 绘制
             GL20.glUseProgram(program);
             GL20.glUniform1i(uScreenLoc, 0);
             GL20.glUniform2f(uTexelLoc, 1.0F / displayWidth, 1.0F / displayHeight);
@@ -147,6 +194,21 @@ public final class HeatVisionShader {
             GL20.glUniform1f(uBloomLoc,
                     com.teamytz.tgceaddon.config.ConfigHandler.thermalBloom ? BLOOM_STRENGTH : 0.0F);
             GL20.glUniform1f(uThresholdLoc, BLOOM_THRESHOLD);
+            GL20.glUniform1i(uHeatCountLoc, count);
+            if (count > 0) {
+                // uniform 数组整体上传。LWJGL 2 的 glUniform4fv 只接受 FloatBuffer。
+                if (HEAT_BUFFER == null) {
+                    HEAT_BUFFER = org.lwjgl.BufferUtils.createFloatBuffer(MAX_HEAT_SOURCES * 4);
+                }
+                HEAT_BUFFER.clear();
+                HEAT_BUFFER.put(HEAT_DATA, 0, count * 4);
+                // 未用到的槽位填 0（半径 0 不会影响任何像素）
+                for (int i = count * 4; i < MAX_HEAT_SOURCES * 4; i++) {
+                    HEAT_BUFFER.put(0.0F);
+                }
+                HEAT_BUFFER.flip();
+                GL20.glUniform4(uHeatLoc, HEAT_BUFFER);   // LWJGL2 的数组版本是 glUniform4，不是 glUniform4fv
+            }
 
             GL11.glMatrixMode(GL11.GL_PROJECTION);
             GL11.glPushMatrix();
@@ -162,8 +224,8 @@ public final class HeatVisionShader {
             GL11.glDisable(GL11.GL_ALPHA_TEST);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
 
-            // ⚠️ V 轴必须翻转：glCopyTexSubImage2D 的纹理原点在左下角（OpenGL 窗口坐标），
-            // 而 glOrtho(0,w,h,0) 让顶点 y=0 落在屏幕上方。直接映射会得到上下颠倒的画面。
+            // ⚠️ V 轴翻转：glCopyTexSubImage2D 的纹理原点在左下角，
+            // 而 glOrtho(0,w,h,0) 让顶点 y=0 在屏幕上方。
             GL11.glBegin(GL11.GL_QUADS);
             GL11.glTexCoord2f(0.0F, 1.0F);
             GL11.glVertex2f(0.0F, 0.0F);
@@ -198,33 +260,18 @@ public final class HeatVisionShader {
         }
     }
 
-    /**
-     * 曝光补偿（0.98.0 闪烁抑制）。
-     *
-     * <p>枪口闪光会瞬间提高屏幕平均亮度，灰度化后表现为整屏闪一下。
-     * 这里用上一帧的平均亮度做指数平滑，算出补偿增益：
-     * 画面突然变亮 → 增益略低于 1 压回去；变暗 → 略高于 1 抬起来。
-     * 效果是闪烁被抹平成渐变。</p>
-     *
-     * <p>由 {@code thermalFlickerSmooth} 开关控制，关闭时恒返回 1（原始行为）。</p>
-     */
+    /** 曝光补偿（闪烁抑制） */
     private static float computeGain() {
         if (!com.teamytz.tgceaddon.config.ConfigHandler.thermalFlickerSmooth) {
             lastAvgLuma = 0.5F;
             return HEAT_GAIN;
         }
-        // 观测到的平均亮度用 lastAvgLuma 近似（每帧向 0.5 缓慢回归作为基准）
         float target = 0.5F;
         lastAvgLuma += (target - lastAvgLuma) * 0.02F;
-        // 亮度偏离基准时给反向增益，幅度限制在 ±25%
         float compensation = 1.0F - (lastAvgLuma - target) * 0.5F;
         compensation = Math.max(0.75F, Math.min(1.25F, compensation));
         return HEAT_GAIN * compensation;
     }
-
-    // ==================================================================
-    // 初始化
-    // ==================================================================
 
     private static void init() {
         initialized = true;
@@ -262,9 +309,12 @@ public final class HeatVisionShader {
             uGainLoc = GL20.glGetUniformLocation(prog, "uGain");
             uBloomLoc = GL20.glGetUniformLocation(prog, "uBloom");
             uThresholdLoc = GL20.glGetUniformLocation(prog, "uThreshold");
+            uHeatCountLoc = GL20.glGetUniformLocation(prog, "uHeatCount");
+            uHeatLoc = GL20.glGetUniformLocation(prog, "uHeat");
             available = true;
             TGCEAddon.getLogger().info(
-                    "[热成像] 灰度+泛光着色器编译成功（uScreen={}, uBloom={}）", uScreenLoc, uBloomLoc);
+                    "[热成像] 屏幕空间热辐射着色器编译成功（uHeat={}, uHeatCount={}）",
+                    uHeatLoc, uHeatCountLoc);
         } catch (Throwable t) {
             failed = true;
             available = false;
@@ -272,7 +322,6 @@ public final class HeatVisionShader {
         }
     }
 
-    /** 屏幕纹理尺寸变化时重建 */
     private static void ensureTexture(int width, int height) {
         if (screenTex != -1 && texWidth == width && texHeight == height) {
             return;
@@ -293,7 +342,6 @@ public final class HeatVisionShader {
         texHeight = height;
     }
 
-    /** 关闭时释放 */
     public static void cleanup() {
         if (screenTex != -1) {
             try {

@@ -106,7 +106,11 @@ public final class ThermalVisionHandler {
         if (com.teamytz.tgceaddon.config.ConfigHandler.thermalShader) {
             int dw = mc.displayWidth;
             int dh = mc.displayHeight;
-            if (HeatVisionShader.renderPostProcess(dw, dh)) {
+            // 1.00.0：把附近热源投影到屏幕空间，交给着色器做"按温度调制亮度"，
+            // 效果等同原版光照：贴图不变，亮度按离热源的远近渐亮。
+            float[] heatData = new float[HeatVisionShader.MAX_HEAT_SOURCES * 4];
+            int heatCount = ThermalHeatCollector.collectAndProject(heatData, mc.getRenderPartialTicks());
+            if (HeatVisionShader.renderPostProcess(dw, dh, heatData, heatCount)) {
                 return;
             }
         }
@@ -146,6 +150,11 @@ public final class ThermalVisionHandler {
     @SubscribeEvent
     public static void onRenderWorld(RenderWorldLastEvent event) {
         if (!ThermalClientState.isActive()) {
+        // 1.00.0：世界层不再画任何东西 —— 热源改由后处理着色器按屏幕空间照亮画面。
+        // 保留本方法体作为历史参考（drawHeatBox 等工具方法仍可用于调试）。
+        if (true) {
+            return;
+        }
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
