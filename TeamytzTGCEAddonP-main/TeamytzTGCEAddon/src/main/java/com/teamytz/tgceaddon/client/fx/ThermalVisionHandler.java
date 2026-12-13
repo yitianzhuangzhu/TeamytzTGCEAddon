@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
@@ -52,13 +53,9 @@ public final class ThermalVisionHandler {
     private static final float OVERLAY_B = 0.10F;
     private static final float OVERLAY_A = 0.82F;
 
-    /** 热源光斑基础尺寸（格）与随亮度放大的上限 */
-    /** 径向渐变光斑贴图（0.98.2 新增，由 tools 脚本生成的纯白→透明圆斑） */
-    private static final net.minecraft.util.ResourceLocation GLOW_TEX =
-            new net.minecraft.util.ResourceLocation(TGCEAddon.MODID, "textures/fx/glow.png");
-    /** 光斑基础/最大尺寸（格）。1.00.2：0.8/2.0 -> 1.6/5.0 —— 热源要"糊开"成太阳状而不是小点 */
-    private static final float GLOW_BASE_SIZE = 1.6F;
-    private static final float GLOW_MAX_SIZE = 5.0F;
+    // 1.00.3：不再使用 billboard 光斑（近处透视放大会互相重叠糊成一片），
+    // 改为画纯白不透明实体盒，见 drawSolidBox()。glow.png 保留不用，以后若需要光晕可恢复。
+
     /** 实体探测半径（格）。0.98.1：32 -> 64 —— 直升机常在远处出现，32 格内看不到它的光斑 */
     private static final double MAX_RANGE = 64.0D;
 
@@ -159,120 +156,61 @@ public final class ThermalVisionHandler {
         double camY = view.lastTickPosY + (view.posY - view.lastTickPosY) * pt;
         double camZ = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
 
-        List<EntityLivingBase> targets = new ArrayList<>();
-        for (Entity e : mc.world.getLoadedEntityList()) {
-            if (!(e instanceof EntityLivingBase) || e == mc.player || e.isDead) {
-                continue;
-            }
-            if (e.getDistanceSq(mc.player) > MAX_RANGE * MAX_RANGE) {
-                continue;
-            }
-            targets.add((EntityLivingBase) e);
-        }
         GlStateManager.pushMatrix();
         try {
-            // 0.98.2：光斑用径向渐变纹理，必须启用纹理并绑定 glow.png
-            GlStateManager.enableTexture2D();
-            Minecraft.getMinecraft().getTextureManager().bindTexture(GLOW_TEX);
-            GlStateManager.enableBlend();
-            // ADDITIVE：叠加后自然发光
-            GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
+            // 1.00.3：改成**纯白不透明实体**，边缘锐利。
+            //
+            // 用户给的参考图（真实热成像仪）里，热源是纯白的实心轮廓、边界清晰，
+            // 不是光晕、不是渐变、不是 billboard 光斑。
+            // 之前的 billboard 光斑在近处会因透视放大而互相重叠，糊成一片"海浪"；
+            // 这里改为直接画几何体：
+            //   - 实体：它的 AABB（包围盒）
+            //   - 方块热源：1x1x1 单位立方体
+            // 全部用纯白、不透明、写深度，被遮挡的部分自然不显示。
+            GlStateManager.disableTexture2D();
             GlStateManager.disableLighting();
             GlStateManager.disableCull();
-            // 关键：**保留深度测试**（墙后热源不可见），只是不写深度
+            GlStateManager.disableBlend();
+            GlStateManager.disableAlpha();
             GlStateManager.enableDepth();
-            GlStateManager.depthMask(false);
+            GlStateManager.depthMask(true);          // 写深度：互相正确遮挡
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
 
-            float viewYaw = mc.getRenderManager().playerViewY;
-            float viewPitch = mc.getRenderManager().playerViewX;
+            double ambient = TemperatureSystem.ambientAt(mc.player);
 
-            for (EntityLivingBase target : targets) {
-                double delta = TemperatureSystem.entityDelta(target);
-                int bright = TemperatureSystem.toBrightness(delta);
-                if (bright <= 0) {
+            // ---------- 实体热源 ----------
+            for (Entity e : mc.world.getLoadedEntityList()) {
+                if (!(e instanceof EntityLivingBase) || e == mc.player || e.isDead) {
                     continue;
                 }
-                float ratio = bright / 15.0F;
-                float size = GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * ratio;
-                float alpha = 0.25F + 0.65F * ratio;
-
-                double x = target.lastTickPosX + (target.posX - target.lastTickPosX) * pt - camX;
-                double y = target.lastTickPosY + (target.posY - target.lastTickPosY) * pt - camY
-                        + target.height * 0.5D;
-                double z = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * pt - camZ;
-
-                // billboard：绕 Y 朝向相机，再按俯仰倾斜
-                GlStateManager.pushMatrix();
-                GlStateManager.translate(x, y, z);
-                GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
-                GlStateManager.rotate(viewPitch, 1.0F, 0.0F, 0.0F);
-
-                Tessellator tessellator = Tessellator.getInstance();
-                BufferBuilder buf = tessellator.getBuffer();
-                // 0.98.2：用**径向渐变纹理**画光斑（纯色 quad 会变成白方块）
-                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-                float half = size * 0.5F;
-                float c = 0.45F + 0.55F * ratio;
-                buf.pos(-half, -half, 0).tex(0.0F, 1.0F).color(c, c, c, alpha).endVertex();
-                buf.pos(half, -half, 0).tex(1.0F, 1.0F).color(c, c, c, alpha).endVertex();
-                buf.pos(half, half, 0).tex(1.0F, 0.0F).color(c, c, c, alpha).endVertex();
-                buf.pos(-half, half, 0).tex(0.0F, 0.0F).color(c, c, c, alpha).endVertex();
-                tessellator.draw();
-                GlStateManager.popMatrix();
+                if (e.getDistanceSq(mc.player) > MAX_RANGE * MAX_RANGE) {
+                    continue;
+                }
+                double delta = TemperatureSystem.entity(e) - ambient;
+                if (TemperatureSystem.toBrightness(delta) <= 0) {
+                    continue;
+                }
+                drawSolidBox(e.getEntityBoundingBox(), camX, camY, camZ);
             }
 
-            // ===== 0.98.1：方块热源光斑（岩浆/火/荧石/火把等）=====
-            // 实体光斑只能让生物发光，方块热源必须单独扫。为控制开销：
-            // 半径 20、步长 2、只画温差 > 100°C 的强热源。
-            net.minecraft.util.math.BlockPos playerPos =
-                    new net.minecraft.util.math.BlockPos(mc.player.posX, mc.player.posY, mc.player.posZ);
-            double blockAmbient = TemperatureSystem.ambientAt(mc.player);
+            // ---------- 方块热源 ----------
+            BlockPos pp = new BlockPos(mc.player.posX, mc.player.posY, mc.player.posZ);
             for (int dx = -BLOCK_SCAN_RADIUS; dx <= BLOCK_SCAN_RADIUS; dx += BLOCK_SCAN_STEP) {
                 for (int dy = -BLOCK_SCAN_RADIUS / 2; dy <= BLOCK_SCAN_RADIUS / 2; dy += BLOCK_SCAN_STEP) {
                     for (int dz = -BLOCK_SCAN_RADIUS; dz <= BLOCK_SCAN_RADIUS; dz += BLOCK_SCAN_STEP) {
-                        net.minecraft.util.math.BlockPos bp = playerPos.add(dx, dy, dz);
+                        BlockPos bp = pp.add(dx, dy, dz);
                         if (!mc.world.isBlockLoaded(bp)) {
                             continue;
                         }
                         double temp = TemperatureSystem.block(mc.world, bp);
-                        double bdelta = temp - blockAmbient;
-                        if (bdelta < BLOCK_MIN_DELTA) {
+                        if (temp - ambient < BLOCK_MIN_DELTA) {
                             continue;
                         }
-                        int bbright = TemperatureSystem.toBrightness(bdelta);
-                        if (bbright <= 0) {
-                            continue;
-                        }
-                        float bratio = bbright / 15.0F;
-                        float bsize = GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * bratio;
-                        float balpha = 0.35F + 0.6F * bratio;
-
-                        double wx = bp.getX() + 0.5D - camX;
-                        double wy = bp.getY() + 0.5D - camY;
-                        double wz = bp.getZ() + 0.5D - camZ;
-                        if (wx * wx + wy * wy + wz * wz > 48.0D * 48.0D) {
-                            continue;
-                        }
-
-                        GlStateManager.pushMatrix();
-                        GlStateManager.translate(wx, wy, wz);
-                        GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
-                        GlStateManager.rotate(viewPitch, 1.0F, 0.0F, 0.0F);
-
-                        Tessellator bts = Tessellator.getInstance();
-                        BufferBuilder bbuf = bts.getBuffer();
-                        // 0.98.2：径向渐变纹理，尺寸放大到覆盖方块周围（不是方块本身）
-                        bbuf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-                        float bh = bsize * 0.75F;
-                        float bc = 0.55F + 0.45F * bratio;
-                        bbuf.pos(-bh, -bh, 0).tex(0.0F, 1.0F).color(bc, bc, bc, balpha).endVertex();
-                        bbuf.pos(bh, -bh, 0).tex(1.0F, 1.0F).color(bc, bc, bc, balpha).endVertex();
-                        bbuf.pos(bh, bh, 0).tex(1.0F, 0.0F).color(bc, bc, bc, balpha).endVertex();
-                        bbuf.pos(-bh, bh, 0).tex(0.0F, 0.0F).color(bc, bc, bc, balpha).endVertex();
-                        bts.draw();
-                        GlStateManager.popMatrix();
+                        // 单位立方体（岩浆源 / 火焰 / 荧石等）
+                        drawSolidBox(new net.minecraft.util.math.AxisAlignedBB(
+                                bp.getX(), bp.getY(), bp.getZ(),
+                                bp.getX() + 1.0D, bp.getY() + 1.0D, bp.getZ() + 1.0D),
+                                camX, camY, camZ);
                     }
                 }
             }
@@ -282,11 +220,66 @@ public final class ThermalVisionHandler {
             GlStateManager.depthMask(true);
             GlStateManager.enableCull();
             GlStateManager.enableLighting();
-            GlStateManager.disableBlend();
             GlStateManager.enableTexture2D();
+            GlStateManager.enableAlpha();
+            GlStateManager.disableBlend();
             GlStateManager.popMatrix();
         }
     }
+
+    /**
+     * 画一个**纯白不透明**的实心盒（相机相对坐标）。
+     *
+     * <p>6 个面全部填充；开启深度写入，所以多个热源之间、热源与地形之间
+     * 都会正确遮挡，边界保持锐利 —— 这是"热成像仪里的白色剪影"观感。</p>
+     */
+    private static void drawSolidBox(net.minecraft.util.math.AxisAlignedBB box,
+                                     double camX, double camY, double camZ) {
+        double x0 = box.minX - camX;
+        double y0 = box.minY - camY;
+        double z0 = box.minZ - camZ;
+        double x1 = box.maxX - camX;
+        double y1 = box.maxY - camY;
+        double z1 = box.maxZ - camZ;
+
+        Tessellator t = Tessellator.getInstance();
+        BufferBuilder buf = t.getBuffer();
+        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+
+        // -X
+        buf.pos(x0, y0, z1).color(1, 1, 1, 1).endVertex();
+        buf.pos(x0, y0, z0).color(1, 1, 1, 1).endVertex();
+        buf.pos(x0, y1, z0).color(1, 1, 1, 1).endVertex();
+        buf.pos(x0, y1, z1).color(1, 1, 1, 1).endVertex();
+        // +X
+        buf.pos(x1, y0, z0).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y0, z1).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y1, z1).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y1, z0).color(1, 1, 1, 1).endVertex();
+        // -Y
+        buf.pos(x0, y0, z0).color(1, 1, 1, 1).endVertex();
+        buf.pos(x0, y0, z1).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y0, z1).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y0, z0).color(1, 1, 1, 1).endVertex();
+        // +Y
+        buf.pos(x0, y1, z1).color(1, 1, 1, 1).endVertex();
+        buf.pos(x0, y1, z0).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y1, z0).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y1, z1).color(1, 1, 1, 1).endVertex();
+        // -Z
+        buf.pos(x0, y0, z0).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y0, z0).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y1, z0).color(1, 1, 1, 1).endVertex();
+        buf.pos(x0, y1, z0).color(1, 1, 1, 1).endVertex();
+        // +Z
+        buf.pos(x1, y0, z1).color(1, 1, 1, 1).endVertex();
+        buf.pos(x0, y0, z1).color(1, 1, 1, 1).endVertex();
+        buf.pos(x0, y1, z1).color(1, 1, 1, 1).endVertex();
+        buf.pos(x1, y1, z1).color(1, 1, 1, 1).endVertex();
+
+        t.draw();
+    }
+
 
     /**
      * 供 HUD 用：取准星指向的实体（32 格射线）。

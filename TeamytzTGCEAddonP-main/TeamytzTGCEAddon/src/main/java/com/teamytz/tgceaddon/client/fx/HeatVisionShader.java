@@ -89,9 +89,9 @@ public final class HeatVisionShader {
     /** 基础亮度增益（略提亮，让暗处地形也能看出形状） */
     private static final float HEAT_GAIN = 0.85F;   // 0.98.1：1.35 -> 0.85，环境压暗让热源突出
     /** 泛光阈值：亮度超过这个值才向外溢光 */
-    private static final float BLOOM_THRESHOLD = 0.40F;   // 1.00.2：0.55 -> 0.40，让热源更容易溢光
+    private static final float BLOOM_THRESHOLD = 0.85F;   // 1.00.3：只有接近纯白的热源本体才轻微溢光，边缘保持锐利
     /** 泛光强度 */
-    private static final float BLOOM_STRENGTH = 2.2F;    // 1.00.2：1.6 -> 2.2，外溢更明显
+    private static final float BLOOM_STRENGTH = 0.8F;    // 1.00.3：2.2 -> 0.8，避免糊成一片
 
     private static int program = -1;
     private static int uScreenLoc = -1;
