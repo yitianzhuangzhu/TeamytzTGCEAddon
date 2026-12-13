@@ -56,9 +56,15 @@ public final class ThermalVisionHandler {
     private static final float GLOW_BASE_SIZE = 0.8F;
     private static final float GLOW_MAX_SIZE = 2.0F;
 
-    /** 实体探测半径（格） */
-    private static final double MAX_RANGE = 32.0D;
+    /** 实体探测半径（格）。0.98.1：32 -> 64 —— 直升机常在远处出现，32 格内看不到它的光斑 */
+    private static final double MAX_RANGE = 64.0D;
 
+
+    /** 方块热源采样半径（格）与步长（0.98.1 新增方块光斑） */
+    private static final int BLOCK_SCAN_RADIUS = 20;
+    private static final int BLOCK_SCAN_STEP = 2;
+    /** 方块温差超过这个值才画光斑（否则普通方块全是点点） */
+    private static final double BLOCK_MIN_DELTA = 100.0D;
     private ThermalVisionHandler() {
     }
 
@@ -219,6 +225,63 @@ public final class ThermalVisionHandler {
                 tessellator.draw();
                 GlStateManager.popMatrix();
             }
+
+            // ===== 0.98.1：方块热源光斑（岩浆/火/荧石/火把等）=====
+            // 实体光斑只能让生物发光，方块热源必须单独扫。为控制开销：
+            // 半径 20、步长 2、只画温差 > 100°C 的强热源。
+            net.minecraft.util.math.BlockPos playerPos =
+                    new net.minecraft.util.math.BlockPos(mc.player.posX, mc.player.posY, mc.player.posZ);
+            double blockAmbient = TemperatureSystem.ambientAt(mc.player);
+            for (int dx = -BLOCK_SCAN_RADIUS; dx <= BLOCK_SCAN_RADIUS; dx += BLOCK_SCAN_STEP) {
+                for (int dy = -BLOCK_SCAN_RADIUS / 2; dy <= BLOCK_SCAN_RADIUS / 2; dy += BLOCK_SCAN_STEP) {
+                    for (int dz = -BLOCK_SCAN_RADIUS; dz <= BLOCK_SCAN_RADIUS; dz += BLOCK_SCAN_STEP) {
+                        net.minecraft.util.math.BlockPos bp = playerPos.add(dx, dy, dz);
+                        if (!mc.world.isBlockLoaded(bp)) {
+                            continue;
+                        }
+                        double temp = TemperatureSystem.block(mc.world, bp);
+                        double bdelta = temp - blockAmbient;
+                        if (bdelta < BLOCK_MIN_DELTA) {
+                            continue;
+                        }
+                        int bbright = TemperatureSystem.toBrightness(bdelta);
+                        if (bbright <= 0) {
+                            continue;
+                        }
+                        float bratio = bbright / 15.0F;
+                        float bsize = GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * bratio;
+                        float balpha = 0.35F + 0.6F * bratio;
+
+                        double wx = bp.getX() + 0.5D - camX;
+                        double wy = bp.getY() + 0.5D - camY;
+                        double wz = bp.getZ() + 0.5D - camZ;
+                        if (wx * wx + wy * wy + wz * wz > 48.0D * 48.0D) {
+                            continue;
+                        }
+
+                        GlStateManager.pushMatrix();
+                        GlStateManager.translate(wx, wy, wz);
+                        GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
+                        GlStateManager.rotate(viewPitch, 1.0F, 0.0F, 0.0F);
+
+                        Tessellator bts = Tessellator.getInstance();
+                        BufferBuilder bbuf = bts.getBuffer();
+                        bbuf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+                        float bh = bsize * 0.5F;
+                        for (int layer = 0; layer < 2; layer++) {
+                            float s = bh * (layer == 0 ? 1.0F : 0.5F);
+                            float a = balpha * (layer == 0 ? 0.5F : 1.0F);
+                            float c = 0.7F + 0.3F * bratio;
+                            bbuf.pos(-s, -s, 0).color(c, c, c, a).endVertex();
+                            bbuf.pos(s, -s, 0).color(c, c, c, a).endVertex();
+                            bbuf.pos(s, s, 0).color(c, c, c, a).endVertex();
+                            bbuf.pos(-s, s, 0).color(c, c, c, a).endVertex();
+                        }
+                        bts.draw();
+                        GlStateManager.popMatrix();
+                    }
+                }
+            }
         } catch (Throwable t) {
             TGCEAddon.getLogger().error("[热成像] 世界层渲染失败", t);
         } finally {
@@ -251,12 +314,10 @@ public final class ThermalVisionHandler {
             if (!(e instanceof EntityLivingBase) || e == mc.player || e.isDead) {
                 continue;
             }
-            net.minecraft.util.math.AxisAlignedBB box = e.getEntityBoundingBox()
-                    .grow(0.3D)
-                    .offset(-e.posX, -e.posY, -e.posZ)
-                    .offset(e.lastTickPosX + (e.posX - e.lastTickPosX) - e.lastTickPosX,
-                            e.lastTickPosY + (e.posY - e.lastTickPosY) - e.lastTickPosY,
-                            e.lastTickPosZ + (e.posZ - e.lastTickPosZ) - e.lastTickPosZ);
+            // ⚠️ getEntityBoundingBox() 已经是世界坐标，**不要再做任何 offset**。
+            // 0.98.0 把它 offset(-posX,-posY,-posZ) 移到了原点，射线永远打不中 ——
+            // 这就是"准星无目标"的根因。
+            net.minecraft.util.math.AxisAlignedBB box = e.getEntityBoundingBox().grow(0.25D);
             net.minecraft.util.math.RayTraceResult hit = box.calculateIntercept(eye, end);
             if (hit != null) {
                 double d = eye.distanceTo(hit.hitVec);

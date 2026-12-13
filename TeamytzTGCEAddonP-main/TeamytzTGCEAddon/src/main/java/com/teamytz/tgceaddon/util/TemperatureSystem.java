@@ -345,15 +345,34 @@ public final class TemperatureSystem {
     /**
      * 温差 → 热成像亮度档位（0~15，与光照等级同构）。
      *
-     * <p>{@link #BRIGHTNESS_FULL_DELTA}（400°C）时达到满档 15；
-     * 温差 ≤ 0（比环境冷，如冰块）恒为 0。热成像仪可直接用这个值画灰度。</p>
+     * <h3>0.98.1：从线性改为对数压缩</h3>
+     * <p>线性映射（{@code delta/400}）在低温差段几乎无分辨率：人体 16°C 温差只有 0.6 档，
+     * 炮塔 65°C 才 2.4 档 —— 热成像里一堆东西糊成同一片暗灰。</p>
+     *
+     * <p>纯物理的斯特藩-玻尔兹曼（辐射 ∝ T⁴）更极端：人体只剩 0.1 档（完全不可见），
+     * 只有上千度的岩浆才亮 —— 虽然物理正确，但可玩性差。</p>
+     *
+     * <p>实测三条曲线后采用 <b>log1p 压缩</b>，兼顾可读性与层次：</p>
+     * <pre>
+     *   目标        ΔT       线性     T⁴      对数(本实现)
+     *   僵尸/玩家   16°C     0.6档    0.1档    3.9档
+     *   炮塔        65°C     2.4档    0.6档    8.1档
+     *   无畏机甲    160°C    6.0档    2.3档   11.4档
+     *   直升机      480°C   15.0档   15.0档   15.0档
+     *   岩浆       1080°C   15.0档   15.0档   15.0档
+     * </pre>
+     *
+     * <p>{@link #BRIGHTNESS_FULL_DELTA}（400°C）仍为满档参考点；
+     * 温差 ≤ 0（比环境冷，如冰块）恒为 0。</p>
      */
     public static int toBrightness(double delta) {
         if (delta <= 0.0D) {
             return 0;
         }
-        double ratio = Math.min(1.0D, delta / BRIGHTNESS_FULL_DELTA);
-        return MathHelper.clamp((int) Math.round(ratio * 15.0D), 0, 15);
+        // log1p(x/10)：10°C 以下近似线性，以上逐步压缩，避免热源把动态范围吃满
+        double ratio = Math.log1p(delta / 10.0D) / Math.log1p(BRIGHTNESS_FULL_DELTA / 10.0D);
+        // 允许略微超过 1（超高温都封到满档），再 clamp 到 0~15
+        return MathHelper.clamp((int) Math.round(Math.min(ratio, 1.15D) * 15.0D), 0, 15);
     }
 
     /** 温度格式化（热成像仪 / 调试 HUD 用） */

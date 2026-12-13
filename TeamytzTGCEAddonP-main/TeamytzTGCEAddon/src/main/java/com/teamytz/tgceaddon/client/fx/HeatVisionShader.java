@@ -73,7 +73,7 @@ public final class HeatVisionShader {
             + "    }\n"
             + "\n"
             + "    // ---- 合成：亮度 → 灰度，再叠加泛光并做软过曝 ----\n"
-            + "    float heat = pow(clamp(lum, 0.0, 1.0), 0.75);\n"
+            + "    float heat = pow(clamp(lum, 0.0, 1.0), 0.9);\n"
             + "    heat = heat + bloom;\n"
             + "    // soft saturation: values above 1 get compressed toward 1 (hot white, no hard clip)\n"
             + "    heat = heat / (1.0 + max(0.0, heat - 1.0));\n"
@@ -87,7 +87,7 @@ public final class HeatVisionShader {
     // ==================== 可调参数 ====================
 
     /** 基础亮度增益（略提亮，让暗处地形也能看出形状） */
-    private static final float HEAT_GAIN = 1.35F;
+    private static final float HEAT_GAIN = 0.85F;   // 0.98.1：1.35 -> 0.85，环境压暗让热源突出
     /** 泛光阈值：亮度超过这个值才向外溢光 */
     private static final float BLOOM_THRESHOLD = 0.55F;
     /** 泛光强度 */
