@@ -1,43 +1,35 @@
 package com.teamytz.tgceaddon.client.fx;
 
 import com.teamytz.tgceaddon.TGCEAddon;
-import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 
 /**
- * 热成像全屏后处理着色器（1.00.0 重写）。
+ * 热成像全屏后处理着色器（1.00.1）。
  *
  * <h3>设计思路：参考原版光照贴图（lightmap）</h3>
  * <p>原版里同一张贴图在不同光照下亮度不同 —— 方块的<b>颜色</b>被光强系数调制，
- * 但材质本身不变。热成像应该照这个思路做：<b>用温度对应的辐射强度去调制画面亮度</b>，
- * 而不是往上贴光斑或套盒子。</p>
+ * 但材质本身不变。热成像按这个思路做：<b>用温度对应的辐射强度去调制画面亮度</b>，
+ * 不往上贴任何东西。</p>
  *
  * <h3>为什么不直接替换 lightmap</h3>
  * <p>MC 的 lightmap 是一张按 {@code (blockLight, skyLight)} 索引的 16×16 查找表，
- * 它是<b>全局</b>的、与像素世界位置无关 —— 无法表达"这个方块温度高、那个低"。
- * 所以必须在后处理里按<b>像素位置</b>计算。</p>
+ * 它是<b>全局</b>的、与像素世界位置无关 —— 无法表达"这个方块温度高、那个低"。</p>
  *
  * <h3>实现：屏幕空间热辐射</h3>
  * <ol>
  *   <li>Java 端每帧收集附近热源（实体 / 方块），投影到屏幕坐标，打包成 uniform 数组</li>
- *   <li>片元着色器对每个像素，遍历热源数组：
- *       <pre>
- *   距离衰减 f = (1 - d/r)²
- *   辐射贡献 = 温度强度 × f
- *       </pre></li>
- *   <li>最终亮度 = 材质亮度 × 环境系数 + 辐射贡献 → 再转灰度</li>
+ *   <li>片元着色器对每个像素遍历热源数组，按屏幕距离平方衰减累加辐射</li>
+ *   <li>最终亮度 = 贴图亮度 × 环境系数 + 辐射贡献 → 再转灰度</li>
  * </ol>
  *
- * <p>效果：岩浆/火把会<b>照亮周围的地面</b>（像原版点光源那样渐亮），
- * 热源自身最亮，远处迅速衰减 —— 这正是"参考原版亮度值"的观感，
- * 且完全不改任何贴图。</p>
- *
- * <h3>为什么用屏幕空间而不是深度重建世界坐标</h3>
- * <p>深度重建需要读深度纹理 + 逆投影矩阵，代码量大、且受 OptiFine 影响。
- * 屏幕空间方案按世界距离反算屏幕半径，视觉上足够准确，性能也好得多。</p>
+ * <p><b>⚠️ GLSL 源码里绝对不能出现非 ASCII 字符（包括中文注释和中文引号）。</b>
+ * 1.00.0 就是因为片元着色器里写了中文注释，GLSL 编译器报
+ * {@code syntax error, unexpected $end at token "<EOF>"}，
+ * 整个后处理静默降级成压暗罩 —— 表现就是"退回旧版、没有灰度"。
+ * 所有 GLSL 注释必须是纯英文。</p>
  */
 @SideOnly(Side.CLIENT)
 public final class HeatVisionShader {
@@ -47,56 +39,45 @@ public final class HeatVisionShader {
 
     private static final String VERTEX_SHADER =
             "#version 120\n"
-            + "uniform vec2 uTexel;\n"
             + "varying vec2 vUv;\n"
             + "void main() {\n"
             + "    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
             + "    gl_TexCoord[0] = gl_MultiTexCoord0;\n"
-            // 把 UV 传给片元（保留 0~1 范围）
             + "    vUv = gl_MultiTexCoord0.st;\n"
             + "}\n";
 
     /**
-     * 片元着色器：灰度化 + 屏幕空间热辐射 + 泛光。
+     * Fragment shader: grayscale + screen-space thermal radiation + bloom.
+     *
+     * <p>ASCII ONLY. Any non-ASCII byte here breaks compilation.</p>
      */
     private static final String FRAGMENT_SHADER =
             "#version 120\n"
             + "uniform sampler2D uScreen;\n"
             + "uniform vec2 uTexel;\n"
-            + "uniform float uGain;\n"          // 环境亮度系数
-            + "uniform float uBloom;\n"         // 泛光强度
-            + "uniform float uThreshold;\n"     // 泛光阈值
-            + "uniform int uHeatCount;\n"       // 有效热源数量
-            + "uniform vec4 uHeat[24];\n"       // (屏幕x, 屏幕y, 屏幕半径, 温度强度)
+            + "uniform float uGain;\n"
+            + "uniform float uBloom;\n"
+            + "uniform float uThreshold;\n"
+            + "uniform int uHeatCount;\n"
+            + "uniform vec4 uHeat[24];\n"
             + "varying vec2 vUv;\n"
-            + "\n"
             + "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
-            + "\n"
             + "void main() {\n"
             + "    vec2 uv = vUv;\n"
             + "    vec3 base = texture2D(uScreen, uv).rgb;\n"
-            // 环境亮度（贴图本身的明暗，充当"冷背景"）
             + "    float amb = luma(base) * uGain;\n"
-            + "\n"
-            + "    // ---- 屏幕空间热辐射：像点光源一样照亮周围 ----\n"
             + "    float heat = 0.0;\n"
             + "    for (int i = 0; i < 24; i++) {\n"
-            + "        if (i >= uHeatCount) break;\n"
+            + "        if (i >= uHeatCount) { break; }\n"
             + "        vec4 h = uHeat[i];\n"
             + "        vec2 d = uv - h.xy;\n"
-            // uv 的 y 与屏幕 y 同向（后处理时已翻转，见 Java 注释）
-            + "        d.x *= 1.0;\n"
             + "        float dist = length(d);\n"
             + "        if (dist < h.z) {\n"
             + "            float f = 1.0 - dist / h.z;\n"
-            + "            heat += h.w * f * f;\n"   // 平方衰减，边缘自然消失
+            + "            heat += h.w * f * f;\n"
             + "        }\n"
             + "    }\n"
-            + "\n"
-            + "    // ---- 合成：环境 + 辐射 ----\n"
             + "    float outv = amb * 0.55 + heat;\n"
-            + "\n"
-            + "    // ---- 泛光：热辐射强的地方向外溢光 ----\n"
             + "    if (uBloom > 0.001) {\n"
             + "        float bloom = 0.0;\n"
             + "        for (int i = 0; i < 8; i++) {\n"
@@ -107,11 +88,8 @@ public final class HeatVisionShader {
             + "        }\n"
             + "        outv += bloom / 8.0 * uBloom;\n"
             + "    }\n"
-            + "\n"
-            + "    // 软饱和：>1 压向 1，形成炽白而不硬切\n"
             + "    outv = outv / (1.0 + max(0.0, outv - 1.0));\n"
             + "    outv = clamp(outv, 0.0, 1.0);\n"
-            + "\n"
             + "    vec3 outc = vec3(outv) * vec3(0.92, 0.97, 1.0);\n"
             + "    gl_FragColor = vec4(outc, 1.0);\n"
             + "}\n";
@@ -154,9 +132,8 @@ public final class HeatVisionShader {
     /**
      * 执行全屏后处理。
      *
-     * @param heatData 已打包的热源数组：每 4 个 float = (屏幕x, 屏幕y, 屏幕半径, 强度)，
-     *                 坐标与半径都是 0~1 的 UV 空间；x、y 的原点为画面左上
-     * @param heatCount 有效热源数（会被裁剪到 {@link #MAX_HEAT_SOURCES}）
+     * @param heatData  每 4 个 float = (屏幕u, 屏幕v, 屏幕半径, 强度)，UV 空间
+     * @param heatCount 有效热源数
      * @return true = 已替换画面；false = 不可用（调用方降级）
      */
     public static boolean renderPostProcess(int displayWidth, int displayHeight,
@@ -176,17 +153,17 @@ public final class HeatVisionShader {
         try {
             ensureTexture(displayWidth, displayHeight);
 
-            // 1) 拷屏
+            // 1) copy screen into texture
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, screenTex);
             GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, displayWidth, displayHeight);
 
-            // 2) 上传热源数据
+            // 2) upload heat source data
             int count = Math.min(heatCount, MAX_HEAT_SOURCES);
             if (heatData != null && count > 0) {
                 System.arraycopy(heatData, 0, HEAT_DATA, 0, count * 4);
             }
 
-            // 3) 绘制
+            // 3) draw
             GL20.glUseProgram(program);
             GL20.glUniform1i(uScreenLoc, 0);
             GL20.glUniform2f(uTexelLoc, 1.0F / displayWidth, 1.0F / displayHeight);
@@ -196,18 +173,17 @@ public final class HeatVisionShader {
             GL20.glUniform1f(uThresholdLoc, BLOOM_THRESHOLD);
             GL20.glUniform1i(uHeatCountLoc, count);
             if (count > 0) {
-                // uniform 数组整体上传。LWJGL 2 的 glUniform4fv 只接受 FloatBuffer。
                 if (HEAT_BUFFER == null) {
                     HEAT_BUFFER = org.lwjgl.BufferUtils.createFloatBuffer(MAX_HEAT_SOURCES * 4);
                 }
                 HEAT_BUFFER.clear();
                 HEAT_BUFFER.put(HEAT_DATA, 0, count * 4);
-                // 未用到的槽位填 0（半径 0 不会影响任何像素）
                 for (int i = count * 4; i < MAX_HEAT_SOURCES * 4; i++) {
                     HEAT_BUFFER.put(0.0F);
                 }
                 HEAT_BUFFER.flip();
-                GL20.glUniform4(uHeatLoc, HEAT_BUFFER);   // LWJGL2 的数组版本是 glUniform4，不是 glUniform4fv
+                // LWJGL2: array version is glUniform4, not glUniform4fv
+                GL20.glUniform4(uHeatLoc, HEAT_BUFFER);
             }
 
             GL11.glMatrixMode(GL11.GL_PROJECTION);
@@ -224,8 +200,8 @@ public final class HeatVisionShader {
             GL11.glDisable(GL11.GL_ALPHA_TEST);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
 
-            // ⚠️ V 轴翻转：glCopyTexSubImage2D 的纹理原点在左下角，
-            // 而 glOrtho(0,w,h,0) 让顶点 y=0 在屏幕上方。
+            // V must be flipped: glCopyTexSubImage2D origin is bottom-left,
+            // while glOrtho(0,w,h,0) puts vertex y=0 at screen top.
             GL11.glBegin(GL11.GL_QUADS);
             GL11.glTexCoord2f(0.0F, 1.0F);
             GL11.glVertex2f(0.0F, 0.0F);
@@ -280,16 +256,16 @@ public final class HeatVisionShader {
             GL20.glShaderSource(vs, VERTEX_SHADER);
             GL20.glCompileShader(vs);
             if (GL20.glGetShaderi(vs, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE) {
-                throw new IllegalStateException("顶点着色器编译失败: "
-                        + GL20.glGetShaderInfoLog(vs, 1024).trim());
+                throw new IllegalStateException("vertex shader failed: "
+                        + GL20.glGetShaderInfoLog(vs, 2048).trim());
             }
 
             int fs = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
             GL20.glShaderSource(fs, FRAGMENT_SHADER);
             GL20.glCompileShader(fs);
             if (GL20.glGetShaderi(fs, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE) {
-                throw new IllegalStateException("片元着色器编译失败: "
-                        + GL20.glGetShaderInfoLog(fs, 1024).trim());
+                throw new IllegalStateException("fragment shader failed: "
+                        + GL20.glGetShaderInfoLog(fs, 2048).trim());
             }
 
             int prog = GL20.glCreateProgram();
@@ -297,8 +273,8 @@ public final class HeatVisionShader {
             GL20.glAttachShader(prog, fs);
             GL20.glLinkProgram(prog);
             if (GL20.glGetProgrami(prog, GL20.GL_LINK_STATUS) == GL11.GL_FALSE) {
-                throw new IllegalStateException("着色器链接失败: "
-                        + GL20.glGetProgramInfoLog(prog, 1024).trim());
+                throw new IllegalStateException("shader link failed: "
+                        + GL20.glGetProgramInfoLog(prog, 2048).trim());
             }
             GL20.glDeleteShader(vs);
             GL20.glDeleteShader(fs);

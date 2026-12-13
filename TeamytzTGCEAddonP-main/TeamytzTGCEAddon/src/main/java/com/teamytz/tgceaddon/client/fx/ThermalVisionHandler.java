@@ -147,166 +147,18 @@ public final class ThermalVisionHandler {
     // 第 2 层：热源光斑
     // ==================================================================
 
+    /**
+     * 世界层渲染（1.00.1：已清空）。
+     *
+     * <p>热成像的全部效果都由 {@link HeatVisionShader} 的屏幕空间后处理完成：
+     * 用温度调制亮度 + 灰度化。世界层不再叠加任何光斑 / 盒子 / 贴图。</p>
+     *
+     * <p>保留空方法是为了继续接收 {@code RenderWorldLastEvent}（以后若需要
+     * 在 3D 空间里画热源标记可以直接在这里加）。</p>
+     */
     @SubscribeEvent
     public static void onRenderWorld(RenderWorldLastEvent event) {
-        if (!ThermalClientState.isActive()) {
-        // 1.00.0：世界层不再画任何东西 —— 热源改由后处理着色器按屏幕空间照亮画面。
-        // 保留本方法体作为历史参考（drawHeatBox 等工具方法仍可用于调试）。
-        if (true) {
-            return;
-        }
-            return;
-        }
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.world == null || mc.player == null || mc.getRenderViewEntity() == null) {
-            return;
-        }
-
-        float pt = event.getPartialTicks();
-        Entity view = mc.getRenderViewEntity();
-        double camX = view.lastTickPosX + (view.posX - view.lastTickPosX) * pt;
-        double camY = view.lastTickPosY + (view.posY - view.lastTickPosY) * pt;
-        double camZ = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
-
-        List<EntityLivingBase> targets = new ArrayList<>();
-        for (Entity e : mc.world.getLoadedEntityList()) {
-            if (!(e instanceof EntityLivingBase) || e == mc.player || e.isDead) {
-                continue;
-            }
-            if (e.getDistanceSq(mc.player) > MAX_RANGE * MAX_RANGE) {
-                continue;
-            }
-            targets.add((EntityLivingBase) e);
-        }
-        GlStateManager.pushMatrix();
-        try {
-            // 0.98.2：光斑用径向渐变纹理，必须启用纹理并绑定 glow.png
-            GlStateManager.enableTexture2D();
-            Minecraft.getMinecraft().getTextureManager().bindTexture(GLOW_TEX);
-            GlStateManager.enableBlend();
-            // ADDITIVE：叠加后自然发光
-            GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
-            GlStateManager.disableLighting();
-            GlStateManager.disableCull();
-            // 关键：**保留深度测试**（墙后热源不可见），只是不写深度
-            GlStateManager.enableDepth();
-            GlStateManager.depthMask(false);
-            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
-
-            float viewYaw = mc.getRenderManager().playerViewY;
-            float viewPitch = mc.getRenderManager().playerViewX;
-
-            for (EntityLivingBase target : targets) {
-                double delta = TemperatureSystem.entityDelta(target);
-                int bright = TemperatureSystem.toBrightness(delta);
-                if (bright <= 0) {
-                    continue;
-                }
-                float ratio = bright / 15.0F;
-
-                // ===== 0.99.0：热源本体用**实心盒 + 线框**覆盖（而不是贴光斑）=====
-                // 这是"改变渲染方式"：热源的立体体积本身变成温度色，
-                // 转动视角能看出体积，与热成像里"目标是一坨热源"的观感一致。
-                net.minecraft.util.math.AxisAlignedBB bb = target.getEntityBoundingBox();
-                drawHeatBox(bb, camX, camY, camZ, ratio);
-
-                // 外围辉光：缩小后只作为溢出光，不再承担主体
-                float size = (GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * ratio) * 0.6F;
-                float alpha = 0.12F + 0.3F * ratio;
-
-                double x = target.lastTickPosX + (target.posX - target.lastTickPosX) * pt - camX;
-                double y = target.lastTickPosY + (target.posY - target.lastTickPosY) * pt - camY
-                        + target.height * 0.5D;
-                double z = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * pt - camZ;
-
-                GlStateManager.pushMatrix();
-                GlStateManager.translate(x, y, z);
-                GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
-                GlStateManager.rotate(viewPitch, 1.0F, 0.0F, 0.0F);
-
-                Tessellator tessellator = Tessellator.getInstance();
-                BufferBuilder buf = tessellator.getBuffer();
-                // 0.98.2：用**径向渐变纹理**画光斑（纯色 quad 会变成白方块）
-                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-                float half = size * 0.5F;
-                float c = 0.45F + 0.55F * ratio;
-                buf.pos(-half, -half, 0).tex(0.0F, 1.0F).color(c, c, c, alpha).endVertex();
-                buf.pos(half, -half, 0).tex(1.0F, 1.0F).color(c, c, c, alpha).endVertex();
-                buf.pos(half, half, 0).tex(1.0F, 0.0F).color(c, c, c, alpha).endVertex();
-                buf.pos(-half, half, 0).tex(0.0F, 0.0F).color(c, c, c, alpha).endVertex();
-                tessellator.draw();
-                GlStateManager.popMatrix();
-            }
-
-            // ===== 0.98.1：方块热源光斑（岩浆/火/荧石/火把等）=====
-            // 实体光斑只能让生物发光，方块热源必须单独扫。为控制开销：
-            // 半径 20、步长 2、只画温差 > 100°C 的强热源。
-            net.minecraft.util.math.BlockPos playerPos =
-                    new net.minecraft.util.math.BlockPos(mc.player.posX, mc.player.posY, mc.player.posZ);
-            double blockAmbient = TemperatureSystem.ambientAt(mc.player);
-            for (int dx = -BLOCK_SCAN_RADIUS; dx <= BLOCK_SCAN_RADIUS; dx += BLOCK_SCAN_STEP) {
-                for (int dy = -BLOCK_SCAN_RADIUS / 2; dy <= BLOCK_SCAN_RADIUS / 2; dy += BLOCK_SCAN_STEP) {
-                    for (int dz = -BLOCK_SCAN_RADIUS; dz <= BLOCK_SCAN_RADIUS; dz += BLOCK_SCAN_STEP) {
-                        net.minecraft.util.math.BlockPos bp = playerPos.add(dx, dy, dz);
-                        if (!mc.world.isBlockLoaded(bp)) {
-                            continue;
-                        }
-                        double temp = TemperatureSystem.block(mc.world, bp);
-                        double bdelta = temp - blockAmbient;
-                        if (bdelta < BLOCK_MIN_DELTA) {
-                            continue;
-                        }
-                        int bbright = TemperatureSystem.toBrightness(bdelta);
-                        if (bbright <= 0) {
-                            continue;
-                        }
-                        float bratio = bbright / 15.0F;
-                        float bsize = GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * bratio;
-                        float balpha = 0.35F + 0.6F * bratio;
-
-                        double wx = bp.getX() + 0.5D - camX;
-                        double wy = bp.getY() + 0.5D - camY;
-                        double wz = bp.getZ() + 0.5D - camZ;
-                        if (wx * wx + wy * wy + wz * wz > 48.0D * 48.0D) {
-                            continue;
-                        }
-
-                        // 0.99.0：方块热源同样用**实心盒 + 线框**覆盖（1x1x1），而不是贴光斑
-                        net.minecraft.util.math.AxisAlignedBB blockBox = new net.minecraft.util.math.AxisAlignedBB(
-                                bp.getX(), bp.getY(), bp.getZ(),
-                                bp.getX() + 1.0D, bp.getY() + 1.0D, bp.getZ() + 1.0D);
-                        drawHeatBox(blockBox, camX, camY, camZ, bratio);
-
-                        // 外围辉光（缩小，仅作溢光）
-                        GlStateManager.pushMatrix();
-                        GlStateManager.translate(wx, wy, wz);
-                        GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
-                        GlStateManager.rotate(viewPitch, 1.0F, 0.0F, 0.0F);
-                        Tessellator bts = Tessellator.getInstance();
-                        BufferBuilder bbuf = bts.getBuffer();
-                        bbuf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-                        float bh = bsize * 0.45F;
-                        float bc = 0.7F + 0.3F * bratio;
-                        bbuf.pos(-bh, -bh, 0).tex(0.0F, 1.0F).color(bc, bc, bc, 0.2F + 0.35F * bratio).endVertex();
-                        bbuf.pos(bh, -bh, 0).tex(1.0F, 1.0F).color(bc, bc, bc, 0.2F + 0.35F * bratio).endVertex();
-                        bbuf.pos(bh, bh, 0).tex(1.0F, 0.0F).color(bc, bc, bc, 0.2F + 0.35F * bratio).endVertex();
-                        bbuf.pos(-bh, bh, 0).tex(0.0F, 0.0F).color(bc, bc, bc, 0.2F + 0.35F * bratio).endVertex();
-                        bts.draw();
-                        GlStateManager.popMatrix();
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            TGCEAddon.getLogger().error("[热成像] 世界层渲染失败", t);
-        } finally {
-            GlStateManager.depthMask(true);
-            GlStateManager.enableCull();
-            GlStateManager.enableLighting();
-            GlStateManager.disableBlend();
-            GlStateManager.enableTexture2D();
-            GlStateManager.popMatrix();
-        }
+        // 空实现，见类注释
     }
 
     /**
