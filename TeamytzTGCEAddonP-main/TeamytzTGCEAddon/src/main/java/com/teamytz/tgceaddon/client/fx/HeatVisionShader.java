@@ -41,53 +41,63 @@ public final class HeatVisionShader {
             + "}\n";
 
     /**
-     * 片元着色器：灰度化 + 泛光 + 曝光补偿。
+     * Fragment shader - grayscale thermal post-process.
      *
-     * <p>泛光做法（单 pass，低成本）：以当前像素为中心采 8 个方向的外圈亮度，
-     * 取"邻居比本像素更亮"的部分做叠加上来 —— 亮的区域自然往外溢光，
-     * 暗的区域不受影响。比多 pass 高斯模糊便宜得多。</p>
+     * <p><b>ALL GLSL TEXT MUST BE PURE ASCII.</b> Any non-ASCII byte
+     * (including Chinese comments) makes the GLSL compiler fail with
+     * {@code syntax error, unexpected $end}, and the whole post-process
+     * silently falls back to the dark overlay - which looks like 'the old
+     * version, no grayscale at all'. This bit us twice already.</p>
+     *
+     * <h3>Two-part mapping</h3>
+     * <ul>
+     *   <li><b>Terrain</b> (alpha = 1): brightness is flattened to
+     *       0.30 + lum * 0.12, so stone / grass / wood become
+     *       indistinguishable while terrain shape stays readable.</li>
+     *   <li><b>Heat sources</b> (alpha = 0.5, drawn by ThermalVisionHandler):
+     *       brightness is kept as-is, because it already encodes temperature
+     *       (TemperatureSystem#toBrightness mapped to 0.30..1.00).</li>
+     * </ul>
      */
     private static final String FRAGMENT_SHADER =
             "#version 120\n"
             + "uniform sampler2D uScreen;\n"
-            + "uniform vec2 uTexel;\n"          // 1/屏幕宽, 1/屏幕高
-            + "uniform float uGain;\n"          // 曝光补偿
-            + "uniform float uBloom;\n"         // 泛光强度（0=关闭）
-            + "uniform float uThreshold;\n"     // 泛光阈值
+            + "uniform vec2 uTexel;\n"
+            + "uniform float uBloom;\n"
+            + "uniform float uThreshold;\n"
             + "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
             + "void main() {\n"
             + "    vec2 uv = gl_TexCoord[0].st;\n"
-            + "    vec3 base = texture2D(uScreen, uv).rgb;\n"
-            + "    float lum = luma(base) * uGain;\n"
-            + "\n"
-            + "    // ---- 泛光：采 8 方向外圈 ----\n"
-            + "    float bloom = 0.0;\n"
+            + "    vec4 base = texture2D(uScreen, uv);\n"
+            + "    float lum = luma(base.rgb);\n"
+            + "    // alpha 0.5 marks a heat-source pixel drawn by the world layer\n"
+            + "    float isHeat = (base.a < 0.9) ? 1.0 : 0.0;\n"
+            // Fallback: if the driver discards the alpha channel, very bright
+            // pixels are still treated as heat sources.
+            + "    isHeat = max(isHeat, smoothstep(0.72, 0.95, lum));\n"
+            + "    // flatten terrain contrast so material cannot be identified\n"
+            + "    float terrain = 0.30 + lum * 0.12;\n"
+            + "    float outv = mix(terrain, lum, isHeat);\n"
             + "    if (uBloom > 0.001) {\n"
+            + "        float bloom = 0.0;\n"
             + "        for (int i = 0; i < 8; i++) {\n"
-            + "            float a = float(i) * 0.7853982;\n"    // 2π/8
+            + "            float a = float(i) * 0.7853982;\n"
             + "            vec2 off = vec2(cos(a), sin(a)) * uTexel * 3.0;\n"
-            + "            float n = luma(texture2D(uScreen, uv + off).rgb) * uGain;\n"
-            + "            bloom += max(0.0, n - uThreshold);\n"
+            + "            vec4 n = texture2D(uScreen, uv + off);\n"
+            + "            float nh = luma(n.rgb) * ((n.a < 0.9) ? 1.0 : 0.0);\n"
+            + "            bloom += max(0.0, nh - uThreshold);\n"
             + "        }\n"
-            + "        bloom = bloom / 8.0 * uBloom;\n"
+            + "        outv += bloom / 8.0 * uBloom;\n"
             + "    }\n"
-            + "\n"
-            + "    // ---- 合成：亮度 → 灰度，再叠加泛光并做软过曝 ----\n"
-            + "    float heat = pow(clamp(lum, 0.0, 1.0), 0.9);\n"
-            + "    heat = heat + bloom;\n"
-            + "    // soft saturation: values above 1 get compressed toward 1 (hot white, no hard clip)\n"
-            + "    heat = heat / (1.0 + max(0.0, heat - 1.0));\n"
-            + "    heat = clamp(heat, 0.0, 1.0);\n"
-            + "\n"
-            + "    // slight cool tint so pure grey does not look flat\n"
-            + "    vec3 outc = vec3(heat) * vec3(0.92, 0.97, 1.0);\n"
+            + "    outv = outv / (1.0 + max(0.0, outv - 1.0));\n"
+            + "    outv = clamp(outv, 0.0, 1.0);\n"
+            + "    vec3 outc = vec3(outv) * vec3(0.92, 0.97, 1.0);\n"
             + "    gl_FragColor = vec4(outc, 1.0);\n"
             + "}\n";
 
+
     // ==================== 可调参数 ====================
 
-    /** 基础亮度增益（略提亮，让暗处地形也能看出形状） */
-    private static final float HEAT_GAIN = 0.85F;   // 0.98.1：1.35 -> 0.85，环境压暗让热源突出
     /** 泛光阈值：亮度超过这个值才向外溢光 */
     private static final float BLOOM_THRESHOLD = 0.85F;   // 1.00.3：只有接近纯白的热源本体才轻微溢光，边缘保持锐利
     /** 泛光强度 */
@@ -96,7 +106,6 @@ public final class HeatVisionShader {
     private static int program = -1;
     private static int uScreenLoc = -1;
     private static int uTexelLoc = -1;
-    private static int uGainLoc = -1;
     private static int uBloomLoc = -1;
     private static int uThresholdLoc = -1;
 
@@ -143,7 +152,6 @@ public final class HeatVisionShader {
             GL20.glUseProgram(program);
             GL20.glUniform1i(uScreenLoc, 0);
             GL20.glUniform2f(uTexelLoc, 1.0F / displayWidth, 1.0F / displayHeight);
-            GL20.glUniform1f(uGainLoc, computeGain());
             GL20.glUniform1f(uBloomLoc,
                     com.teamytz.tgceaddon.config.ConfigHandler.thermalBloom ? BLOOM_STRENGTH : 0.0F);
             GL20.glUniform1f(uThresholdLoc, BLOOM_THRESHOLD);
@@ -208,20 +216,6 @@ public final class HeatVisionShader {
      *
      * <p>由 {@code thermalFlickerSmooth} 开关控制，关闭时恒返回 1（原始行为）。</p>
      */
-    private static float computeGain() {
-        if (!com.teamytz.tgceaddon.config.ConfigHandler.thermalFlickerSmooth) {
-            lastAvgLuma = 0.5F;
-            return HEAT_GAIN;
-        }
-        // 观测到的平均亮度用 lastAvgLuma 近似（每帧向 0.5 缓慢回归作为基准）
-        float target = 0.5F;
-        lastAvgLuma += (target - lastAvgLuma) * 0.02F;
-        // 亮度偏离基准时给反向增益，幅度限制在 ±25%
-        float compensation = 1.0F - (lastAvgLuma - target) * 0.5F;
-        compensation = Math.max(0.75F, Math.min(1.25F, compensation));
-        return HEAT_GAIN * compensation;
-    }
-
     // ==================================================================
     // 初始化
     // ==================================================================
@@ -259,7 +253,6 @@ public final class HeatVisionShader {
             program = prog;
             uScreenLoc = GL20.glGetUniformLocation(prog, "uScreen");
             uTexelLoc = GL20.glGetUniformLocation(prog, "uTexel");
-            uGainLoc = GL20.glGetUniformLocation(prog, "uGain");
             uBloomLoc = GL20.glGetUniformLocation(prog, "uBloom");
             uThresholdLoc = GL20.glGetUniformLocation(prog, "uThreshold");
             available = true;
