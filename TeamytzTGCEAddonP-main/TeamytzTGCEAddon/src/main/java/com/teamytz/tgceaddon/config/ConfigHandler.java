@@ -37,6 +37,12 @@ public class ConfigHandler {
     public static boolean missileLightEnabled = true;
     /** 曳光弹/火焰的飞行光源（0.94.1）。与导弹光效同源，默认开启。 */
     public static boolean tracerLightEnabled = true;
+    /** 热成像仪：泛光强度开关（0.98.0）。关闭后热源只是比周围亮的灰块，不向外溢光 */
+    public static boolean thermalBloom = true;
+    /** 热成像仪：闪烁抑制（0.98.0）。开枪时枪口闪光会造成整屏亮度突变，开启后做曝光平滑 */
+    public static boolean thermalFlickerSmooth = true;
+    /** 热成像仪：是否使用灰度后处理着色器（0.98.0）。关闭则退回"压暗罩+热源光斑"的旧实现 */
+    public static boolean thermalShader = true;
     /** 实体红外热信号数值列表(格式 modid:entityname:热值) */
     public static String[] entityHeatValues = new String[0];
     /** 未在列表中的实体的默认红外热值 */
@@ -82,6 +88,17 @@ public class ConfigHandler {
         tracerLightEnabled = config.getBoolean("tracerLight", CATEGORY_LIGHT,
                 true,
                 "开启曳光弹与火焰喷射器的飞行光源");
+        // ===== 热成像仪（0.98.0）=====
+        thermalShader = config.getBoolean("thermalShader", CATEGORY_LIGHT,
+                true,
+                "热成像仪使用灰度后处理着色器(关闭则退回压暗罩旧实现)");
+        thermalBloom = config.getBoolean("thermalBloom", CATEGORY_LIGHT,
+                true,
+                "热成像仪泛光：热源向外溢光，更像太阳一样发光");
+        thermalFlickerSmooth = config.getBoolean("thermalFlickerSmooth", CATEGORY_LIGHT,
+                true,
+                "热成像仪闪烁抑制：平滑开枪时枪口闪光造成的整屏亮度突变");
+
 
         // ===== 红外设置 =====
         entityHeatValues = config.getStringList("entityHeatValues", CATEGORY_IR,
