@@ -120,14 +120,18 @@ public final class HeatVisionShader {
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
 
             // 固定管线 immediate mode：顶点喂给 gl_Vertex / gl_MultiTexCoord0
+            //
+            // ⚠️ V 轴必须翻转：glCopyTexSubImage2D 拷来的纹理原点在**左下角**
+            // （OpenGL 窗口坐标原点），而 glOrtho(0,w,h,0) 让顶点 y=0 落在**屏幕上方**。
+            // 直接把屏幕左上角映射到纹理 v=0 会得到上下颠倒的画面（0.97.0 的 bug）。
             GL11.glBegin(GL11.GL_QUADS);
-            GL11.glTexCoord2f(0.0F, 0.0F);
-            GL11.glVertex2f(0.0F, 0.0F);
             GL11.glTexCoord2f(0.0F, 1.0F);
-            GL11.glVertex2f(0.0F, displayHeight);
-            GL11.glTexCoord2f(1.0F, 1.0F);
-            GL11.glVertex2f(displayWidth, displayHeight);
+            GL11.glVertex2f(0.0F, 0.0F);            // 屏幕左上 ← 纹理顶部
+            GL11.glTexCoord2f(0.0F, 0.0F);
+            GL11.glVertex2f(0.0F, displayHeight);   // 屏幕左下 ← 纹理底部
             GL11.glTexCoord2f(1.0F, 0.0F);
+            GL11.glVertex2f(displayWidth, displayHeight);
+            GL11.glTexCoord2f(1.0F, 1.0F);
             GL11.glVertex2f(displayWidth, 0.0F);
             GL11.glEnd();
 
