@@ -195,15 +195,22 @@ public final class ThermalVisionHandler {
                     continue;
                 }
                 float ratio = bright / 15.0F;
-                float size = GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * ratio;
-                float alpha = 0.25F + 0.65F * ratio;
+
+                // ===== 0.99.0：热源本体用**实心盒 + 线框**覆盖（而不是贴光斑）=====
+                // 这是"改变渲染方式"：热源的立体体积本身变成温度色，
+                // 转动视角能看出体积，与热成像里"目标是一坨热源"的观感一致。
+                net.minecraft.util.math.AxisAlignedBB bb = target.getEntityBoundingBox();
+                drawHeatBox(bb, camX, camY, camZ, ratio);
+
+                // 外围辉光：缩小后只作为溢出光，不再承担主体
+                float size = (GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * ratio) * 0.6F;
+                float alpha = 0.12F + 0.3F * ratio;
 
                 double x = target.lastTickPosX + (target.posX - target.lastTickPosX) * pt - camX;
                 double y = target.lastTickPosY + (target.posY - target.lastTickPosY) * pt - camY
                         + target.height * 0.5D;
                 double z = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * pt - camZ;
 
-                // billboard：绕 Y 朝向相机，再按俯仰倾斜
                 GlStateManager.pushMatrix();
                 GlStateManager.translate(x, y, z);
                 GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
@@ -256,21 +263,26 @@ public final class ThermalVisionHandler {
                             continue;
                         }
 
+                        // 0.99.0：方块热源同样用**实心盒 + 线框**覆盖（1x1x1），而不是贴光斑
+                        net.minecraft.util.math.AxisAlignedBB blockBox = new net.minecraft.util.math.AxisAlignedBB(
+                                bp.getX(), bp.getY(), bp.getZ(),
+                                bp.getX() + 1.0D, bp.getY() + 1.0D, bp.getZ() + 1.0D);
+                        drawHeatBox(blockBox, camX, camY, camZ, bratio);
+
+                        // 外围辉光（缩小，仅作溢光）
                         GlStateManager.pushMatrix();
                         GlStateManager.translate(wx, wy, wz);
                         GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
                         GlStateManager.rotate(viewPitch, 1.0F, 0.0F, 0.0F);
-
                         Tessellator bts = Tessellator.getInstance();
                         BufferBuilder bbuf = bts.getBuffer();
-                        // 0.98.2：径向渐变纹理，尺寸放大到覆盖方块周围（不是方块本身）
                         bbuf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-                        float bh = bsize * 0.75F;
-                        float bc = 0.55F + 0.45F * bratio;
-                        bbuf.pos(-bh, -bh, 0).tex(0.0F, 1.0F).color(bc, bc, bc, balpha).endVertex();
-                        bbuf.pos(bh, -bh, 0).tex(1.0F, 1.0F).color(bc, bc, bc, balpha).endVertex();
-                        bbuf.pos(bh, bh, 0).tex(1.0F, 0.0F).color(bc, bc, bc, balpha).endVertex();
-                        bbuf.pos(-bh, bh, 0).tex(0.0F, 0.0F).color(bc, bc, bc, balpha).endVertex();
+                        float bh = bsize * 0.45F;
+                        float bc = 0.7F + 0.3F * bratio;
+                        bbuf.pos(-bh, -bh, 0).tex(0.0F, 1.0F).color(bc, bc, bc, 0.2F + 0.35F * bratio).endVertex();
+                        bbuf.pos(bh, -bh, 0).tex(1.0F, 1.0F).color(bc, bc, bc, 0.2F + 0.35F * bratio).endVertex();
+                        bbuf.pos(bh, bh, 0).tex(1.0F, 0.0F).color(bc, bc, bc, 0.2F + 0.35F * bratio).endVertex();
+                        bbuf.pos(-bh, bh, 0).tex(0.0F, 0.0F).color(bc, bc, bc, 0.2F + 0.35F * bratio).endVertex();
                         bts.draw();
                         GlStateManager.popMatrix();
                     }
@@ -328,4 +340,98 @@ public final class ThermalVisionHandler {
     public static boolean isPlayerEntity(Entity e) {
         return e instanceof EntityPlayer;
     }
-}
+
+    // ==================================================================
+    // 热源立体覆盖（0.99.0）
+    // ==================================================================
+
+    /**
+     * 把一个 AABB 画成**实心发光盒 + 亮线框**（相机相对坐标）。
+     *
+     * <p>这是"改变渲染方式"的核心：热源的立体体积本身变成温度色，
+     * 而不是在表面贴一张平面光斑。转动视角能看出体积，
+     * 与热成像仪里"目标是一坨热源"的观感一致。</p>
+     *
+     * <p>亮度与不透明度都随温度档位提高；ADDITIVE 混合使叠加后接近纯白，
+     * 再经后处理着色器的泛光就会向外溢光。</p>
+     */
+    private static void drawHeatBox(net.minecraft.util.math.AxisAlignedBB box,
+                                    double camX, double camY, double camZ, float ratio) {
+        double x0 = box.minX - camX;
+        double y0 = box.minY - camY;
+        double z0 = box.minZ - camZ;
+        double x1 = box.maxX - camX;
+        double y1 = box.maxY - camY;
+        double z1 = box.maxZ - camZ;
+
+        // 亮度：低档偏灰、高档接近纯白
+        float c = 0.55F + 0.45F * ratio;
+        // 不透明度：低档半透明、高档更实
+        float aFace = 0.15F + 0.35F * ratio;
+        float aLine = 0.45F + 0.55F * ratio;
+
+        Tessellator t = Tessellator.getInstance();
+        BufferBuilder buf = t.getBuffer();
+
+        // ---- 6 个面（实心填充）----
+        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        // -X
+        buf.pos(x0, y0, z1).color(c, c, c, aFace).endVertex();
+        buf.pos(x0, y0, z0).color(c, c, c, aFace).endVertex();
+        buf.pos(x0, y1, z0).color(c, c, c, aFace).endVertex();
+        buf.pos(x0, y1, z1).color(c, c, c, aFace).endVertex();
+        // +X
+        buf.pos(x1, y0, z0).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y0, z1).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y1, z1).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y1, z0).color(c, c, c, aFace).endVertex();
+        // -Y
+        buf.pos(x0, y0, z0).color(c, c, c, aFace).endVertex();
+        buf.pos(x0, y0, z1).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y0, z1).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y0, z0).color(c, c, c, aFace).endVertex();
+        // +Y
+        buf.pos(x0, y1, z1).color(c, c, c, aFace).endVertex();
+        buf.pos(x0, y1, z0).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y1, z0).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y1, z1).color(c, c, c, aFace).endVertex();
+        // -Z
+        buf.pos(x0, y0, z0).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y0, z0).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y1, z0).color(c, c, c, aFace).endVertex();
+        buf.pos(x0, y1, z0).color(c, c, c, aFace).endVertex();
+        // +Z
+        buf.pos(x1, y0, z1).color(c, c, c, aFace).endVertex();
+        buf.pos(x0, y0, z1).color(c, c, c, aFace).endVertex();
+        buf.pos(x0, y1, z1).color(c, c, c, aFace).endVertex();
+        buf.pos(x1, y1, z1).color(c, c, c, aFace).endVertex();
+        t.draw();
+
+        // ---- 12 条边（亮线框，给出清晰轮廓）----
+        buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        // 底部 4 条
+        line(buf, x0, y0, z0, x1, y0, z0, c, aLine);
+        line(buf, x1, y0, z0, x1, y0, z1, c, aLine);
+        line(buf, x1, y0, z1, x0, y0, z1, c, aLine);
+        line(buf, x0, y0, z1, x0, y0, z0, c, aLine);
+        // 顶部 4 条
+        line(buf, x0, y1, z0, x1, y1, z0, c, aLine);
+        line(buf, x1, y1, z0, x1, y1, z1, c, aLine);
+        line(buf, x1, y1, z1, x0, y1, z1, c, aLine);
+        line(buf, x0, y1, z1, x0, y1, z0, c, aLine);
+        // 立柱 4 条
+        line(buf, x0, y0, z0, x0, y1, z0, c, aLine);
+        line(buf, x1, y0, z0, x1, y1, z0, c, aLine);
+        line(buf, x1, y0, z1, x1, y1, z1, c, aLine);
+        line(buf, x0, y0, z1, x0, y1, z1, c, aLine);
+        t.draw();
+    }
+
+    /** 画一条线段 */
+    private static void line(BufferBuilder buf,
+                             double xa, double ya, double za,
+                             double xb, double yb, double zb,
+                             float c, float a) {
+        buf.pos(xa, ya, za).color(c, c, c, a).endVertex();
+        buf.pos(xb, yb, zb).color(c, c, c, a).endVertex();
+    }}
