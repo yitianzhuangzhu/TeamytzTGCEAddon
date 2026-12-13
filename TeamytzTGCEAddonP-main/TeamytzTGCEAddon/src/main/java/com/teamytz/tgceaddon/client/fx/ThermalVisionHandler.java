@@ -190,7 +190,11 @@ public final class ThermalVisionHandler {
                 if (TemperatureSystem.toBrightness(delta) <= 0) {
                     continue;
                 }
-                drawSolidBox(e.getEntityBoundingBox(), camX, camY, camZ);
+                // 优先用实体自己的模型渲染白色剪影（白色直升机 / 白色村民），
+                // 拿不到模型（GeckoLib 等自定义渲染器）才退回包围盒。
+                if (!renderModelSilhouette(e, camX, camY, camZ, pt)) {
+                    drawSolidBox(e.getEntityBoundingBox(), camX, camY, camZ);
+                }
             }
 
             // ---------- 方块热源 ----------
@@ -224,6 +228,73 @@ public final class ThermalVisionHandler {
             GlStateManager.enableAlpha();
             GlStateManager.disableBlend();
             GlStateManager.popMatrix();
+        }
+    }
+
+    /**
+     * 用实体**自己的模型**渲染成纯白剪影（1.00.4）。
+     *
+     * <h3>为什么不用包围盒</h3>
+     * <p>包围盒只能画出一个长方体，直升机也变成白盒子。参考图里村民的白色形状
+     * 和村民本身轮廓一致 —— 所以必须走实体的 {@link ModelBase}。</p>
+     *
+     * <h3>做法</h3>
+     * <p>照抄 {@code RenderLivingBase#doRender} 的核心变换，但不绑定纹理：
+     * 关闭纹理后 {@code ModelRenderer} 只用顶点色，配合
+     * {@code GlStateManager.color(1,1,1,1)} 就是纯白剪影。</p>
+     *
+     * @return true = 已用模型渲染；false = 拿不到模型，调用方应退回包围盒
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static boolean renderModelSilhouette(Entity entity, double camX, double camY, double camZ, float pt) {
+        if (!(entity instanceof EntityLivingBase)) {
+            return false;
+        }
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            net.minecraft.client.renderer.entity.Render render =
+                    mc.getRenderManager().getEntityRenderObject(entity);
+            if (!(render instanceof net.minecraft.client.renderer.entity.RenderLivingBase)) {
+                return false;   // GeckoLib / 自定义渲染器 → 交给包围盒兜底
+            }
+            net.minecraft.client.model.ModelBase model =
+                    ((net.minecraft.client.renderer.entity.RenderLivingBase) render).getMainModel();
+            if (model == null) {
+                return false;
+            }
+
+            EntityLivingBase living = (EntityLivingBase) entity;
+            double x = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * pt - camX;
+            double y = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * pt - camY;
+            double z = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * pt - camZ;
+
+            // 与 RenderLivingBase.doRender 相同的插值方式
+            float bodyYaw = living.prevRenderYawOffset
+                    + (living.renderYawOffset - living.prevRenderYawOffset) * pt;
+            float headYaw = living.prevRotationYawHead
+                    + (living.rotationYawHead - living.prevRotationYawHead) * pt;
+            float headPitch = living.prevRotationPitch
+                    + (living.rotationPitch - living.prevRotationPitch) * pt;
+            float limbAmount = living.prevLimbSwingAmount
+                    + (living.limbSwingAmount - living.prevLimbSwingAmount) * pt;
+            float age = living.ticksExisted + pt;
+            float limbSwing = living.limbSwing - living.limbSwingAmount * (1.0F - pt);
+
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(x, y, z);
+            GlStateManager.rotate(180.0F - bodyYaw, 0.0F, 1.0F, 0.0F);
+            // 模型坐标 Y 轴朝下、Z 轴朝后 → 翻转
+            GlStateManager.scale(-1.0F, -1.0F, 1.0F);
+            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+
+            // 0.0625F = 1/16，模型单位换算成格
+            model.render(living, limbSwing, limbAmount, age, headYaw - bodyYaw, headPitch, 0.0625F);
+
+            GlStateManager.popMatrix();
+            return true;
+        } catch (Throwable t) {
+            // 单个实体的模型出问题不能影响其它热源
+            return false;
         }
     }
 
