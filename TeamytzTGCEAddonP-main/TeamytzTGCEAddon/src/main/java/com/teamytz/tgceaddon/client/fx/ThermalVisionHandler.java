@@ -56,9 +56,9 @@ public final class ThermalVisionHandler {
     /** 径向渐变光斑贴图（0.98.2 新增，由 tools 脚本生成的纯白→透明圆斑） */
     private static final net.minecraft.util.ResourceLocation GLOW_TEX =
             new net.minecraft.util.ResourceLocation(TGCEAddon.MODID, "textures/fx/glow.png");
-    private static final float GLOW_BASE_SIZE = 0.8F;
-    private static final float GLOW_MAX_SIZE = 2.0F;
-
+    /** 光斑基础/最大尺寸（格）。1.00.2：0.8/2.0 -> 1.6/5.0 —— 热源要"糊开"成太阳状而不是小点 */
+    private static final float GLOW_BASE_SIZE = 1.6F;
+    private static final float GLOW_MAX_SIZE = 5.0F;
     /** 实体探测半径（格）。0.98.1：32 -> 64 —— 直升机常在远处出现，32 格内看不到它的光斑 */
     private static final double MAX_RANGE = 64.0D;
 
@@ -106,11 +106,7 @@ public final class ThermalVisionHandler {
         if (com.teamytz.tgceaddon.config.ConfigHandler.thermalShader) {
             int dw = mc.displayWidth;
             int dh = mc.displayHeight;
-            // 1.00.0：把附近热源投影到屏幕空间，交给着色器做"按温度调制亮度"，
-            // 效果等同原版光照：贴图不变，亮度按离热源的远近渐亮。
-            float[] heatData = new float[HeatVisionShader.MAX_HEAT_SOURCES * 4];
-            int heatCount = ThermalHeatCollector.collectAndProject(heatData, mc.getRenderPartialTicks());
-            if (HeatVisionShader.renderPostProcess(dw, dh, heatData, heatCount)) {
+            if (HeatVisionShader.renderPostProcess(dw, dh)) {
                 return;
             }
         }
@@ -147,18 +143,149 @@ public final class ThermalVisionHandler {
     // 第 2 层：热源光斑
     // ==================================================================
 
-    /**
-     * 世界层渲染（1.00.1：已清空）。
-     *
-     * <p>热成像的全部效果都由 {@link HeatVisionShader} 的屏幕空间后处理完成：
-     * 用温度调制亮度 + 灰度化。世界层不再叠加任何光斑 / 盒子 / 贴图。</p>
-     *
-     * <p>保留空方法是为了继续接收 {@code RenderWorldLastEvent}（以后若需要
-     * 在 3D 空间里画热源标记可以直接在这里加）。</p>
-     */
     @SubscribeEvent
     public static void onRenderWorld(RenderWorldLastEvent event) {
-        // 空实现，见类注释
+        if (!ThermalClientState.isActive()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.world == null || mc.player == null || mc.getRenderViewEntity() == null) {
+            return;
+        }
+
+        float pt = event.getPartialTicks();
+        Entity view = mc.getRenderViewEntity();
+        double camX = view.lastTickPosX + (view.posX - view.lastTickPosX) * pt;
+        double camY = view.lastTickPosY + (view.posY - view.lastTickPosY) * pt;
+        double camZ = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
+
+        List<EntityLivingBase> targets = new ArrayList<>();
+        for (Entity e : mc.world.getLoadedEntityList()) {
+            if (!(e instanceof EntityLivingBase) || e == mc.player || e.isDead) {
+                continue;
+            }
+            if (e.getDistanceSq(mc.player) > MAX_RANGE * MAX_RANGE) {
+                continue;
+            }
+            targets.add((EntityLivingBase) e);
+        }
+        GlStateManager.pushMatrix();
+        try {
+            // 0.98.2：光斑用径向渐变纹理，必须启用纹理并绑定 glow.png
+            GlStateManager.enableTexture2D();
+            Minecraft.getMinecraft().getTextureManager().bindTexture(GLOW_TEX);
+            GlStateManager.enableBlend();
+            // ADDITIVE：叠加后自然发光
+            GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
+            GlStateManager.disableLighting();
+            GlStateManager.disableCull();
+            // 关键：**保留深度测试**（墙后热源不可见），只是不写深度
+            GlStateManager.enableDepth();
+            GlStateManager.depthMask(false);
+            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
+
+            float viewYaw = mc.getRenderManager().playerViewY;
+            float viewPitch = mc.getRenderManager().playerViewX;
+
+            for (EntityLivingBase target : targets) {
+                double delta = TemperatureSystem.entityDelta(target);
+                int bright = TemperatureSystem.toBrightness(delta);
+                if (bright <= 0) {
+                    continue;
+                }
+                float ratio = bright / 15.0F;
+                float size = GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * ratio;
+                float alpha = 0.25F + 0.65F * ratio;
+
+                double x = target.lastTickPosX + (target.posX - target.lastTickPosX) * pt - camX;
+                double y = target.lastTickPosY + (target.posY - target.lastTickPosY) * pt - camY
+                        + target.height * 0.5D;
+                double z = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * pt - camZ;
+
+                // billboard：绕 Y 朝向相机，再按俯仰倾斜
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(x, y, z);
+                GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
+                GlStateManager.rotate(viewPitch, 1.0F, 0.0F, 0.0F);
+
+                Tessellator tessellator = Tessellator.getInstance();
+                BufferBuilder buf = tessellator.getBuffer();
+                // 0.98.2：用**径向渐变纹理**画光斑（纯色 quad 会变成白方块）
+                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+                float half = size * 0.5F;
+                float c = 0.45F + 0.55F * ratio;
+                buf.pos(-half, -half, 0).tex(0.0F, 1.0F).color(c, c, c, alpha).endVertex();
+                buf.pos(half, -half, 0).tex(1.0F, 1.0F).color(c, c, c, alpha).endVertex();
+                buf.pos(half, half, 0).tex(1.0F, 0.0F).color(c, c, c, alpha).endVertex();
+                buf.pos(-half, half, 0).tex(0.0F, 0.0F).color(c, c, c, alpha).endVertex();
+                tessellator.draw();
+                GlStateManager.popMatrix();
+            }
+
+            // ===== 0.98.1：方块热源光斑（岩浆/火/荧石/火把等）=====
+            // 实体光斑只能让生物发光，方块热源必须单独扫。为控制开销：
+            // 半径 20、步长 2、只画温差 > 100°C 的强热源。
+            net.minecraft.util.math.BlockPos playerPos =
+                    new net.minecraft.util.math.BlockPos(mc.player.posX, mc.player.posY, mc.player.posZ);
+            double blockAmbient = TemperatureSystem.ambientAt(mc.player);
+            for (int dx = -BLOCK_SCAN_RADIUS; dx <= BLOCK_SCAN_RADIUS; dx += BLOCK_SCAN_STEP) {
+                for (int dy = -BLOCK_SCAN_RADIUS / 2; dy <= BLOCK_SCAN_RADIUS / 2; dy += BLOCK_SCAN_STEP) {
+                    for (int dz = -BLOCK_SCAN_RADIUS; dz <= BLOCK_SCAN_RADIUS; dz += BLOCK_SCAN_STEP) {
+                        net.minecraft.util.math.BlockPos bp = playerPos.add(dx, dy, dz);
+                        if (!mc.world.isBlockLoaded(bp)) {
+                            continue;
+                        }
+                        double temp = TemperatureSystem.block(mc.world, bp);
+                        double bdelta = temp - blockAmbient;
+                        if (bdelta < BLOCK_MIN_DELTA) {
+                            continue;
+                        }
+                        int bbright = TemperatureSystem.toBrightness(bdelta);
+                        if (bbright <= 0) {
+                            continue;
+                        }
+                        float bratio = bbright / 15.0F;
+                        float bsize = GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * bratio;
+                        float balpha = 0.35F + 0.6F * bratio;
+
+                        double wx = bp.getX() + 0.5D - camX;
+                        double wy = bp.getY() + 0.5D - camY;
+                        double wz = bp.getZ() + 0.5D - camZ;
+                        if (wx * wx + wy * wy + wz * wz > 48.0D * 48.0D) {
+                            continue;
+                        }
+
+                        GlStateManager.pushMatrix();
+                        GlStateManager.translate(wx, wy, wz);
+                        GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
+                        GlStateManager.rotate(viewPitch, 1.0F, 0.0F, 0.0F);
+
+                        Tessellator bts = Tessellator.getInstance();
+                        BufferBuilder bbuf = bts.getBuffer();
+                        // 0.98.2：径向渐变纹理，尺寸放大到覆盖方块周围（不是方块本身）
+                        bbuf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+                        float bh = bsize * 0.75F;
+                        float bc = 0.55F + 0.45F * bratio;
+                        bbuf.pos(-bh, -bh, 0).tex(0.0F, 1.0F).color(bc, bc, bc, balpha).endVertex();
+                        bbuf.pos(bh, -bh, 0).tex(1.0F, 1.0F).color(bc, bc, bc, balpha).endVertex();
+                        bbuf.pos(bh, bh, 0).tex(1.0F, 0.0F).color(bc, bc, bc, balpha).endVertex();
+                        bbuf.pos(-bh, bh, 0).tex(0.0F, 0.0F).color(bc, bc, bc, balpha).endVertex();
+                        bts.draw();
+                        GlStateManager.popMatrix();
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            TGCEAddon.getLogger().error("[热成像] 世界层渲染失败", t);
+        } finally {
+            GlStateManager.depthMask(true);
+            GlStateManager.enableCull();
+            GlStateManager.enableLighting();
+            GlStateManager.disableBlend();
+            GlStateManager.enableTexture2D();
+            GlStateManager.popMatrix();
+        }
     }
 
     /**
@@ -201,98 +328,4 @@ public final class ThermalVisionHandler {
     public static boolean isPlayerEntity(Entity e) {
         return e instanceof EntityPlayer;
     }
-
-    // ==================================================================
-    // 热源立体覆盖（0.99.0）
-    // ==================================================================
-
-    /**
-     * 把一个 AABB 画成**实心发光盒 + 亮线框**（相机相对坐标）。
-     *
-     * <p>这是"改变渲染方式"的核心：热源的立体体积本身变成温度色，
-     * 而不是在表面贴一张平面光斑。转动视角能看出体积，
-     * 与热成像仪里"目标是一坨热源"的观感一致。</p>
-     *
-     * <p>亮度与不透明度都随温度档位提高；ADDITIVE 混合使叠加后接近纯白，
-     * 再经后处理着色器的泛光就会向外溢光。</p>
-     */
-    private static void drawHeatBox(net.minecraft.util.math.AxisAlignedBB box,
-                                    double camX, double camY, double camZ, float ratio) {
-        double x0 = box.minX - camX;
-        double y0 = box.minY - camY;
-        double z0 = box.minZ - camZ;
-        double x1 = box.maxX - camX;
-        double y1 = box.maxY - camY;
-        double z1 = box.maxZ - camZ;
-
-        // 亮度：低档偏灰、高档接近纯白
-        float c = 0.55F + 0.45F * ratio;
-        // 不透明度：低档半透明、高档更实
-        float aFace = 0.15F + 0.35F * ratio;
-        float aLine = 0.45F + 0.55F * ratio;
-
-        Tessellator t = Tessellator.getInstance();
-        BufferBuilder buf = t.getBuffer();
-
-        // ---- 6 个面（实心填充）----
-        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        // -X
-        buf.pos(x0, y0, z1).color(c, c, c, aFace).endVertex();
-        buf.pos(x0, y0, z0).color(c, c, c, aFace).endVertex();
-        buf.pos(x0, y1, z0).color(c, c, c, aFace).endVertex();
-        buf.pos(x0, y1, z1).color(c, c, c, aFace).endVertex();
-        // +X
-        buf.pos(x1, y0, z0).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y0, z1).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y1, z1).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y1, z0).color(c, c, c, aFace).endVertex();
-        // -Y
-        buf.pos(x0, y0, z0).color(c, c, c, aFace).endVertex();
-        buf.pos(x0, y0, z1).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y0, z1).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y0, z0).color(c, c, c, aFace).endVertex();
-        // +Y
-        buf.pos(x0, y1, z1).color(c, c, c, aFace).endVertex();
-        buf.pos(x0, y1, z0).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y1, z0).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y1, z1).color(c, c, c, aFace).endVertex();
-        // -Z
-        buf.pos(x0, y0, z0).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y0, z0).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y1, z0).color(c, c, c, aFace).endVertex();
-        buf.pos(x0, y1, z0).color(c, c, c, aFace).endVertex();
-        // +Z
-        buf.pos(x1, y0, z1).color(c, c, c, aFace).endVertex();
-        buf.pos(x0, y0, z1).color(c, c, c, aFace).endVertex();
-        buf.pos(x0, y1, z1).color(c, c, c, aFace).endVertex();
-        buf.pos(x1, y1, z1).color(c, c, c, aFace).endVertex();
-        t.draw();
-
-        // ---- 12 条边（亮线框，给出清晰轮廓）----
-        buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-        // 底部 4 条
-        line(buf, x0, y0, z0, x1, y0, z0, c, aLine);
-        line(buf, x1, y0, z0, x1, y0, z1, c, aLine);
-        line(buf, x1, y0, z1, x0, y0, z1, c, aLine);
-        line(buf, x0, y0, z1, x0, y0, z0, c, aLine);
-        // 顶部 4 条
-        line(buf, x0, y1, z0, x1, y1, z0, c, aLine);
-        line(buf, x1, y1, z0, x1, y1, z1, c, aLine);
-        line(buf, x1, y1, z1, x0, y1, z1, c, aLine);
-        line(buf, x0, y1, z1, x0, y1, z0, c, aLine);
-        // 立柱 4 条
-        line(buf, x0, y0, z0, x0, y1, z0, c, aLine);
-        line(buf, x1, y0, z0, x1, y1, z0, c, aLine);
-        line(buf, x1, y0, z1, x1, y1, z1, c, aLine);
-        line(buf, x0, y0, z1, x0, y1, z1, c, aLine);
-        t.draw();
-    }
-
-    /** 画一条线段 */
-    private static void line(BufferBuilder buf,
-                             double xa, double ya, double za,
-                             double xb, double yb, double zb,
-                             float c, float a) {
-        buf.pos(xa, ya, za).color(c, c, c, a).endVertex();
-        buf.pos(xb, yb, zb).color(c, c, c, a).endVertex();
-    }}
+}
