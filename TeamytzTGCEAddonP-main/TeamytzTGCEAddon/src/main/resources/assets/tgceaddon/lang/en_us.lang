@@ -147,3 +147,5 @@ entity.tgceaddon.dreadnought_partner.name=Dreadnought
 
 item.tgceaddon.dreadnought_partner.tip_empty=Empty beacon: right-click the mech to recall it
 techguns.turret.targetMobs=Target Hostile Mobs
+item.tgceaddon.thermal_imager.name=Thermal Imager
+key.tgceaddon.thermal_toggle=Toggle Thermal Vision

@@ -1,0 +1,263 @@
+package com.teamytz.tgceaddon.client.fx;
+
+import com.teamytz.tgceaddon.TGCEAddon;
+import com.teamytz.tgceaddon.client.ThermalClientState;
+import com.teamytz.tgceaddon.util.TemperatureSystem;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderWorldLastEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+import org.lwjgl.opengl.GL11;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 热成像视角渲染（0.96.0 Phase 1）。
+ *
+ * <h3>为什么不用后处理</h3>
+ * <p>MC 画面里一个像素的颜色由材质决定、与温度无关，所以"把画面转灰度调色"只能得到假热成像。
+ * 本实现按 {@code 05-热成像方案.md} 的 B 路线：用 {@link TemperatureSystem} 的真实温度数据
+ * <b>重新画一遍热源</b>，背景压暗成冷色。</p>
+ *
+ * <h3>三层</h3>
+ * <ol>
+ *   <li><b>压暗罩</b>：{@code RenderGameOverlayEvent.Pre(ALL)} 画全屏深蓝半透明 quad，
+ *       留 18% 透明让玩家还能看出地形轮廓。画在 HUD 之前 → 不会盖住 HUD。</li>
+ *   <li><b>热源光斑</b>：{@code RenderWorldLastEvent} 里遍历附近生物，按
+ *       {@code toBrightness(温差)} 画 ADDITIVE 的朝相机 quad（billboard）。
+ *       <b>开深度测试</b> → 被墙挡住的热源不显示（不做透视）。</li>
+ *   <li><b>HUD 读数</b>：见 {@code ThermalHudElement}。</li>
+ * </ol>
+ */
+@Mod.EventBusSubscriber(Side.CLIENT)
+@SideOnly(Side.CLIENT)
+public final class ThermalVisionHandler {
+
+    /** 压暗罩颜色（深蓝黑）与不透明度：留 18% 透明让地形轮廓仍可见 */
+    private static final float OVERLAY_R = 0.02F;
+    private static final float OVERLAY_G = 0.05F;
+    private static final float OVERLAY_B = 0.10F;
+    private static final float OVERLAY_A = 0.82F;
+
+    /** 热源光斑基础尺寸（格）与随亮度放大的上限 */
+    private static final float GLOW_BASE_SIZE = 0.8F;
+    private static final float GLOW_MAX_SIZE = 2.0F;
+
+    /** 实体探测半径（格） */
+    private static final double MAX_RANGE = 32.0D;
+
+    private ThermalVisionHandler() {
+    }
+
+    // ==================================================================
+    // 每帧状态维护
+    // ==================================================================
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            ThermalClientState.tick();
+        }
+    }
+
+    // ==================================================================
+    // 第 1 层：压暗罩
+    // ==================================================================
+
+    @SubscribeEvent
+    public static void onRenderOverlay(RenderGameOverlayEvent.Pre event) {
+        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL) {
+            return;
+        }
+        if (!ThermalClientState.isActive()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player == null || mc.gameSettings.hideGUI) {
+            return;
+        }
+
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GlStateManager.disableAlpha();
+        GlStateManager.disableDepth();
+        GlStateManager.depthMask(false);
+        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+
+        Tessellator tessellator = Tessellator.getInstance();
+        BufferBuilder buf = tessellator.getBuffer();
+        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        int w = event.getResolution().getScaledWidth();
+        int h = event.getResolution().getScaledHeight();
+        buf.pos(0, h, 0).color(OVERLAY_R, OVERLAY_G, OVERLAY_B, OVERLAY_A).endVertex();
+        buf.pos(w, h, 0).color(OVERLAY_R, OVERLAY_G, OVERLAY_B, OVERLAY_A).endVertex();
+        buf.pos(w, 0, 0).color(OVERLAY_R, OVERLAY_G, OVERLAY_B, OVERLAY_A).endVertex();
+        buf.pos(0, 0, 0).color(OVERLAY_R, OVERLAY_G, OVERLAY_B, OVERLAY_A).endVertex();
+        tessellator.draw();
+
+        // 恢复
+        GlStateManager.enableDepth();
+        GlStateManager.depthMask(true);
+        GlStateManager.enableAlpha();
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+    }
+
+    // ==================================================================
+    // 第 2 层：热源光斑
+    // ==================================================================
+
+    @SubscribeEvent
+    public static void onRenderWorld(RenderWorldLastEvent event) {
+        if (!ThermalClientState.isActive()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.world == null || mc.player == null || mc.getRenderViewEntity() == null) {
+            return;
+        }
+
+        float pt = event.getPartialTicks();
+        Entity view = mc.getRenderViewEntity();
+        double camX = view.lastTickPosX + (view.posX - view.lastTickPosX) * pt;
+        double camY = view.lastTickPosY + (view.posY - view.lastTickPosY) * pt;
+        double camZ = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
+
+        List<EntityLivingBase> targets = new ArrayList<>();
+        for (Entity e : mc.world.getLoadedEntityList()) {
+            if (!(e instanceof EntityLivingBase) || e == mc.player || e.isDead) {
+                continue;
+            }
+            if (e.getDistanceSq(mc.player) > MAX_RANGE * MAX_RANGE) {
+                continue;
+            }
+            targets.add((EntityLivingBase) e);
+        }
+        if (targets.isEmpty()) {
+            return;
+        }
+
+        GlStateManager.pushMatrix();
+        try {
+            GlStateManager.disableTexture2D();
+            GlStateManager.enableBlend();
+            // ADDITIVE：叠加后自然发光
+            GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
+            GlStateManager.disableLighting();
+            GlStateManager.disableCull();
+            // 关键：**保留深度测试**（墙后热源不可见），只是不写深度
+            GlStateManager.enableDepth();
+            GlStateManager.depthMask(false);
+            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
+
+            float viewYaw = mc.getRenderManager().playerViewY;
+            float viewPitch = mc.getRenderManager().playerViewX;
+
+            for (EntityLivingBase target : targets) {
+                double delta = TemperatureSystem.entityDelta(target);
+                int bright = TemperatureSystem.toBrightness(delta);
+                if (bright <= 0) {
+                    continue;
+                }
+                float ratio = bright / 15.0F;
+                float size = GLOW_BASE_SIZE + (GLOW_MAX_SIZE - GLOW_BASE_SIZE) * ratio;
+                float alpha = 0.25F + 0.65F * ratio;
+
+                double x = target.lastTickPosX + (target.posX - target.lastTickPosX) * pt - camX;
+                double y = target.lastTickPosY + (target.posY - target.lastTickPosY) * pt - camY
+                        + target.height * 0.5D;
+                double z = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * pt - camZ;
+
+                // billboard：绕 Y 朝向相机，再按俯仰倾斜
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(x, y, z);
+                GlStateManager.rotate(-viewYaw, 0.0F, 1.0F, 0.0F);
+                GlStateManager.rotate(viewPitch, 1.0F, 0.0F, 0.0F);
+
+                Tessellator tessellator = Tessellator.getInstance();
+                BufferBuilder buf = tessellator.getBuffer();
+                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+                float half = size * 0.5F;
+                // 灰度白热：温度越高越白（三层叠画增强中心）
+                for (int layer = 0; layer < 2; layer++) {
+                    float s = half * (layer == 0 ? 1.0F : 0.55F);
+                    float a = alpha * (layer == 0 ? 0.55F : 1.0F);
+                    float c = ratio;
+                    buf.pos(-s, -s, 0).color(c, c, c, a).endVertex();
+                    buf.pos(s, -s, 0).color(c, c, c, a).endVertex();
+                    buf.pos(s, s, 0).color(c, c, c, a).endVertex();
+                    buf.pos(-s, s, 0).color(c, c, c, a).endVertex();
+                }
+                tessellator.draw();
+                GlStateManager.popMatrix();
+            }
+        } catch (Throwable t) {
+            TGCEAddon.getLogger().error("[热成像] 世界层渲染失败", t);
+        } finally {
+            GlStateManager.depthMask(true);
+            GlStateManager.enableCull();
+            GlStateManager.enableLighting();
+            GlStateManager.disableBlend();
+            GlStateManager.enableTexture2D();
+            GlStateManager.popMatrix();
+        }
+    }
+
+    /**
+     * 供 HUD 用：取准星指向的实体（32 格射线）。
+     *
+     * @return 命中的生物，没有则 null
+     */
+    public static EntityLivingBase pickTarget() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player == null || mc.world == null) {
+            return null;
+        }
+        net.minecraft.util.math.Vec3d eye = mc.player.getPositionEyes(1.0F);
+        net.minecraft.util.math.Vec3d look = mc.player.getLook(1.0F);
+        net.minecraft.util.math.Vec3d end = eye.add(look.scale(MAX_RANGE));
+
+        EntityLivingBase best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (Entity e : mc.world.getLoadedEntityList()) {
+            if (!(e instanceof EntityLivingBase) || e == mc.player || e.isDead) {
+                continue;
+            }
+            net.minecraft.util.math.AxisAlignedBB box = e.getEntityBoundingBox()
+                    .grow(0.3D)
+                    .offset(-e.posX, -e.posY, -e.posZ)
+                    .offset(e.lastTickPosX + (e.posX - e.lastTickPosX) - e.lastTickPosX,
+                            e.lastTickPosY + (e.posY - e.lastTickPosY) - e.lastTickPosY,
+                            e.lastTickPosZ + (e.posZ - e.lastTickPosZ) - e.lastTickPosZ);
+            net.minecraft.util.math.RayTraceResult hit = box.calculateIntercept(eye, end);
+            if (hit != null) {
+                double d = eye.distanceTo(hit.hitVec);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = (EntityLivingBase) e;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** 该实体是否应该被热成像看到（供 HUD 判断） */
+    public static boolean isPlayerEntity(Entity e) {
+        return e instanceof EntityPlayer;
+    }
+}

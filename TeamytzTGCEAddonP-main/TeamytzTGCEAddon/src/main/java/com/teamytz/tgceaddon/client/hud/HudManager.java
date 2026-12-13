@@ -63,6 +63,7 @@ public final class HudManager {
         register(new com.teamytz.tgceaddon.client.hud.elements.LockOnReticleElement());
         register(new com.teamytz.tgceaddon.client.hud.elements.HmdImpactMarkerElement());
         register(new com.teamytz.tgceaddon.client.hud.elements.RwrElement());   // 0.51.0 RWR 告警盘
+        register(new com.teamytz.tgceaddon.client.hud.elements.ThermalHudElement());   // 0.96.0 热成像读数
     }
 
     @SubscribeEvent

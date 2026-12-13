@@ -114,13 +114,19 @@ public class ClientProxy extends CommonProxy
                 "key.tgceaddon.hmd_toggle", org.lwjgl.input.Keyboard.KEY_V, "key.categories.tgceaddon");
         keyHmdFire = new net.minecraft.client.settings.KeyBinding(
                 "key.tgceaddon.hmd_fire", org.lwjgl.input.Keyboard.KEY_R, "key.categories.tgceaddon");
+        // 热成像视角开关（0.96.0）：默认 B，头瞄已占 V
+        keyThermalToggle = new net.minecraft.client.settings.KeyBinding(
+                "key.tgceaddon.thermal_toggle", org.lwjgl.input.Keyboard.KEY_B, "key.categories.tgceaddon");
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyHmdToggle);
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyHmdFire);
         // registerEntityRenderers() 在父类中被调用
+        net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyThermalToggle);
     }
 
     // ===== 头瞄控制器键位（0.33.0）=====
     public static net.minecraft.client.settings.KeyBinding keyHmdToggle;
+    /** 热成像视角开关（0.96.0） */
+    public static net.minecraft.client.settings.KeyBinding keyThermalToggle;
     public static net.minecraft.client.settings.KeyBinding keyHmdFire;
 
     /**
@@ -132,6 +138,10 @@ public class ClientProxy extends CommonProxy
         if (keyHmdToggle != null && keyHmdToggle.isPressed()) {
             com.teamytz.tgceaddon.network.PacketHandler.sendToServer(
                     new com.teamytz.tgceaddon.network.HMDToggleMessage());
+        }
+        // 热成像视角开关（0.96.0）：纯客户端，不发包
+        if (keyThermalToggle != null && keyThermalToggle.isPressed()) {
+            com.teamytz.tgceaddon.client.ThermalClientState.toggle();
         }
         // 开火是"按住连射"，见 onClientTick；这里不处理
     }

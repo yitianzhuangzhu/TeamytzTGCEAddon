@@ -104,6 +104,8 @@ public class ModItems
     public static Item headTracker;
     // RWR 天线（0.51.0）：雷达告警接收机，依赖头瞄模块
     public static Item rwrAntenna;
+    // 热成像仪（0.96.0）：Baubles 头部槽饰品，键位 B 切换热成像视角
+    public static Item thermalImager;
     // 无畏机甲召唤器（v2 重建）
     public static Item dreadnoughtPartner;
 
@@ -180,6 +182,7 @@ public class ModItems
         headTracker = registerItem(new com.teamytz.tgceaddon.item.ItemHeadTracker("head_tracker"));
         rwrAntenna = registerItem(new com.teamytz.tgceaddon.item.ItemRWR(com.teamytz.tgceaddon.item.ItemRWR.NAME));
         dreadnoughtPartner = registerItem(new com.teamytz.tgceaddon.item.ItemDreadnoughtPartner());
+        thermalImager = registerItem(new com.teamytz.tgceaddon.item.ItemThermalImager("thermal_imager"));
     }
 
     @SubscribeEvent
@@ -277,6 +280,12 @@ public class ModItems
                 // 传感器模块：各自用 items/turret_module_radar|infrared|hmd 的图标
                 ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(item.getRegistryName(), "inventory"));
+            }
+            else if (item instanceof com.teamytz.tgceaddon.item.ItemThermalImager)
+            {
+                // 热成像仪（0.96.0）：贴图/模型暂缺，先用普通 2D 物品模型 + 占位贴图
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":thermal_imager", "inventory"));
             }
             else if (item instanceof com.teamytz.tgceaddon.item.ItemHeadTracker)
             {

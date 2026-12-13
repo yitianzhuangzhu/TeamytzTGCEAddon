@@ -147,3 +147,5 @@ entity.tgceaddon.dreadnought_partner.name=无畏机甲
 
 item.tgceaddon.dreadnought_partner.tip_empty=空的召唤器：右键机甲即可收回
 techguns.turret.targetMobs=攻击敌对生物
+item.tgceaddon.thermal_imager.name=热成像仪
+key.tgceaddon.thermal_toggle=切换热成像视角
