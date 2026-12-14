@@ -1,5 +1,7 @@
 package com.teamytz.tgceaddon.util;
 
+import com.teamytz.tgceaddon.TGCEAddon;
+
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
@@ -118,11 +120,12 @@ public final class TemperatureSystem {
     /** 恶魂（体内高温） */
     public static final double ENTITY_GHAST = 200.0D;
     /** 末地水晶（能量体，游戏内无现实对应） */
-    public static final double ENTITY_END_CRYSTAL = 600.0D;
     /** 火箭 / 导弹发动机尾焰 */
     public static final double ENTITY_MISSILE_EXHAUST = 1200.0D;
     /** 热诱弹（镁燃烧） */
     public static final double ENTITY_FLARE = 1500.0D;
+    /** 末影水晶：原热值 120，现在直接用摄氏度 */
+    public static final double ENTITY_END_CRYSTAL = 600.0D;
     /** 火焰弹丸 */
     public static final double ENTITY_FIRE_PROJECTILE = 900.0D;
     // ===== 机械单位 / 装备（0.95.1 新增）=====
@@ -168,6 +171,8 @@ public final class TemperatureSystem {
      * @param pos   位置
      * @return 摄氏度
      */
+    private static int LAVA_DBG = 0;
+
     public static double ambient(World world, BlockPos pos) {
         if (world == null || pos == null) {
             return AMBIENT_PLAINS;
@@ -229,6 +234,13 @@ public final class TemperatureSystem {
         net.minecraft.block.Block b = state.getBlock();
 
         if (b == Blocks.LAVA || b == Blocks.FLOWING_LAVA) {
+            // 1.03.1 诊断：区分静止岩浆与流动岩浆（用户反馈垂直岩浆柱异常）
+            if (LAVA_DBG < 8) {
+                LAVA_DBG++;
+                TGCEAddon.getLogger().info(
+                        "[热成像][DEBUG] 岩浆采样 pos={} block={} 状态={}",
+                        pos, b.getRegistryName(), state);
+            }
             return BLOCK_LAVA;
         }
         if (b == Blocks.FIRE) {
@@ -318,6 +330,15 @@ public final class TemperatureSystem {
             base = ENTITY_GHAST;
         } else if (entity instanceof EntityLivingBase) {
             base = ENTITY_MUNDANE;
+        } else if (entity instanceof net.minecraft.entity.item.EntityEnderCrystal) {
+            base = ENTITY_END_CRYSTAL;
+        } else if (entity instanceof com.teamytz.tgceaddon.entities.EntityFlare) {
+            // 1.03.1：热诱弹 —— 燃烧剂装药装在子弹里，热量比导弹尾焰还高
+            base = ENTITY_FLARE;
+        } else if (isMissileEntity(entity)) {
+            // 1.03.1：各类导弹 / 热诱弹（卫星、Roland、IR、BMPT等）——
+            // 尾部喷发反推团产生的高温气流，这是热成像里它们特别亮的岛体原因
+            base = ENTITY_MISSILE_EXHAUST;
         } else {
             // 非生物实体默认按环境温度（它们本身不产热）
             base = ambientAt(entity);
@@ -327,6 +348,18 @@ public final class TemperatureSystem {
             base += BURNING_BONUS;
         }
         return base;
+    }
+
+    /**
+     * 是否是各类导弹 / 热诱弹实体（1.03.1）。
+     *
+     * <p>用类名匹配而：本项目自己的导弹有多个（IRMissileProjectile、
+     * RolandMissileProjectile、BMPTGuidedMissileProjectile 等），而技术枪自带的导弹族也同理。
+     * 它们拟态的共同特征是类名里带 Missile。</p>
+     */
+    private static boolean isMissileEntity(Entity entity) {
+        String n = entity.getClass().getSimpleName();
+        return n.contains("Missile") || n.contains("Rocket");
     }
 
     /**

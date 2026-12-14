@@ -50,20 +50,20 @@ public class HeatSourceManager {
     public static final long BLOCK_HEAT_TIMEOUT = 100;
 
     // ===== 热值模型(导弹/发射器观感) =====
-    /** 玩家满热源热值(喷气背包加速后) */
+    /** 1.03.2：热源体系已改为摄氏温度（与 TemperatureSystem 一致） */
     public static final float PLAYER_MAX_HEAT = 100.0f;
     /** 末影水晶基础热值(比玩家更热,可锁定距离更远) */
-    public static final float END_CRYSTAL_HEAT = 120.0f;
+    public static final float END_CRYSTAL_HEAT = 120.0f;   // °C
     /** 科技枪导弹/火箭基础热值(可被红外锁定与拦截) */
-    public static final float MISSILE_HEAT = 70.0f;
+    public static final float MISSILE_HEAT = 1200.0f;  // °C（与 TemperatureSystem.ENTITY_MISSILE_EXHAUST 一致）
     /** 热诱弹热值:远高于玩家(满热 100)/导弹(70),红外导弹会优先追踪而被骗走 */
-    public static final float FLARE_HEAT = 200.0f;
+    public static final float FLARE_HEAT = 1500.0f;   // °C（与 TemperatureSystem.ENTITY_FLARE 一致）
     /** 每格距离热值衰减:距离 100 格时热值降到 50 */
-    public static final float HEAT_DROP_PER_BLOCK = 0.5f;
+    public static final float HEAT_DROP_PER_BLOCK = 5.0f;   // °C/格
     /** 可锁定最低热值:超过此值才能被锁定((100-25)/0.5 = 150 格为玩家最大锁定距离) */
-    public static final float MIN_LOCK_HEAT = 25.0f;
+    public static final float MIN_LOCK_HEAT = 100.0f;      // °C：普通生物 37°C 不会被联级，末影水晶/导弹/热诱弹/加速玩家会
     /** 方块热源恒定热值(热源测试方块,不随距离衰减) */
-    public static final float BLOCK_HEAT = 100.0f;
+    public static final float BLOCK_HEAT = 1100.0f;  // °C（岩浆一致）
 
     /** 玩家 -> 热信号强度(弱引用,玩家对象消失自动清理) */
     private static final WeakHashMap<EntityPlayer, Float> HEAT_LEVELS = new WeakHashMap<>();
@@ -104,19 +104,21 @@ public class HeatSourceManager {
      * - 热值 ≤ 0 或玩家已不是热源 → 0
      */
     public static float getHeatLevel(EntityPlayer player, double obsX, double obsY, double obsZ) {
-        Float residual = HEAT_LEVELS.get(player);
-        if (residual == null || residual <= 0.0f) {
+        if (player == null) {
+            return 0.0f;
+        }
+        // 1.03.2: 直接用温度体系（摄氏度）——
+        // 喷气背包加速时 TemperatureSystem 会把玩家温度拉到 ~800°C
+        double temp = com.teamytz.tgceaddon.util.TemperatureSystem.entity(player);
+        if (temp <= MIN_LOCK_HEAT) {
             return 0.0f;
         }
         double dx = player.posX - obsX;
         double dy = player.posY - obsY;
         double dz = player.posZ - obsZ;
         double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        float base = PLAYER_MAX_HEAT - (float) dist * HEAT_DROP_PER_BLOCK;
-        if (base <= 0.0f) {
-            return 0.0f;
-        }
-        return base * residual;
+        double heat = temp - dist * HEAT_DROP_PER_BLOCK;
+        return (float) Math.max(0.0, heat);
     }
 
     /** 方块热源可见热值(恒定满值,测试用) */
@@ -165,20 +167,16 @@ public class HeatSourceManager {
 
     /** 实体基础热值(未随距离衰减):配置表优先,其次热诱弹 200 / 末影水晶 120 / 科技枪导弹 70,最后配置默认值 */
     public static float getEntityBaseHeat(Entity entity) {
+        if (entity == null) {
+            return 0.0f;
+        }
+        // 1.03.2: 统一由 TemperatureSystem 提供温度（摄氏度）。
+        // 配置表（entityHeatValues）仍优先，方便服务端微调。
         Float cfgHeat = matchConfigHeat(getEntityId(entity));
         if (cfgHeat != null) {
             return cfgHeat;
         }
-        if (entity instanceof com.teamytz.tgceaddon.entities.EntityFlare) {
-            return FLARE_HEAT;
-        }
-        if (entity instanceof EntityEnderCrystal) {
-            return END_CRYSTAL_HEAT;
-        }
-        if (entity instanceof RocketProjectile) {
-            return MISSILE_HEAT;
-        }
-        return com.teamytz.tgceaddon.config.ConfigHandler.defaultEntityHeat;
+        return (float) com.teamytz.tgceaddon.util.TemperatureSystem.entity(entity);
     }
 
     /** 实体注册 ID(modid:entityname);未注册返回空字符串 */
@@ -211,19 +209,20 @@ public class HeatSourceManager {
      * 非热源返回 0。
      */
     public static float getEntityHeat(Entity entity, double obsX, double obsY, double obsZ) {
-        if (entity instanceof EntityPlayer) {
-            return getHeatLevel((EntityPlayer) entity, obsX, obsY, obsZ);
+        if (entity == null) {
+            return 0.0f;
         }
+        // 1.03.2: 统一用温度体系
         float base = getEntityBaseHeat(entity);
-        if (base <= 0.0f) {
+        if (base <= MIN_LOCK_HEAT) {
             return 0.0f;
         }
         double dx = entity.posX - obsX;
         double dy = entity.posY - obsY;
         double dz = entity.posZ - obsZ;
         double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        float heat = base - (float) dist * HEAT_DROP_PER_BLOCK;
-        return Math.max(0.0f, heat);
+        double heat = base - dist * HEAT_DROP_PER_BLOCK;
+        return (float) Math.max(0.0, heat);
     }
 
     // ===== 统一锥体扫描 =====
@@ -264,36 +263,17 @@ public class HeatSourceManager {
             boolean requireLOS) {
         HeatTarget best = null;
 
-        // 1. 热源玩家
-        for (EntityPlayer p : getHeatSources(world)) {
-            if (p == excludeShooter || p == ignoreEntity || p.isDead) {
-                continue;
-            }
-            Vec3d to = new Vec3d(p.posX - obsX, p.posY + p.getEyeHeight() - obsY, p.posZ - obsZ);
-            double dist = to.lengthVector();
-            if (dist > maxRange) {
-                continue;
-            }
-            to = to.normalize();
-            if (coneDir.dotProduct(to) < cosLimit) {
-                continue;
-            }
-            if (requireLOS && !isLineOfSight(world, obsX, obsY, obsZ, p.posX, p.posY + p.getEyeHeight(), p.posZ)) {
-                continue;
-            }
-            double heat = getHeatLevel(p, obsX, obsY, obsZ);
-            if (heat > MIN_LOCK_HEAT && isBetter(best, heat, dist)) {
-                best = new HeatTarget(p, null, heat, dist);
-            }
-        }
-
-        // 2. 末影水晶 / 科技枪导弹
+        // 1. 所有实体（统一走温度体系，1.03.2）
+        //    之前只扫「热源玩家」和「有配置热值的实体」，现在一律用
+        //    TemperatureSystem 的摄氏温度判定：温度 > MIN_LOCK_HEAT(100°C) 才能被锁定。
+        //    覆盖：加速玩家(800°C)、末影水晶(120°C)、导弹(1200°C)、热诱弹(1500°C)、
+        //    烈焰人/岩浆怪等高温生物。
         for (Entity e : world.loadedEntityList) {
             if (e == ignoreEntity || e == excludeShooter || e.isDead) {
                 continue;
             }
-            float base = getEntityBaseHeat(e);
-            if (base <= 0.0f) {
+            double temp = com.teamytz.tgceaddon.util.TemperatureSystem.entity(e);
+            if (temp <= MIN_LOCK_HEAT) {
                 continue;
             }
             double tx = e.posX;
@@ -311,7 +291,7 @@ public class HeatSourceManager {
             if (requireLOS && !isLineOfSight(world, obsX, obsY, obsZ, tx, ty, tz)) {
                 continue;
             }
-            double heat = base - dist * HEAT_DROP_PER_BLOCK;
+            double heat = temp - dist * HEAT_DROP_PER_BLOCK;
             if (heat > MIN_LOCK_HEAT && isBetter(best, heat, dist)) {
                 best = new HeatTarget(e, null, heat, dist);
             }

@@ -39,6 +39,7 @@ public class MixinChunkCache {
 
     private static int dbgCount = 0;
     private static int dbgAppliedCount = 0;
+    private static int dbgLavaCount = 0;
 
     /** ChunkCache.world 的反射字段（尝试 MCP 名与 srg 名两种） */
     private static final java.lang.reflect.Field WORLD_FIELD = findWorldField();
@@ -106,6 +107,13 @@ public class MixinChunkCache {
         }
         cir.setReturnValue(packed);
 
+        // 1.03.1: 岩浆阶段重点诊断
+        if (bright == 15 && dbgLavaCount < 5) {
+            dbgLavaCount++;
+            TGCEAddon.getLogger().info(
+                    "[热成像][DEBUG] MixinChunkCache 岩浆/热源接管 pos={} bright={} packed=0x{}",
+                    pos, bright, Integer.toHexString(packed));
+        }
         // 关键诊断：apply=true 时的前 10 次 —— 必须看到这些行，否则说明方块渲染没被接管
         if (++dbgAppliedCount <= 10) {
             TGCEAddon.getLogger().info(
