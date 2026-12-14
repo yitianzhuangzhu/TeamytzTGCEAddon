@@ -172,12 +172,12 @@ public class HeatSourceManager {
         if (entity == null) {
             return 0.0f;
         }
-        // 1.03.2: 统一由 TemperatureSystem 提供温度（摄氏度）。
-        // 配置表（entityHeatValues）仍优先，方便服务端微调。
-        Float cfgHeat = matchConfigHeat(getEntityId(entity));
-        if (cfgHeat != null) {
-            return cfgHeat;
-        }
+        // 1.03.8: 彻底统一到 TemperatureSystem，**不再读 entityHeatValues 配置**。
+        // 原因：旧配置里是「热值」单位（如 AttackHelicopter:80），而
+        // findHottestInCone 用的是 TemperatureSystem 的摄氏度（500℃）——
+        // 两条路径数据不一致：思索时拿到 500°C 成功锁定，下一 tick 用
+        // 80 去算发现热值为 0 又脱锁（日志里的「目标热值过低(0.0)」）。
+        // 现在两边都走温度体系，不会再出现这种不一致。
         return (float) com.teamytz.tgceaddon.util.TemperatureSystem.entity(entity);
     }
 

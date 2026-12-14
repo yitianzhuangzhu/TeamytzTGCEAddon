@@ -78,6 +78,15 @@ public class ItemIRLauncher extends ItemLockOnWeapon {
         // 1. 太阳:最热目标,在引导头视角内即锁定(玩家朝太阳方向看)
         Vec3d sunDir = IRMissileProjectile.getSunDirection(world);
         double sunDot = look.dotProduct(sunDir);
+        // 1.03.8: 太阳只有白天、方向在地平线以上、且玩家能看到天空时才能锁定。
+        // 之前只看方向 —— 晚上和地下也能锁太阳。
+        boolean sunVisible = world.isDaytime()
+                && sunDir.y > 0.05D
+                && world.canSeeSky(new net.minecraft.util.math.BlockPos(
+                        player.posX, player.posY + player.getEyeHeight(), player.posZ));
+        if (!sunVisible) {
+            sunDot = -1.0D;
+        }
         if (TGCEAddon.DEBUG_IR && player.ticksExisted % 20 == 0) {
             TGCEAddon.getLogger().info("[IR] " + player.getName() + " 索敌:太阳方向=("
                     + String.format("%.2f", sunDir.x) + "," + String.format("%.2f", sunDir.y) + ","

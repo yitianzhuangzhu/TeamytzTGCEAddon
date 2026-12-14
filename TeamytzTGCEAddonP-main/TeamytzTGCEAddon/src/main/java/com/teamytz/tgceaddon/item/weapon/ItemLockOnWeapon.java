@@ -229,7 +229,11 @@ public abstract class ItemLockOnWeapon extends GenericGun {
 
         if (state.lockedSun) {
             Vec3d sunDir = IRMissileProjectile.getSunDirection(player.world);
-            if (look.dotProduct(sunDir) < cosLimit) {
+            boolean sunVisible = player.world.isDaytime()
+                    && sunDir.y > 0.05D
+                    && player.world.canSeeSky(new net.minecraft.util.math.BlockPos(
+                            player.posX, player.posY + player.getEyeHeight(), player.posZ));
+            if (!sunVisible || look.dotProduct(sunDir) < cosLimit) {
                 breakLock(player);
             }
             return;
