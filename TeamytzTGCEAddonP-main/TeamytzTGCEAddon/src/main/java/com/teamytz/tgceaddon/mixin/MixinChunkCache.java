@@ -38,6 +38,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class MixinChunkCache {
 
     private static int dbgCount = 0;
+    private static int dbgAppliedCount = 0;
 
     /** ChunkCache.world 的反射字段（尝试 MCP 名与 srg 名两种） */
     private static final java.lang.reflect.Field WORLD_FIELD = findWorldField();
@@ -105,10 +106,11 @@ public class MixinChunkCache {
         }
         cir.setReturnValue(packed);
 
-        if (dbgCount <= 8) {
+        // 关键诊断：apply=true 时的前 10 次 —— 必须看到这些行，否则说明方块渲染没被接管
+        if (++dbgAppliedCount <= 10) {
             TGCEAddon.getLogger().info(
-                    "[热成像][DEBUG] MixinChunkCache 返回 pos={} bright={} packed=0x{}",
-                    pos, bright, Integer.toHexString(packed));
+                    "[热成像][DEBUG] MixinChunkCache 接管成功 pos={} bright={} packed=0x{} (第 {} 次)",
+                    pos, bright, Integer.toHexString(packed), dbgAppliedCount);
         }
     }
 }

@@ -29,8 +29,18 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 public final class ThermalRenderScope {
 
-    /** 热成像仪是否处于开启状态（由 ThermalClientState 维护） */
-    private static boolean thermalActive = false;
+    /**
+     * 热成像仪是否处于开启状态。
+     *
+     * <p><b>必须 volatile</b>：方块 VBO 在 {@code ChunkRenderDispatcher} 的
+     * 后台线程（日志里的 Chunk Batcher）里重建，主线程写入的普通 boolean
+     * 对后台线程不可见 —— 哪怕开了热成像，重建线程仍读到 false，
+     * 于是 VBO 里仍然是旧亮度（表现就是「还是一个滤镜」）。</p>
+     */
+    private static volatile boolean thermalActive = false;
+
+    /** 是否有界面打开（由主线程 tick 更新，volatile 供后台线程可见） */
+    private static volatile boolean screenOpen = false;
 
     /** Mixin 调用计数（诊断用） */
     private static long callCount = 0;
@@ -46,12 +56,8 @@ public final class ThermalRenderScope {
      * <p>Mixin 侧每帧调用几十万次，必须极轻量：两次 boolean 读 + 一次 null 判断。</p>
      */
     public static boolean shouldApplyTemperatureLight() {
-        if (!thermalActive) {
-            return false;
-        }
-        // 不依赖任何事件时序：没有打开界面 = 正在看世界
-        Minecraft mc = Minecraft.getMinecraft();
-        return mc != null && mc.currentScreen == null;
+        // 只读两个 volatile，不再在后台线程读 Minecraft.currentScreen
+        return thermalActive && !screenOpen;
     }
 
     /** Mixin 每接管一次就读一下（诊断用，避免日志刷屏靠节流） */
@@ -84,6 +90,11 @@ public final class ThermalRenderScope {
                 thermalActive, (mc == null ? "null" : mc.currentScreen),
                 calls, hitCount,
                 com.teamytz.tgceaddon.client.ThermalLightCache.stats());
+    }
+
+    /** 主线程每 tick 调用：同步“界面是否打开”到 volatile 标志 */
+    public static void updateScreenState(boolean open) {
+        screenOpen = open;
     }
 
     public static void setThermalActive(boolean active) {

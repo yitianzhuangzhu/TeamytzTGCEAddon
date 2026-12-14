@@ -74,6 +74,8 @@ public final class ThermalVisionHandler {
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
+            // 同步界面状态到 volatile（离开主线程也能读到）
+            ThermalRenderScope.updateScreenState(net.minecraft.client.Minecraft.getMinecraft().currentScreen != null);
             if (++diagTick >= 20) {
                 diagTick = 0;
                 ThermalRenderScope.logDiagnostics();
