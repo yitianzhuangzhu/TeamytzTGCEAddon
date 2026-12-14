@@ -59,7 +59,7 @@ public class HeatSourceManager {
     /** 热诱弹热值:远高于玩家(满热 100)/导弹(70),红外导弹会优先追踪而被骗走 */
     public static final float FLARE_HEAT = 1500.0f;   // °C（与 TemperatureSystem.ENTITY_FLARE 一致）
     /** 每格距离热值衰减:距离 100 格时热值降到 50 */
-    public static final float HEAT_DROP_PER_BLOCK = 5.0f;   // °C/格
+    public static final float HEAT_DROP_PER_BLOCK = 3.0f;   // °C/格（1.03.4：5->3，直升机 500°C 可锁距离 80->133 格）
     /** 可锁定最低热值:超过此值才能被锁定((100-25)/0.5 = 150 格为玩家最大锁定距离) */
     public static final float MIN_LOCK_HEAT = 100.0f;      // °C：普通生物 37°C 不会被联级，末影水晶/导弹/热诱弹/加速玩家会
     /** 方块热源恒定热值(热源测试方块,不随距离衰减) */
@@ -302,7 +302,7 @@ public class HeatSourceManager {
         //    根本不在里面 —— 所以导弹从不会被岩浆吸引。现在额外扫描
         //    观察者周围半径 16 格（步长 4，约 700 格）里温度超过锁定阈值的方块。
         java.util.Set<BlockPos> seen = new java.util.HashSet<>();
-        int scanR = 16;
+        int scanR = 32;
         BlockPos center = new BlockPos(obsX, obsY, obsZ);
         // 3a. 岩浆/火/锅炉等高温方块
         for (int dx = -scanR; dx <= scanR; dx += 4) {

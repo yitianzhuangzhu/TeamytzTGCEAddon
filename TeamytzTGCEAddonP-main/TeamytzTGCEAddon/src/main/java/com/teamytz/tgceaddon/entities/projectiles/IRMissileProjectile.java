@@ -249,10 +249,24 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
         EntityPlayer shooterPlayer = (this.shooter instanceof EntityPlayer) ? (EntityPlayer) this.shooter : null;
         HeatSourceManager.HeatTarget target = HeatSourceManager.findHottestInCone(this.world,
                 this.posX, this.posY, this.posZ, heading, FOV_COS, 150.0D, this, shooterPlayer, false);
-        if (target == null || target.isBlock()) {
+        if (target == null) {
             return null;
         }
-        return target.heat > threshold ? target : null;
+        // 1.03.4：不再排除方块目标 —— 热诱弹是实体、岩浆是方块，
+        // 两者都应该能诱骗导弹。之前 isBlock() 直接 return null，
+        // 导致导弹永远不会被岩浆吸走（用户指出的漏洞）。
+        if (target.heat <= threshold) {
+            return null;
+        }
+        // 排除当前已锁定的目标本身（避免每 tick 重复 switchTo 自己）
+        if (this.target != null && target.entity == this.target) {
+            return null;
+        }
+        if (target.isBlock() && this.posTarget
+                && target.block.equals(new net.minecraft.util.math.BlockPos(this.targetX, this.targetY, this.targetZ))) {
+            return null;
+        }
+        return target;
     }
 
     /** 切换到新目标(实体/方块),并输出切换日志 */
