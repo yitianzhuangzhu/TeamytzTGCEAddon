@@ -74,11 +74,11 @@ public final class HeatVisionShader {
             // input is now temperature (see MixinWorld). So no contrast flattening
             // here - the tone curve only lifts the dark ambient so terrain stays
             // navigable. Heat sources are already bright before this point.
-            + "    float outv = pow(clamp(lum, 0.0, 1.0), 0.55);\n"
+            + "    float outv = pow(clamp(lum, 0.0, 1.0), 0.40);\n"
             // 1.02.9 OVER-EXPOSE: lava/fire texture is orange so its luma is only ~0.62 even
             // at full lightmap. Push anything above 0.50 hard toward white so high
             // temperature sources read as blazing white as the reference thermal image.
-            + "    outv = max(outv, smoothstep(0.50, 0.75, outv));\n"
+            + "    outv = max(outv, smoothstep(0.42, 0.68, outv));\n"
             + "    if (uBloom > 0.001) {\n"
             + "        float bloom = 0.0;\n"
             + "        for (int i = 0; i < 8; i++) {\n"

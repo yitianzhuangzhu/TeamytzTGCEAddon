@@ -411,7 +411,9 @@ public final class TemperatureSystem {
         // 1.02.8: 拉开低温段。小汤度 log 在 0~100C 投射得很密（下界环境 60C 与
         // 生物 36C 只差 1 档，而下界 lightmap 0 档底光就是 0.10）。
         // 幂函数把低温压向 0 档、高温保持满档，拉开对比。
-        ratio = Math.pow(ratio, 1.35D);
+        // 1.03.0: pow(1.35) 拉得太开，普通生物只有 3 档。恢复纯 log 曲线，
+        // 生物回到 4 档（主世界环境 3 档）。
+        // ratio = Math.pow(ratio, 1.35D);   // disabled in 1.03.0
         return MathHelper.clamp((int) Math.round(ratio * 15.0D), 0, 15);
     }
 
