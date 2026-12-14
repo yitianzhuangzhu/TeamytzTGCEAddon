@@ -13,32 +13,25 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
 import techguns.entities.projectiles.RocketProjectile;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * 热信号(红外热源)管理器
+ * 红外热源管理器（1.03.12 清理）
  *
- * 预设功能:当玩家使用鞘翅喷气背包加速飞行时,会被标记为"热源",
- * 产生红外热信号。停止加速后热信号强度逐 tick 衰减直至消失。
- *
- * 方块热源:热源测试方块(带 TileEntity)会持续注册自身坐标,
- * 红外导弹可锁定这些坐标(与热源玩家同等优先级,取最近者)。
- *
- * 未来的红外热追踪导弹通过本类的查询接口锁定热源:
- *   - isHeatSource(Entity)   : 判断实体是否为热源
- *   - getHeatLevel(player)   : 获取玩家热信号强度(0~1)
- *   - getHeatSources(World)  : 获取某世界的所有热源玩家
- *   - getHeatBlocks(World)   : 获取某世界的所有方块热源坐标(存活期内)
+ * <p>所有"热"判定统一由 {@code TemperatureSystem} 的摄氏温度给出；旧的 HEAT_LEVELS
+ * 衰减表、静态热值常量、entityHeatValues 配置已全部移除（它们与摄氏度体系冲突）。
+ * 查询接口：</p>
+ *   - getEntityBaseHeat(entity) / getEntityHeat(entity, obs...) : 实体温度及随距离衰减后的热值
+ *   - hasHeatSignature(entity) : 目标是否高于所在环境（供炮塔红外传感器）
+ *   - findHottestInCone(...)   : 锥体内最热目标（实体或高温方块，方块需视线可达）
+ *   - getHeatBlocks(world)     : 已注册的热源测试方块坐标
  *
  * 仅在服务端维护(热追踪导弹在服务端工作)。
  */
@@ -47,32 +40,16 @@ public class HeatSourceManager {
 
     private static int dbgLosFail = 0;
 
-    /** 热信号满强度 */
-    public static final float MAX_HEAT = 1.0f;
-    /** 停止加速后每 tick 衰减量:0.01/tick → 满信号残留 100 tick = 5 秒
-     *  (原 0.02/tick 只有 2.5 秒,高速目标容易错过锁定窗口) */
-    public static final float DECAY_PER_TICK = 0.01f;
     /** 方块热源条目有效时长(tick):超过则视为失效(方块被卸载/破坏后自动过期) */
     public static final long BLOCK_HEAT_TIMEOUT = 100;
 
     // ===== 热值模型(导弹/发射器观感) =====
-    /** 1.03.2：热源体系已改为摄氏温度（与 TemperatureSystem 一致） */
-    public static final float PLAYER_MAX_HEAT = 100.0f;
-    /** 末影水晶基础热值(比玩家更热,可锁定距离更远) */
-    public static final float END_CRYSTAL_HEAT = 120.0f;   // °C
-    /** 科技枪导弹/火箭基础热值(可被红外锁定与拦截) */
-    public static final float MISSILE_HEAT = 1200.0f;  // °C（与 TemperatureSystem.ENTITY_MISSILE_EXHAUST 一致）
-    /** 热诱弹热值:远高于玩家(满热 100)/导弹(70),红外导弹会优先追踪而被骗走 */
-    public static final float FLARE_HEAT = 1500.0f;   // °C（与 TemperatureSystem.ENTITY_FLARE 一致）
-    /** 每格距离热值衰减:距离 100 格时热值降到 50 */
-    public static final float HEAT_DROP_PER_BLOCK = 3.0f;   // °C/格（1.03.4：5->3，直升机 500°C 可锁距离 80->133 格）
-    /** 可锁定最低热值:超过此值才能被锁定((100-25)/0.5 = 150 格为玩家最大锁定距离) */
-    public static final float MIN_LOCK_HEAT = 100.0f;      // °C：普通生物 37°C 不会被联级，末影水晶/导弹/热诱弹/加速玩家会
+    /** 每格距离热值衰减(°C/格) */
+    public static final float HEAT_DROP_PER_BLOCK = 3.0f;
+    /** 可锁定最低热值(°C)。额外还要求高于目标所在环境 MIN_LOCK_HEAT 以上（见 findHottestInCone） */
+    public static final float MIN_LOCK_HEAT = 100.0f;
     /** 方块热源恒定热值(热源测试方块,不随距离衰减) */
-    public static final float BLOCK_HEAT = 1100.0f;  // °C（岩浆一致）
-
-    /** 玩家 -> 热信号强度(弱引用,玩家对象消失自动清理) */
-    private static final WeakHashMap<EntityPlayer, Float> HEAT_LEVELS = new WeakHashMap<>();
+    public static final float BLOCK_HEAT = 1100.0f;
 
     /** 方块热源:World(弱引用) -> (方块坐标 -> 最后刷新 tick) */
     private static final WeakHashMap<World, Map<BlockPos, Long>> HEAT_BLOCKS = new WeakHashMap<>();
@@ -80,132 +57,12 @@ public class HeatSourceManager {
     private HeatSourceManager() {
     }
 
-    /** 标记玩家为热源(强度拉满),由鞘翅喷气背包加速时调用(服务端) */
-    public static void markHeatSource(EntityPlayer player) {
-        HEAT_LEVELS.put(player, MAX_HEAT);
-    }
-
-    /** 清除玩家的热信号 */
-    public static void clearHeatSource(EntityPlayer player) {
-        HEAT_LEVELS.remove(player);
-    }
-
-    /** 判断实体是否当前是热源 */
-    public static boolean isHeatSource(Entity entity) {
-        return entity instanceof EntityPlayer && HEAT_LEVELS.containsKey((EntityPlayer) entity);
-    }
-
-    /** 获取玩家剩余热信号强度(0~1,衰减前剩余量),非热源返回 0 */
-    public static float getHeatLevel(EntityPlayer player) {
-        Float level = HEAT_LEVELS.get(player);
-        return level != null ? level : 0.0f;
-    }
-
-    /**
-     * 计算玩家热源在观察者(发射器/导弹)眼中的可见热值。
-     *
-     * 热值 = 剩余信号强度 × (100 − 距离 × 0.5):
-     * - 满热源玩家(刚加速)= 100 热值
-     * - 距离每 +1 格,热值 −0.5;距离 100 格时热值剩 50
-     * - 热值 ≤ 0 或玩家已不是热源 → 0
-     */
-    public static float getHeatLevel(EntityPlayer player, double obsX, double obsY, double obsZ) {
-        if (player == null) {
-            return 0.0f;
-        }
-        // 1.03.2: 直接用温度体系（摄氏度）——
-        // 喷气背包加速时 TemperatureSystem 会把玩家温度拉到 ~800°C
-        double temp = com.teamytz.tgceaddon.util.TemperatureSystem.entity(player);
-        if (temp <= MIN_LOCK_HEAT) {
-            return 0.0f;
-        }
-        double dx = player.posX - obsX;
-        double dy = player.posY - obsY;
-        double dz = player.posZ - obsZ;
-        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        double heat = temp - dist * HEAT_DROP_PER_BLOCK;
-        return (float) Math.max(0.0, heat);
-    }
-
-    /** 方块热源可见热值(恒定满值,测试用) */
-    public static float getBlockHeat() {
-        return BLOCK_HEAT;
-    }
-
-    // ===== 实体热源(末影水晶/科技枪导弹/配置实体) =====
-
-    /** 配置热值表:实体 ID(小写,可省略命名空间) -> 红外热值 */
-    private static final Map<String, Float> CONFIG_ENTITY_HEAT = new HashMap<>();
-
-    /**
-     * 从配置文件加载实体红外热值表(启动时由 ConfigHandler 调用;
-     * 配置文件改动需重启生效)。格式:modid:entityname:热值 或 entityname:热值
-     */
-    public static void loadConfigEntityHeat() {
-        CONFIG_ENTITY_HEAT.clear();
-        for (String entry : com.teamytz.tgceaddon.config.ConfigHandler.entityHeatValues) {
-            if (entry == null) {
-                continue;
-            }
-            String[] parts = entry.trim().split(":");
-            String id = null;
-            float heat = 0.0f;
-            try {
-                if (parts.length >= 3) {
-                    id = (parts[0] + ":" + parts[1]).toLowerCase();
-                    heat = Float.parseFloat(parts[2]);
-                } else if (parts.length == 2) {
-                    id = parts[0].toLowerCase();
-                    heat = Float.parseFloat(parts[1]);
-                }
-            } catch (NumberFormatException ignored) {
-                continue;
-            }
-            if (id != null && !id.isEmpty()) {
-                CONFIG_ENTITY_HEAT.put(id, heat);
-            }
-        }
-        if (TGCEAddon.DEBUG_IR) {
-            TGCEAddon.getLogger().info("[IR] 配置实体热值 " + CONFIG_ENTITY_HEAT.size() + " 条"
-                    + " 默认热值=" + com.teamytz.tgceaddon.config.ConfigHandler.defaultEntityHeat);
-        }
-    }
-
-    /** 实体基础热值(未随距离衰减):配置表优先,其次热诱弹 200 / 末影水晶 120 / 科技枪导弹 70,最后配置默认值 */
+    /** 实体基础热值(未随距离衰减):统一由 TemperatureSystem 的摄氏温度给出 */
     public static float getEntityBaseHeat(Entity entity) {
         if (entity == null) {
             return 0.0f;
         }
-        // 1.03.8: 彻底统一到 TemperatureSystem，**不再读 entityHeatValues 配置**。
-        // 原因：旧配置里是「热值」单位（如 AttackHelicopter:80），而
-        // findHottestInCone 用的是 TemperatureSystem 的摄氏度（500℃）——
-        // 两条路径数据不一致：思索时拿到 500°C 成功锁定，下一 tick 用
-        // 80 去算发现热值为 0 又脱锁（日志里的「目标热值过低(0.0)」）。
-        // 现在两边都走温度体系，不会再出现这种不一致。
         return (float) com.teamytz.tgceaddon.util.TemperatureSystem.entity(entity);
-    }
-
-    /** 实体注册 ID(modid:entityname);未注册返回空字符串 */
-    private static String getEntityId(Entity entity) {
-        net.minecraft.util.ResourceLocation key = net.minecraft.entity.EntityList.getKey(entity.getClass());
-        return key != null ? key.toString() : "";
-    }
-
-    /** 配置热值查找(允许省略命名空间:blaze 可匹配 minecraft:blaze) */
-    private static Float matchConfigHeat(String id) {
-        if (id == null || id.isEmpty()) {
-            return null;
-        }
-        String lower = id.toLowerCase();
-        Float direct = CONFIG_ENTITY_HEAT.get(lower);
-        if (direct != null) {
-            return direct;
-        }
-        int idx = lower.indexOf(':');
-        if (idx >= 0) {
-            return CONFIG_ENTITY_HEAT.get(lower.substring(idx + 1));
-        }
-        return null;
     }
 
     /**
@@ -417,7 +274,10 @@ public class HeatSourceManager {
                 continue;
             }
             double temp = com.teamytz.tgceaddon.util.TemperatureSystem.entity(e);
-            if (temp <= MIN_LOCK_HEAT) {
+            // 1.03.12：温度下限是双重的 —— 绝对温度与"高于所在环境的温差"都要 > MIN_LOCK_HEAT；
+            // 下界/沙漠等高温环境下，普通地面方块与其上的普通生物都不足以形成 100°C 以上的热对比度。
+            double ambient = com.teamytz.tgceaddon.util.TemperatureSystem.ambientAt(e);
+            if (temp <= MIN_LOCK_HEAT || temp - ambient <= MIN_LOCK_HEAT) {
                 continue;
             }
             double tx = e.posX;
@@ -468,7 +328,17 @@ public class HeatSourceManager {
             if (coneDir.dotProduct(to) < cosLimit) {
                 continue;
             }
+            // 1.03.12：方块目标必须真被看到。之前方块分支完全没有 LOS 检测，
+            // 在下界对着脚下的下界岩就能把岩层下方/墙后的岩浆锁进来（表现为"随便一块下界岩也能锁"）。
+            if (requireLOS && !isBlockVisible(world, obsX, obsY, obsZ, bp)) {
+                continue;
+            }
             double temp = com.teamytz.tgceaddon.util.TemperatureSystem.block(world, bp);
+            // 温度下限：绝对温度与"高于环境"都要超过门槛；环境温度本身（如下界 60°C）永远不够。
+            double ambient = com.teamytz.tgceaddon.util.TemperatureSystem.ambient(world, bp);
+            if (temp <= MIN_LOCK_HEAT || temp - ambient <= MIN_LOCK_HEAT) {
+                continue;
+            }
             double heat = temp - dist * HEAT_DROP_PER_BLOCK;
             if (heat > MIN_LOCK_HEAT && isBetter(best, heat, dist)) {
                 best = new HeatTarget(null, bp, heat, dist);
@@ -489,6 +359,13 @@ public class HeatSourceManager {
             }
             to = to.normalize();
             if (coneDir.dotProduct(to) < cosLimit) {
+                continue;
+            }
+            if (requireLOS && !isBlockVisible(world, obsX, obsY, obsZ, bp)) {
+                continue;
+            }
+            double ambient = com.teamytz.tgceaddon.util.TemperatureSystem.ambient(world, bp);
+            if (BLOCK_HEAT - ambient <= MIN_LOCK_HEAT) {
                 continue;
             }
             double heat = BLOCK_HEAT;
@@ -516,17 +393,25 @@ public class HeatSourceManager {
         return rtr == null || rtr.typeOfHit != RayTraceResult.Type.BLOCK;
     }
 
-    /** 获取指定世界的所有热源玩家 */
-    public static List<EntityPlayer> getHeatSources(World world) {
-        List<EntityPlayer> result = new ArrayList<>();
-        for (Map.Entry<EntityPlayer, Float> entry : HEAT_LEVELS.entrySet()) {
-            EntityPlayer player = entry.getKey();
-            if (player != null && !player.isDead && player.world == world) {
-                result.add(player);
-            }
+    /**
+     * 方块目标是否真的可见（1.03.12）。
+     *
+     * <p>对看目标方块本身的射线：如果先命中的就是它（射线到达其碰撞箱），算可见；
+     * 命中别的方块（例如挡在岩浆前面的下界岩）算被遮挡。液体/无碰撞箱方块（岩浆/火）本身
+     * 不会挡住射线，所以暴露的岩浆依然可见。</p>
+     */
+    public static boolean isBlockVisible(World world, double obsX, double obsY, double obsZ, BlockPos bp) {
+        double tx = bp.getX() + 0.5D;
+        double ty = bp.getY() + 0.5D;
+        double tz = bp.getZ() + 0.5D;
+        RayTraceResult rtr = world.rayTraceBlocks(new Vec3d(obsX, obsY, obsZ), new Vec3d(tx, ty, tz),
+                false, true, false);
+        if (rtr == null || rtr.typeOfHit != RayTraceResult.Type.BLOCK) {
+            return true;
         }
-        return result;
+        return bp.equals(rtr.getBlockPos());
     }
+
 
     // ===== 方块热源 =====
 
@@ -580,26 +465,4 @@ public class HeatSourceManager {
         return result;
     }
 
-    /** 服务端每 tick:热信号衰减 */
-    @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
-        Iterator<Map.Entry<EntityPlayer, Float>> it = HEAT_LEVELS.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<EntityPlayer, Float> entry = it.next();
-            EntityPlayer player = entry.getKey();
-            if (player == null || player.isDead) {
-                it.remove();
-                continue;
-            }
-            float level = entry.getValue() - DECAY_PER_TICK;
-            if (level <= 0.0f) {
-                it.remove();
-            } else {
-                entry.setValue(level);
-            }
-        }
-    }
 }

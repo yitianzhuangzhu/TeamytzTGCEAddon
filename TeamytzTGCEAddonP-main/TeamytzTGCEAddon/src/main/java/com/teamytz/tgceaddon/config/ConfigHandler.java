@@ -19,7 +19,6 @@ import java.io.File;
 public class ConfigHandler {
 
     private static final String CATEGORY_LIGHT = "光效";
-    private static final String CATEGORY_IR = "红外";
     private static final String CATEGORY_GUN_ALERT = "枪声警觉";
     private static final String CATEGORY_PROJECTILE = "弹丸穿透";
 
@@ -45,10 +44,6 @@ public class ConfigHandler {
     public static boolean thermalShader = true;
     /** 热成像调试模式：0=正常，1=恒全黑(0x0000)，2=恒全亮(0xF0F0) */
     public static int thermalDebugMode = 0;
-    /** 实体红外热信号数值列表(格式 modid:entityname:热值) */
-    public static String[] entityHeatValues = new String[0];
-    /** 未在列表中的实体的默认红外热值 */
-    public static float defaultEntityHeat = 0.0f;
     /** 开枪惊动敌对生物的默认警示半径(格) */
     public static float gunshotAlertRadius = 32.0f;
     /** 按枪械单独配置警示半径(格式 modid:item:半径) */
@@ -106,14 +101,6 @@ public class ConfigHandler {
                 "热成像仪闪烁抑制：平滑开枪时枪口闪光造成的整屏亮度突变");
 
 
-        // ===== 红外设置 =====
-        entityHeatValues = config.getStringList("entityHeatValues", CATEGORY_IR,
-                new String[]{"minecraft:ender_dragon:150", "minecraft:wither:120", "techguns:AttackHelicopter:80"},
-                "实体红外热值列表(格式 modid:entityname:热值)");
-        defaultEntityHeat = config.getFloat("defaultEntityHeat", CATEGORY_IR,
-                0.0f, 0.0f, 1000.0f,
-                "未列表实体的默认红外热值(0=无红外信号)");
-
         // ===== 枪声警觉设置(DynamicStealth 适配) =====
         gunshotAlertRadius = config.getFloat("alertRadius", CATEGORY_GUN_ALERT,
                 32.0f, 0.0f, 500.0f,
@@ -138,8 +125,6 @@ public class ConfigHandler {
 
         config.save();
 
-        // 加载实体红外热值表(供 HeatSourceManager 查询)
-        com.teamytz.tgceaddon.tracking.HeatSourceManager.loadConfigEntityHeat();
         gunRadiusMap = null;
     }
 

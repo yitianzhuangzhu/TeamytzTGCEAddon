@@ -130,8 +130,8 @@ public final class TemperatureSystem {
     public static final double ENTITY_FIRE_PROJECTILE = 900.0D;
     // ===== 机械单位 / 装备（0.95.1 新增）=====
 
-    /** 炮塔（电子设备 + 连续射击的枪管与伺服，外壳温度） */
-    public static final double ENTITY_TURRET = 85.0D;
+    /** 炮塔（电子设备 + 连续射击的枪管与伺服；1.03.12 用户要求参考武装直升机，取 500°C） */
+    public static final double ENTITY_TURRET = 500.0D;
     /** 无畏机甲（大型动力炉 + 液压系统） */
     public static final double ENTITY_DREADNOUGHT = 180.0D;
     /** 科技枪武装直升机（涡轴发动机排气段） */

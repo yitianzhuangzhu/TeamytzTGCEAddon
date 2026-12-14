@@ -217,8 +217,8 @@ public abstract class ItemLockOnWeapon extends GenericGun {
 
     /**
      * 锁定保持检查(服务端每 tick):红框锁定后,目标必须持续满足:
-     * - 实体:存活 + 视线可达 + 位于锁定框锥体内 + 热值 > 25
-     * - 方块热源:位于锁定框锥体内 + 距离 ≤ 搜索范围(方块热值恒定)
+     * - 实体:存活 + 视线可达 + 位于锁定框锥体内 + 热值 > MIN_LOCK_HEAT
+     * - 方块热源:仍高温 + 仍可见 + 位于锁定框锥体内 + 距离 ≤ 搜索范围
      * - 太阳:仍在锁定框锥体内
      * 任一不满足 → breakLock 脱锁并回到白色索敌。
      */
@@ -265,10 +265,27 @@ public abstract class ItemLockOnWeapon extends GenericGun {
         }
 
         if (state.lockedPos) {
+            // 1.03.12：方块目标不再"恒定热值"。每次保持锁定时复查：
+            // 该方块必须仍然高温（岩浆熄灭/被替换后立即脱锁），且仍能被看到（不再隔墙锁岩浆）。
+            net.minecraft.util.math.BlockPos lockedBlockPos =
+                    new net.minecraft.util.math.BlockPos(state.lockedX, state.lockedY, state.lockedZ);
+            double temp = com.teamytz.tgceaddon.util.TemperatureSystem.block(player.world, lockedBlockPos);
+            if (temp <= HeatSourceManager.MIN_LOCK_HEAT) {
+                if (TGCEAddon.DEBUG_IR) {
+                    TGCEAddon.getLogger().info("[IR] " + player.getName() + " 方块目标温度过低("
+                            + String.format("%.1f", temp) + "°C),脱锁");
+                }
+                breakLock(player);
+                return;
+            }
+            if (!HeatSourceManager.isBlockVisible(player.world, eye.x, eye.y, eye.z, lockedBlockPos)) {
+                breakLock(player);
+                return;
+            }
             Vec3d center = new Vec3d(state.lockedX, state.lockedY, state.lockedZ);
             Vec3d to = center.subtract(eye);
             double dist = to.lengthVector();
-            if (dist > getLockRange()) { // 方块热源恒定热值,用距离兜底
+            if (dist > getLockRange()) { // 距离兜底
                 breakLock(player);
                 return;
             }

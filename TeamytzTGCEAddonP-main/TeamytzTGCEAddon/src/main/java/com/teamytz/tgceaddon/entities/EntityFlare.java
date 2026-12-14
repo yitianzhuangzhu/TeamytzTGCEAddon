@@ -9,8 +9,8 @@ import net.minecraft.world.World;
 /**
  * 热诱弹(红外诱饵)
  *
- * - 红外热值 200,远高于玩家(满热 100)与科技枪导弹(70),
- *   基于热值追踪的红外导弹会优先追踪它,从而被"骗走"脱离玩家
+ * - 温度 1500°C，远高于武装直升机(500°C)/加速玩家(800°C)/科技枪导弹(1200°C)，
+ *   红外导弹会优先追踪它，从而被"骗走"脱离玩家
  * - 存在 5 秒(100 tick)后消失
  * - 生成时小幅上冲,随后缓慢下落;落地后停驻直到寿命结束
  * - 外观(模型)由**原版岩浆大粒子**构成:EnumParticleTypes.LAVA,见 spawnLavaParticle 注释
@@ -19,8 +19,8 @@ public class EntityFlare extends Entity {
 
     /** 存在时长(tick):5 秒 */
     public static final int LIFETIME = 100;
-    /** 红外热值:远高于玩家(100)/导弹(70),成为红外导弹首选目标 */
-    public static final float HEAT = 200.0f;
+    /** 温度(°C):与 TemperatureSystem.ENTITY_FLARE 一致，远高于直升机(500)/导弹(1200)，是红外导弹的首选诱饵 */
+    public static final float HEAT = 1500.0f;
 
     private int lifetime = LIFETIME;
 

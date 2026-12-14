@@ -6,7 +6,6 @@ import com.teamytz.tgceaddon.network.BoostStateMessage;
 import com.teamytz.tgceaddon.network.ElytraStartMessage;
 import com.teamytz.tgceaddon.network.ElytraStopMessage;
 import com.teamytz.tgceaddon.network.PacketHandler;
-import com.teamytz.tgceaddon.tracking.HeatSourceManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityItem;
@@ -43,7 +42,7 @@ import java.util.WeakHashMap;
  * 放入科技枪背部槽(BACKSLOT),自带原版鞘翅飞行能力(无需穿戴原版鞘翅):
  * - 空中按空格:启动鞘翅飞行(物理由原版鞘翅处理)
  * - 飞行中按住空格:烟花火箭式加速(每 tick 消耗燃料),ModelJetPack 渲染自动产生火焰粒子
- * - 加速时产生红外热信号(HeatSourceManager,供未来的热追踪导弹锁定)
+ * - 加速时玩家温度在 TemperatureSystem 中升到 ~800°C，供红外导弹/热成像识别
  * - 燃料:复用科技枪 FUEL_TANK 燃料罐,耗尽自动补充
  *
  * 关键实现:原版 updateElytra() 每 tick 检查胸甲槽是否有原版鞘翅,没有就取消
@@ -265,8 +264,7 @@ public class ItemElytraJetpack extends Item implements ITGSpecialSlot {
             if (BOOSTING.getOrDefault(player, false) && !player.onGround && isActive(player)) {
                 // 燃料消耗(每加速 tick 1 点)
                 item.damageItem(1, player);
-                // 红外热信号(供热追踪导弹锁定)
-                HeatSourceManager.markHeatSource(player);
+                // 红外热信号由 TemperatureSystem 根据玩家当前的加速状态实时计算，无需再写旧的 HEAT_LEVELS 表。
             }
         }
     }
