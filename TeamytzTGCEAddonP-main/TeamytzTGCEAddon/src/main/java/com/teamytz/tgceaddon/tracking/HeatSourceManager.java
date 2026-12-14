@@ -41,6 +41,8 @@ import java.util.WeakHashMap;
 @Mod.EventBusSubscriber(modid = TGCEAddon.MODID)
 public class HeatSourceManager {
 
+    private static int dbgLosFail = 0;
+
     /** 热信号满强度 */
     public static final float MAX_HEAT = 1.0f;
     /** 停止加速后每 tick 衰减量:0.01/tick → 满信号残留 100 tick = 5 秒
@@ -289,6 +291,12 @@ public class HeatSourceManager {
                 continue;
             }
             if (requireLOS && !isLineOfSight(world, obsX, obsY, obsZ, tx, ty, tz)) {
+                if (dbgLosFail < 5) {
+                    dbgLosFail++;
+                    TGCEAddon.getLogger().info(
+                            "[IR][DEBUG] 实体 {} 温度={} 距={} 但视线被遮挡(reject)",
+                            e.getName(), String.format("%.0f", temp), String.format("%.0f", dist));
+                }
                 continue;
             }
             double heat = temp - dist * HEAT_DROP_PER_BLOCK;

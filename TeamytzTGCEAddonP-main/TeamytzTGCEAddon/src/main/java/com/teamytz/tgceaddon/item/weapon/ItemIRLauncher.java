@@ -97,6 +97,15 @@ public class ItemIRLauncher extends ItemLockOnWeapon {
         HeatSourceManager.HeatTarget target = HeatSourceManager.findHottestInCone(world,
                 eye.x, eye.y, eye.z, look, cosLimit, SEARCH_RANGE, player, player, true);
 
+        if (TGCEAddon.DEBUG_IR && player.ticksExisted % 10 == 0) {
+            if (target == null) {
+                TGCEAddon.getLogger().info("[IR][DEBUG] {} 索敌: 无目标", player.getName());
+            } else {
+                String nm = target.isBlock() ? ("方块@" + target.block) : target.entity.getName();
+                TGCEAddon.getLogger().info("[IR][DEBUG] {} 索敌: target={} heat={} dist={}",
+                        player.getName(), nm, String.format("%.0f", target.heat), String.format("%.0f", target.dist));
+            }
+        }
         if (target != null) {
             state.lockTicks++;
             if (TGCEAddon.DEBUG_IR && state.lockTicks == 1) {
