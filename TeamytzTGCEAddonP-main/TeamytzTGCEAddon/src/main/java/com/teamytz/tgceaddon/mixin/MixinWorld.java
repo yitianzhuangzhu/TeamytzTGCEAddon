@@ -47,7 +47,9 @@ public class MixinWorld {
     )
     private void tgceaddon$temperatureCombinedLight(BlockPos pos, int lightValue,
                                                     CallbackInfoReturnable<Integer> cir) {
-        if (!ThermalRenderScope.shouldApplyTemperatureLight()) {
+        boolean apply = ThermalRenderScope.shouldApplyTemperatureLight();
+        ThermalRenderScope.noteCall(apply);
+        if (!apply) {
             return;
         }
         World self = (World) (Object) this;

@@ -13,7 +13,7 @@ apply plugin: 'net.minecraftforge.gradle'
 apply plugin: 'eclipse'
 apply plugin: 'maven-publish'
 
-version = '1.02.0'
+version = '1.02.1'
 group = 'com.ytzzhu.teamytzTGCEAddon' // http://maven.apache.org/guides/mini/guide-naming-conventions.html
 archivesBaseName = 'tgceaddon'
 
@@ -114,7 +114,7 @@ dependencies {
     // GeckoLib 3.0.31（1.12.2）：伙伴机制前置（v2 重建）
     compileOnly files('libs/geckolib-forge-1.12.2-3.0.31.jar')
     // Mixin 编译期依赖（运行时由 mods 里的 mixinbooter 提供）
-    compileOnly files('libs/mixin-0.8.7.jar')
+    compileOnly files('libs/mixinbooter-12.3.jar')
     // You may put jars on which you depend on in ./libs or you may define them like so..
     // compile "some.group:artifact:version:classifier"
     // compile "some.group:artifact:version"

@@ -68,9 +68,16 @@ public final class ThermalVisionHandler {
     // 每帧状态维护
     // ==================================================================
 
+    /** 诊断日志节流计数 */
+    private static int diagTick = 0;
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
+            if (++diagTick >= 20) {
+                diagTick = 0;
+                ThermalRenderScope.logDiagnostics();
+            }
             ThermalClientState.tick();
         }
     }

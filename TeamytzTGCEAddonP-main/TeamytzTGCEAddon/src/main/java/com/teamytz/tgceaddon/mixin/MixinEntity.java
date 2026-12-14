@@ -39,7 +39,9 @@ public class MixinEntity {
             remap = false
     )
     private void tgceaddon$temperatureBrightness(CallbackInfoReturnable<Integer> cir) {
-        if (!ThermalRenderScope.shouldApplyTemperatureLight()) {
+        boolean apply = ThermalRenderScope.shouldApplyTemperatureLight();
+        ThermalRenderScope.noteCall(apply);
+        if (!apply) {
             return;
         }
         Entity self = (Entity) (Object) this;
