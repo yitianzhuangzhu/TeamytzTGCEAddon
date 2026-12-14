@@ -291,11 +291,23 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
             this.posTarget = false;
             this.lockedSun = false;
             if (switched && TGCEAddon.DEBUG_IR) {
-                String type = target.entity instanceof com.teamytz.tgceaddon.entities.EntityFlare ? "热诱弹"
-                        : (target.entity instanceof net.minecraft.entity.item.EntityEnderCrystal ? "末影水晶"
-                        : (target.entity instanceof RocketProjectile ? "导弹" : "玩家"));
+                // 1.03.5 修崩溃：之前用三元运算上层函数退化成「其他一律当玩家」，
+                // 然后强转 (EntityPlayer) —— 新加入的直升机/火焰人等都有温度后
+                // 也会被锁定，直接 ClassCastException 崩服务端。
+                String type;
+                if (target.entity instanceof com.teamytz.tgceaddon.entities.EntityFlare) {
+                    type = "热诱弹";
+                } else if (target.entity instanceof net.minecraft.entity.item.EntityEnderCrystal) {
+                    type = "末影水晶";
+                } else if (target.entity instanceof RocketProjectile) {
+                    type = "导弹";
+                } else if (target.entity instanceof EntityPlayer) {
+                    type = "玩家";
+                } else {
+                    type = "实体";
+                }
                 TGCEAddon.getLogger().info("[IR] 导弹切换目标(" + prevType + "→" + type + "): "
-                        + (type.equals("玩家") ? ((EntityPlayer) target.entity).getName() : "")
+                        + target.entity.getName()
                         + "(热值 " + String.format("%.1f", target.heat) + ",距离 "
                         + String.format("%.0f", target.dist) + " 格)");
             }
