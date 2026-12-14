@@ -74,7 +74,7 @@ public final class HeatVisionShader {
             // input is now temperature (see MixinWorld). So no contrast flattening
             // here - the tone curve only lifts the dark ambient so terrain stays
             // navigable. Heat sources are already bright before this point.
-            + "    float outv = pow(clamp(lum, 0.0, 1.0), 0.55);\n"
+            + "    float outv = pow(clamp(lum, 0.0, 1.0), 0.75);\n"
             + "    if (uBloom > 0.001) {\n"
             + "        float bloom = 0.0;\n"
             + "        for (int i = 0; i < 8; i++) {\n"

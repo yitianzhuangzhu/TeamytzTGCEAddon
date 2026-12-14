@@ -44,13 +44,6 @@ public class MixinWorld {
 
         if (!apply) {
             // 只在热成像开启但被作用域挡住时提示（前 3 次），用于区分"没注入"和"被作用域挡住"
-            if (dbgCount <= 3) {
-                TGCEAddon.getLogger().info(
-                        "[热成像][DEBUG] MixinWorld 被调用但作用域关闭（thermalActive={}, screen={}）pos={}",
-                        ThermalRenderScope.isThermalActive(),
-                        net.minecraft.client.Minecraft.getMinecraft().currentScreen,
-                        pos);
-            }
             return;
         }
 
@@ -73,7 +66,7 @@ public class MixinWorld {
                     "[热成像][DEBUG] 热源方块 pos={} 温度档={} packed=0x{}（这里必须是岩浆/火/荧石）",
                     pos, bright, Integer.toHexString(packed));
         }
-        if (dbgCount % 2000 == 0) {
+        if (dbgCount % 20000 == 0) {
             TGCEAddon.getLogger().info(
                     "[热成像][DEBUG] MixinWorld 累计={} 最近一次 pos={} bright={} packed=0x{}",
                     dbgCount, pos, bright, Integer.toHexString(packed));

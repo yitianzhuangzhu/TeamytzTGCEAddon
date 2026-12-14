@@ -375,6 +375,37 @@ public final class TemperatureSystem {
         return MathHelper.clamp((int) Math.round(Math.min(ratio, 1.15D) * 15.0D), 0, 15);
     }
 
+    /**
+     * 绝对温度 → lightmap 档位（0~15）。
+     *
+     * <h3>1.02.4：为什么不用「环境基准 + 温差」</h3>
+     * <p>旧做法：{@code bright = 4 + toBrightness(温度 - 环境)}。下界环境 60°C时，
+     * 所有生物（36°C）温差为负 → 档位恒为 4 → <b>和环境完全一样</b>，
+     * 看不出任何形状；而岩浆/直升机/火把全挤在 15 档，也没层次。</p>
+     *
+     * <p>现在改为直接用<b>绝对温度</b>做 log 映射（从 -20°C 到 1200°C），
+     * 这才是真实热成像的行为：温度决定亮度，与环境无关。</p>
+     *
+     * <pre>
+     *   目标        温度      档位
+     *   雪          -10°C    1
+     *   冰           -5°C    2
+     *   水/主世界环境  15~20°C  3
+     *   生物体温      37°C    4
+     *   下界环境      60°C    5
+     *   无畏机甲      180°C   8
+     *   火把        200°C   9
+     *   直升机       500°C  12
+     *   火          800°C  13
+     *   岩浆        1100°C  15
+     * </pre>
+     */
+    public static int toLightLevel(double celsius) {
+        double t = Math.max(0.0D, celsius + 20.0D);
+        double ratio = Math.log1p(t / 30.0D) / Math.log1p(1220.0D / 30.0D);
+        return MathHelper.clamp((int) Math.round(ratio * 15.0D), 0, 15);
+    }
+
     /** 温度格式化（热成像仪 / 调试 HUD 用） */
     public static String format(double celsius) {
         return String.format("%.1f°C", celsius);

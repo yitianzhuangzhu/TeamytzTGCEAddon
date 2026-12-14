@@ -98,21 +98,14 @@ public final class ThermalLightCache {
         try {
             double ambient = ambientOf(world);
             double temp = TemperatureSystem.block(world, pos);
-            double delta = temp - ambient;
-            int bright = AMBIENT_BRIGHT + TemperatureSystem.toBrightness(delta);
-            int result = bright > 15 ? 15 : (bright < 0 ? 0 : bright);
+            // 1.02.4: absolute temperature -> light level (no ambient offset)
+            int result = TemperatureSystem.toLightLevel(temp);
 
             // 调试采样：高亮（热源）与环境各打印前几个，确认温度读取正确
-            if (result >= 10 && dbgHighSamples < 5) {
+            if (result >= 10 && dbgHighSamples < 3) {
                 dbgHighSamples++;
                 TGCEAddon.getLogger().info(
                         "[热成像][DEBUG] 温度采样[热源] pos={} state={} 温度={}°C 环境={}°C 档={}",
-                        pos, world.getBlockState(pos).getBlock().getRegistryName(),
-                        String.format("%.1f", temp), String.format("%.1f", ambient), result);
-            } else if (result <= AMBIENT_BRIGHT && dbgLowSamples < 2) {
-                dbgLowSamples++;
-                TGCEAddon.getLogger().info(
-                        "[热成像][DEBUG] 温度采样[普通] pos={} state={} 温度={}°C 环境={}°C 档={}",
                         pos, world.getBlockState(pos).getBlock().getRegistryName(),
                         String.format("%.1f", temp), String.format("%.1f", ambient), result);
             }
@@ -130,9 +123,8 @@ public final class ThermalLightCache {
     /** 实体的热成像亮度（实体自己走过的路径，不进缓存：数量少且每帧位置会变） */
     public static int brightnessForEntity(World world, double x, double y, double z, double temp) {
         try {
-            double ambient = ambientOf(world);
-            int bright = AMBIENT_BRIGHT + TemperatureSystem.toBrightness(temp - ambient);
-            return bright > 15 ? 15 : (bright < 0 ? 0 : bright);
+            // 1.02.4: absolute temperature -> light level
+            return TemperatureSystem.toLightLevel(temp);
         } catch (Throwable t) {
             return -1;
         }
