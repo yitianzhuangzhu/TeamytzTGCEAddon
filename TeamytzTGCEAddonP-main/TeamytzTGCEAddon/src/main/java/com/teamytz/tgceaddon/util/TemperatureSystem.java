@@ -408,6 +408,10 @@ public final class TemperatureSystem {
     public static int toLightLevel(double celsius) {
         double t = Math.max(0.0D, celsius + 20.0D);
         double ratio = Math.log1p(t / 30.0D) / Math.log1p(1220.0D / 30.0D);
+        // 1.02.8: 拉开低温段。小汤度 log 在 0~100C 投射得很密（下界环境 60C 与
+        // 生物 36C 只差 1 档，而下界 lightmap 0 档底光就是 0.10）。
+        // 幂函数把低温压向 0 档、高温保持满档，拉开对比。
+        ratio = Math.pow(ratio, 1.35D);
         return MathHelper.clamp((int) Math.round(ratio * 15.0D), 0, 15);
     }
 
