@@ -165,7 +165,19 @@ public final class ThermalLightCache {
         }
     }
 
-    /** 世界卸载 / 退出时清理 */
+    /**
+     * 方块变化时失效对应缓存（1.03.3）。
+     *
+     * <p>之前缓存只在玩家移动 >24 格时整体清空，新放置的岩浆
+     * 会一直用着旧缓存的「普通方块」档位，直到重进存档。</p>
+     */
+    public static synchronized void invalidate(BlockPos pos) {
+        if (pos != null) {
+            CACHE.remove(pos.toLong());
+        }
+    }
+
+    /** 清空全部缓存 */
     public static void clear() {
         CACHE.clear();
         lastPlayerX = Double.NaN;

@@ -297,8 +297,52 @@ public class HeatSourceManager {
             }
         }
 
-        // 3. 热源方块(恒定热值,不要求视线)
+        // 3. 方块热源（注册方块 + 附近高温块）
+        //    1.03.3：之前只扫 registerHeatBlock 注册的测试方块，岩浆/火
+        //    根本不在里面 —— 所以导弹从不会被岩浆吸引。现在额外扫描
+        //    观察者周围半径 16 格（步长 4，约 700 格）里温度超过锁定阈值的方块。
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        int scanR = 16;
+        BlockPos center = new BlockPos(obsX, obsY, obsZ);
+        // 3a. 岩浆/火/锅炉等高温方块
+        for (int dx = -scanR; dx <= scanR; dx += 4) {
+            for (int dy = -scanR; dy <= scanR; dy += 4) {
+                for (int dz = -scanR; dz <= scanR; dz += 4) {
+                    BlockPos bp = center.add(dx, dy, dz);
+                    if (!world.isBlockLoaded(bp)) {
+                        continue;
+                    }
+                    double temp = com.teamytz.tgceaddon.util.TemperatureSystem.block(world, bp);
+                    if (temp <= MIN_LOCK_HEAT) {
+                        continue;
+                    }
+                    if (!seen.add(bp)) {
+                        continue;
+                    }
+                    double tx = bp.getX() + 0.5D;
+                    double ty = bp.getY() + 0.5D;
+                    double tz = bp.getZ() + 0.5D;
+                    Vec3d to = new Vec3d(tx - obsX, ty - obsY, tz - obsZ);
+                    double dist = to.lengthVector();
+                    if (dist > maxRange) {
+                        continue;
+                    }
+                    to = to.normalize();
+                    if (coneDir.dotProduct(to) < cosLimit) {
+                        continue;
+                    }
+                    double heat = temp - dist * HEAT_DROP_PER_BLOCK;
+                    if (heat > MIN_LOCK_HEAT && isBetter(best, heat, dist)) {
+                        best = new HeatTarget(null, bp, heat, dist);
+                    }
+                }
+            }
+        }
+        // 3b. 注册的测试热源方块
         for (BlockPos bp : getHeatBlocks(world)) {
+            if (!seen.add(bp)) {
+                continue;
+            }
             double tx = bp.getX() + 0.5D;
             double ty = bp.getY() + 0.5D;
             double tz = bp.getZ() + 0.5D;

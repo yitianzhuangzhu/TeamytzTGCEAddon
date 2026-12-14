@@ -81,4 +81,21 @@ public class MixinWorld {
                     dbgCount, pos, bright, Integer.toHexString(packed));
         }
     }
+
+    /**
+     * 方块变化时失效温度缓存（1.03.3）。
+     *
+     * <p>客户端收到 SPacketBlockChange 后调用
+     * {@code World.setBlockState} —— 在这里清掉该坐标的缓存，
+     * 新放置的岩浆下次 VBO 重建时就能立即变亮。</p>
+     */
+    @Inject(
+            method = "func_180501_a(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/state/IBlockState;I)Z",
+            at = @At("HEAD"),
+            remap = false
+    )
+    private void tgceaddon$invalidateOnBlockChange(BlockPos pos, net.minecraft.block.state.IBlockState state,
+                                                   int flags, CallbackInfoReturnable<Boolean> cir) {
+        ThermalLightCache.invalidate(pos);
+    }
 }
