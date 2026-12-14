@@ -115,6 +115,11 @@ public class ItemIRLauncher extends ItemLockOnWeapon {
                         player.getName(), nm, String.format("%.0f", target.heat), String.format("%.0f", target.dist));
             }
         }
+        if (TGCEAddon.DEBUG_IR && player.ticksExisted % 5 == 0) {
+            TGCEAddon.getLogger().info("[IR][DEBUG] {} tick={} target={} lockTicks={} searching={} locked={}",
+                    player.getName(), player.ticksExisted, (target != null), state.lockTicks,
+                    state.searching, state.locked);
+        }
         if (target != null) {
             state.lockTicks++;
             if (TGCEAddon.DEBUG_IR && state.lockTicks == 1) {

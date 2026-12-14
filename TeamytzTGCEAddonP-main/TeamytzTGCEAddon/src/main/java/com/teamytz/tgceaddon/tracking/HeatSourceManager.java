@@ -229,6 +229,75 @@ public class HeatSourceManager {
 
     // ===== 统一锥体扫描 =====
 
+    // ===== 热方块缓存扫描（1.03.10）=====
+
+    /** 扫描半径（格） */
+    private static final int HOT_SCAN_RADIUS = 32;   // 与旧扫描半径一致，保留远处岩浆可见性
+    /** 扫描结果缓存有效时长（tick） */
+    private static final long HOT_SCAN_TTL = 10;
+
+    private static class HotScanCache {
+        final double x, y, z;
+        final long tick;
+        final java.util.List<BlockPos> blocks;
+        HotScanCache(double x, double y, double z, long tick, java.util.List<BlockPos> blocks) {
+            this.x = x; this.y = y; this.z = z; this.tick = tick; this.blocks = blocks;
+        }
+    }
+
+    /** World (弱引用) -> 缓存列表（最多 16 个观察点） */
+    private static final java.util.WeakHashMap<World, java.util.List<HotScanCache>> HOT_SCAN =
+            new java.util.WeakHashMap<>();
+
+    /** 取观察者附近的高温方块（带缓存） */
+    private static java.util.List<BlockPos> getHotBlocksNear(World world, double x, double y, double z) {
+        long now = world.getTotalWorldTime();
+        java.util.List<HotScanCache> list = HOT_SCAN.get(world);
+        if (list != null) {
+            for (HotScanCache c : list) {
+                if (now - c.tick < HOT_SCAN_TTL
+                        && Math.abs(c.x - x) < HOT_SCAN_RADIUS * 0.5D
+                        && Math.abs(c.y - y) < HOT_SCAN_RADIUS * 0.5D
+                        && Math.abs(c.z - z) < HOT_SCAN_RADIUS * 0.5D) {
+                    return c.blocks;
+                }
+            }
+        } else {
+            list = new java.util.ArrayList<>();
+            HOT_SCAN.put(world, list);
+        }
+        java.util.List<BlockPos> hot = scanHotBlocks(world, x, y, z);
+        list.add(new HotScanCache(x, y, z, now, hot));
+        if (list.size() > 16) {
+            list.remove(0);
+        }
+        return hot;
+    }
+
+    /** 全解析度扫描：y 步长 1（不会跳过薄薄一层岩浆），x/z 步长 2 */
+    private static java.util.List<BlockPos> scanHotBlocks(World world, double x, double y, double z) {
+        java.util.List<BlockPos> result = new java.util.ArrayList<>();
+        int cx = (int) Math.floor(x);
+        int cy = (int) Math.floor(y);
+        int cz = (int) Math.floor(z);
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        for (int dx = -HOT_SCAN_RADIUS; dx <= HOT_SCAN_RADIUS; dx += 2) {
+            for (int dz = -HOT_SCAN_RADIUS; dz <= HOT_SCAN_RADIUS; dz += 2) {
+                for (int dy = -HOT_SCAN_RADIUS; dy <= HOT_SCAN_RADIUS; dy++) {
+                    mpos.setPos(cx + dx, cy + dy, cz + dz);
+                    if (!world.isBlockLoaded(mpos)) {
+                        continue;
+                    }
+                    double temp = com.teamytz.tgceaddon.util.TemperatureSystem.block(world, mpos);
+                    if (temp > MIN_LOCK_HEAT) {
+                        result.add(mpos.toImmutable());
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
     /** 热源扫描结果:实体(玩家/末影水晶/导弹)或热源方块(二者其一为 null) */
     public static class HeatTarget {
         public final Entity entity;
@@ -306,44 +375,30 @@ public class HeatSourceManager {
         }
 
         // 3. 方块热源（注册方块 + 附近高温块）
-        //    1.03.3：之前只扫 registerHeatBlock 注册的测试方块，岩浆/火
-        //    根本不在里面 —— 所以导弹从不会被岩浆吸引。现在额外扫描
-        //    观察者周围半径 16 格（步长 4，约 700 格）里温度超过锁定阈值的方块。
+        //    1.03.10：新增带缓存的热方块扫描。
+        //    旧实现每 tick 在玩家周围用步长 4 的网格重新采样：
+        //    - y 轴同样步长 4 → 薄薄一层岩浆洲会被跳过（没采到就是无目标）
+        //    - 网格锚点随玩家移动，每移动一格采样点完全变了
+        //    于是目标时有时无 → lockTicks 不断被清零 → 乖乖凐不到 15 tick 。
+        //    现在改为：每 10 tick 做一次全解析度（y 步长 1）扫描，结果缓存 10 tick。
         java.util.Set<BlockPos> seen = new java.util.HashSet<>();
-        int scanR = 32;
-        BlockPos center = new BlockPos(obsX, obsY, obsZ);
-        // 3a. 岩浆/火/锅炉等高温方块
-        for (int dx = -scanR; dx <= scanR; dx += 4) {
-            for (int dy = -scanR; dy <= scanR; dy += 4) {
-                for (int dz = -scanR; dz <= scanR; dz += 4) {
-                    BlockPos bp = center.add(dx, dy, dz);
-                    if (!world.isBlockLoaded(bp)) {
-                        continue;
-                    }
-                    double temp = com.teamytz.tgceaddon.util.TemperatureSystem.block(world, bp);
-                    if (temp <= MIN_LOCK_HEAT) {
-                        continue;
-                    }
-                    if (!seen.add(bp)) {
-                        continue;
-                    }
-                    double tx = bp.getX() + 0.5D;
-                    double ty = bp.getY() + 0.5D;
-                    double tz = bp.getZ() + 0.5D;
-                    Vec3d to = new Vec3d(tx - obsX, ty - obsY, tz - obsZ);
-                    double dist = to.lengthVector();
-                    if (dist > maxRange) {
-                        continue;
-                    }
-                    to = to.normalize();
-                    if (coneDir.dotProduct(to) < cosLimit) {
-                        continue;
-                    }
-                    double heat = temp - dist * HEAT_DROP_PER_BLOCK;
-                    if (heat > MIN_LOCK_HEAT && isBetter(best, heat, dist)) {
-                        best = new HeatTarget(null, bp, heat, dist);
-                    }
-                }
+        for (BlockPos bp : getHotBlocksNear(world, obsX, obsY, obsZ)) {
+            double tx = bp.getX() + 0.5D;
+            double ty = bp.getY() + 0.5D;
+            double tz = bp.getZ() + 0.5D;
+            Vec3d to = new Vec3d(tx - obsX, ty - obsY, tz - obsZ);
+            double dist = to.lengthVector();
+            if (dist > maxRange) {
+                continue;
+            }
+            to = to.normalize();
+            if (coneDir.dotProduct(to) < cosLimit) {
+                continue;
+            }
+            double temp = com.teamytz.tgceaddon.util.TemperatureSystem.block(world, bp);
+            double heat = temp - dist * HEAT_DROP_PER_BLOCK;
+            if (heat > MIN_LOCK_HEAT && isBetter(best, heat, dist)) {
+                best = new HeatTarget(null, bp, heat, dist);
             }
         }
         // 3b. 注册的测试热源方块
