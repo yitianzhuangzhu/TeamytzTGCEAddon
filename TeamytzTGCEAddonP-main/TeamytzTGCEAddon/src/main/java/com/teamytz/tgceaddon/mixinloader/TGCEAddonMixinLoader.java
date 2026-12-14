@@ -1,4 +1,4 @@
-package com.teamytz.tgceaddon.mixin;
+package com.teamytz.tgceaddon.mixinloader;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import zone.rong.mixinbooter.Context;
@@ -16,8 +16,8 @@ import java.util.List;
  * 的类并调用 {@link #getMixinConfigs()}」—— manifest 那条路对第三方 mod 不一定生效，
  * 结果就是 mixin 被静默跳过、温度接管完全没生效（表现为"还是个滤镜"）。</p>
  *
- * <p>这里显式实现接口，并在 {@link #onMixinConfigQueued} 里打日志，
- * 以后在 latest.log 里搜「Mixin 队列」就能立刻确认配置有没有被 MixinBooter 接住。</p>
+ * <p><b>必须放在 mixin 包外面</b>：Mixin 会把 {@code "package"} 声明里的整个包视为它独占的，
+ * 任何直接引用该包下类的行为都会抛 {@code IllegalClassLoadError}\n * （1.02.1 就因为这个崩溃了）。所以本类放在 {@code com.teamytz.tgceaddon.mixinloader}。</p>\n *\n * <p>在 latest.log 里搜「Mixin 配置已入队」就能确认配置有没有被 MixinBooter 接住。</p>
  */
 public class TGCEAddonMixinLoader implements ILateMixinLoader {
 
