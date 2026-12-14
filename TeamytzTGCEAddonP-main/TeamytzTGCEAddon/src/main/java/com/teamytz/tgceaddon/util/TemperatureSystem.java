@@ -10,6 +10,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
 import net.minecraftforge.common.BiomeDictionary;
@@ -217,7 +218,7 @@ public final class TemperatureSystem {
     /**
      * 方块温度（°C）。未特殊标记的方块取"与地表同温"，即该位置的 {@link #ambient}。
      */
-    public static double block(World world, BlockPos pos) {
+    public static double block(net.minecraft.world.IBlockAccess world, BlockPos pos) {
         if (world == null || pos == null) {
             return BLOCK_ORDINARY;
         }
@@ -262,7 +263,11 @@ public final class TemperatureSystem {
         }
 
         // 流体 / 普通固体：与地表同温
-        return ambient(world, pos);
+        if (world instanceof World) {
+            return ambient((World) world, pos);
+        }
+        // IBlockAccess 实例（如 ChunkCache）无法取维度/biome，用普通方块温度兜底
+        return BLOCK_ORDINARY;
     }
 
     /**

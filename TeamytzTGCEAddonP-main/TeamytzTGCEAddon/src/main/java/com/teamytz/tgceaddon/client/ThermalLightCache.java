@@ -70,7 +70,7 @@ public final class ThermalLightCache {
      *
      * @return 0~15；返回 -1 表示「不该接管，用原版光照」
      */
-    public static int brightnessAt(World world, BlockPos pos) {
+    public static synchronized int brightnessAt(net.minecraft.world.IBlockAccess world, BlockPos pos) {
         if (world == null || pos == null) {
             return -1;
         }
@@ -94,7 +94,7 @@ public final class ThermalLightCache {
     private static int dbgErrors = 0;
 
     /** 真正计算一格方块的热成像亮度 */
-    private static int computeBrightness(World world, BlockPos pos) {
+    private static int computeBrightness(net.minecraft.world.IBlockAccess world, BlockPos pos) {
         try {
             double ambient = ambientOf(world);
             double temp = TemperatureSystem.block(world, pos);
@@ -130,16 +130,22 @@ public final class ThermalLightCache {
         }
     }
 
-    private static double ambientOf(World world) {
+    /**
+     * 取当前环境温度。
+     *
+     * <p>1.02.6：参数改成 IBlockAccess —— 方块渲染传入的是 ChunkCache，
+     * 它不是 World。环境温度改从玩家实体取（同一世界）。</p>
+     */
+    private static double ambientOf(net.minecraft.world.IBlockAccess world) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.player != null && mc.player.world == world) {
+        if (mc.player != null) {
             return TemperatureSystem.ambientAt(mc.player);
         }
         return TemperatureSystem.AMBIENT_PLAINS;
     }
 
     /** 玩家跑远了就清空（温度场只对附近有意义） */
-    private static void maybeInvalidate() {
+    private static synchronized void maybeInvalidate() {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.player == null || mc.world == null) {
             return;

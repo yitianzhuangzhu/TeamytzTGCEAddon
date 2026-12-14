@@ -6,11 +6,13 @@
   "verbose": true,
   "mixins": [
     "MixinWorld",
-    "MixinEntity"
+    "MixinEntity",
+    "MixinChunkCache"
   ],
   "client": [
     "MixinWorld",
-    "MixinEntity"
+    "MixinEntity",
+    "MixinChunkCache"
   ],
   "injectors": {
     "defaultRequire": 1
