@@ -171,8 +171,6 @@ public final class TemperatureSystem {
      * @param pos   位置
      * @return 摄氏度
      */
-    private static int LAVA_DBG = 0;
-
     public static double ambient(World world, BlockPos pos) {
         if (world == null || pos == null) {
             return AMBIENT_PLAINS;
@@ -221,26 +219,17 @@ public final class TemperatureSystem {
     }
 
     /**
-     * 方块温度（°C）。未特殊标记的方块取"与地表同温"，即该位置的 {@link #ambient}。
+     * 固定温度方块（岩浆/火/光源/水/冰/雪）的温度（°C）；普通方块返回 {@link Double#NaN}。
+     *
+     * <p>1.03.11 抽出：大范围热源扫描只需要判断方块类型，不能对每个采样点都调
+     * {@link #block(IBlockAccess, BlockPos)}（那会再查一次方块状态，还要算生态群系/高度/昼夜环境温度，
+     * 代价极大）。同时补上此前遗漏的水（{@link #BLOCK_WATER} 常量定义了却一直没被用过）。</p>
      */
-    public static double block(net.minecraft.world.IBlockAccess world, BlockPos pos) {
-        if (world == null || pos == null) {
-            return BLOCK_ORDINARY;
+    public static double specialBlockTemperature(net.minecraft.block.Block b) {
+        if (b == null) {
+            return Double.NaN;
         }
-        IBlockState state = world.getBlockState(pos);
-        if (state == null) {
-            return BLOCK_ORDINARY;
-        }
-        net.minecraft.block.Block b = state.getBlock();
-
         if (b == Blocks.LAVA || b == Blocks.FLOWING_LAVA) {
-            // 1.03.1 诊断：区分静止岩浆与流动岩浆（用户反馈垂直岩浆柱异常）
-            if (LAVA_DBG < 8) {
-                LAVA_DBG++;
-                TGCEAddon.getLogger().info(
-                        "[热成像][DEBUG] 岩浆采样 pos={} block={} 状态={}",
-                        pos, b.getRegistryName(), state);
-            }
             return BLOCK_LAVA;
         }
         if (b == Blocks.FIRE) {
@@ -264,6 +253,9 @@ public final class TemperatureSystem {
         if (b == Blocks.LIT_FURNACE) {
             return BLOCK_FURNACE_LIT;
         }
+        if (b == Blocks.WATER || b == Blocks.FLOWING_WATER) {
+            return BLOCK_WATER;
+        }
         if (b == Blocks.ICE) {
             return BLOCK_ICE;
         }
@@ -273,8 +265,31 @@ public final class TemperatureSystem {
         if (b == Blocks.SNOW || b == Blocks.SNOW_LAYER) {
             return BLOCK_SNOW;
         }
+        if (b instanceof com.teamytz.tgceaddon.init.BlockHeatSource) {
+            // 1.03.11：热源测试方块对导弹是恒定 1100°C（HeatSourceManager.BLOCK_HEAT），
+            // 但温度系统之前不认识它 -> 热成像里显示成普通冷方块，前后不一致。
+            return BLOCK_LAVA;
+        }
+        return Double.NaN;
+    }
 
-        // 流体 / 普通固体：与地表同温
+    /**
+     * 方块温度（°C）。未特殊标记的方块取"与地表同温"，即该位置的 {@link #ambient}。
+     */
+    public static double block(net.minecraft.world.IBlockAccess world, BlockPos pos) {
+        if (world == null || pos == null) {
+            return BLOCK_ORDINARY;
+        }
+        IBlockState state = world.getBlockState(pos);
+        if (state == null) {
+            return BLOCK_ORDINARY;
+        }
+        double special = specialBlockTemperature(state.getBlock());
+        if (!Double.isNaN(special)) {
+            return special;
+        }
+
+        // 普通方块：与地表同温
         if (world instanceof World) {
             return ambient((World) world, pos);
         }
@@ -313,8 +328,10 @@ public final class TemperatureSystem {
                     base += PLAYER_JETPACK_GLIDE_BONUS;
                 }
             }
-        } else if (entity instanceof com.teamytz.tgceaddon.entities.EntityBaseTurret) {
-            // 0.95.1：炮塔是机械单位（电子设备 + 伺服 + 枪管），不是生物 36°C
+        } else if (entity instanceof com.teamytz.tgceaddon.entities.ITurretEntity) {
+            // 0.95.1 / 1.03.11：炮塔是机械单位（电子设备 + 伺服 + 枪管），不是生物 36°C。
+            // ⚠️ 用 ITurretEntity 而不是 EntityBaseTurret：BMPT 炮塔与罗兰炮塔直接继承 EntityCreature
+            // 并实现 ITurretEntity，不是 EntityBaseTurret 的子类 —— 旧判定漏了这两类炮塔，它们一直按普通生物 36°C 处理。
             base = ENTITY_TURRET;
         } else if (entity instanceof com.teamytz.tgceaddon.entities.partner.EntityDreadnoughtPartner) {
             // 0.95.1：无畏机甲（动力炉 + 液压）

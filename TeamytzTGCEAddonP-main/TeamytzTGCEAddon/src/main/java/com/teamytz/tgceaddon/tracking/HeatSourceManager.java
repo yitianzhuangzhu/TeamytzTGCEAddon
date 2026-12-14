@@ -5,9 +5,13 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityEnderCrystal;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.IChunkProvider;
+import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -227,6 +231,27 @@ public class HeatSourceManager {
         return (float) Math.max(0.0, heat);
     }
 
+    /**
+     * 目标是否有红外热信号（1.03.11，供炮塔红外传感器判定用）。
+     *
+     * <p>旧实现直接拿 {@link #getEntityHeat} 是否 >0 当"有没有热"。但这个方法同时承担了
+     * 导弹锁定门槛：基础温度 ≤ {@link #MIN_LOCK_HEAT}（100°C）直接返回 0。把热值改成摄氏度后，
+     * 普通生物（36°C）和普通玩家（37°C）都被判为"没有热信号"，炮塔的红外传感器实际上废了
+     * （只有直升机/烈焰人这类超过 100°C 的才看得到）。</p>
+     *
+     * <p>这里按"相对环境的温差"判定：只要目标温度高于它所在环境，就有热信号。与
+     * {@code TemperatureSystem} 的设计（红外看热对比度）一致；沙漠里 37°C 的人比 45°C 环境冷，
+     * 红外就看不到他 —— 这是设计上的物理行为。</p>
+     */
+    public static boolean hasHeatSignature(Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        double temp = com.teamytz.tgceaddon.util.TemperatureSystem.entity(entity);
+        double ambient = com.teamytz.tgceaddon.util.TemperatureSystem.ambientAt(entity);
+        return temp > ambient;
+    }
+
     // ===== 统一锥体扫描 =====
 
     // ===== 热方块缓存扫描（1.03.10）=====
@@ -274,23 +299,71 @@ public class HeatSourceManager {
         return hot;
     }
 
-    /** 全解析度扫描：y 步长 1（不会跳过薄薄一层岩浆），x/z 步长 2 */
+    /**
+     * 全解析度扫描：x / y / z 步长均为 1。
+     *
+     * <h3>1.03.11：x/z 步长 2 -> 1（垂直下落岩浆柱锁不上的根因）</h3>
+     * <p>旧扫描只在 dx/dz 同为偶数的网格上采样（相对观察者 floor 坐标）。水平岩浆湖面积大，
+     * 总能盖住若干采样点；但<b>垂直下落的岩浆柱在 x/z 上只有 1×1</b>，它是否被采到完全取决于
+     * 它和观察者坐标的奇偶性 —— 有 3/4 的情况整个岩浆柱一个采样点都没有，于是永远扫不到、
+     * 也就永远锁不上。把 x/z 也改成步长 1 才能覆盖所有 1 格宽的热源。</p>
+     *
+     * <h3>性能</h3>
+     * <p>体积变成 65×65×65≈27.5 万方块，所以不再逐方块调 {@code world.getBlockState} +
+     * {@code TemperatureSystem.block}（普通方块还会去算生态群系环境温度）。改为直接遍历已加载区块的
+     * {@link ExtendedBlockStorage} 并只判定固定高温方块：普通方块的环境温度最高只有下界 60°C，
+     * 不可能达到 {@link #MIN_LOCK_HEAT}（100°C），所以只需认岩浆/火/光源那几种方块类型。</p>
+     */
     private static java.util.List<BlockPos> scanHotBlocks(World world, double x, double y, double z) {
         java.util.List<BlockPos> result = new java.util.ArrayList<>();
         int cx = (int) Math.floor(x);
         int cy = (int) Math.floor(y);
         int cz = (int) Math.floor(z);
-        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
-        for (int dx = -HOT_SCAN_RADIUS; dx <= HOT_SCAN_RADIUS; dx += 2) {
-            for (int dz = -HOT_SCAN_RADIUS; dz <= HOT_SCAN_RADIUS; dz += 2) {
-                for (int dy = -HOT_SCAN_RADIUS; dy <= HOT_SCAN_RADIUS; dy++) {
-                    mpos.setPos(cx + dx, cy + dy, cz + dz);
-                    if (!world.isBlockLoaded(mpos)) {
+        int minX = cx - HOT_SCAN_RADIUS;
+        int maxX = cx + HOT_SCAN_RADIUS;
+        int minZ = cz - HOT_SCAN_RADIUS;
+        int maxZ = cz + HOT_SCAN_RADIUS;
+        int minY = Math.max(0, cy - HOT_SCAN_RADIUS);
+        int maxY = Math.min(255, cy + HOT_SCAN_RADIUS);
+
+        IChunkProvider provider = world.getChunkProvider();
+        for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
+            for (int chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
+                Chunk chunk = provider.getLoadedChunk(chunkX, chunkZ);
+                if (chunk == null) {
+                    continue;
+                }
+                ExtendedBlockStorage[] sections = chunk.getBlockStorageArray();
+                int x0 = Math.max(minX, chunkX << 4);
+                int x1 = Math.min(maxX, (chunkX << 4) + 15);
+                int z0 = Math.max(minZ, chunkZ << 4);
+                int z1 = Math.min(maxZ, (chunkZ << 4) + 15);
+                for (int sectionY = minY >> 4; sectionY <= (maxY >> 4); sectionY++) {
+                    if (sectionY < 0 || sectionY >= sections.length) {
                         continue;
                     }
-                    double temp = com.teamytz.tgceaddon.util.TemperatureSystem.block(world, mpos);
-                    if (temp > MIN_LOCK_HEAT) {
-                        result.add(mpos.toImmutable());
+                    ExtendedBlockStorage section = sections[sectionY];
+                    if (section == null || section.isEmpty()) {
+                        continue;
+                    }
+                    int y0 = Math.max(minY, sectionY << 4);
+                    int y1 = Math.min(maxY, (sectionY << 4) + 15);
+                    for (int wy = y0; wy <= y1; wy++) {
+                        int ly = wy & 15;
+                        for (int wx = x0; wx <= x1; wx++) {
+                            int lx = wx & 15;
+                            for (int wz = z0; wz <= z1; wz++) {
+                                IBlockState state = section.get(lx, ly, wz & 15);
+                                if (state == null) {
+                                    continue;
+                                }
+                                double temp = com.teamytz.tgceaddon.util.TemperatureSystem
+                                        .specialBlockTemperature(state.getBlock());
+                                if (temp > MIN_LOCK_HEAT) {
+                                    result.add(new BlockPos(wx, wy, wz));
+                                }
+                            }
+                        }
                     }
                 }
             }

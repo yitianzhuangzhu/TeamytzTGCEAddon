@@ -231,7 +231,10 @@ public final class TurretSensors {
             case INFRARED:
                 // 红外：只认热信号。**隐身不影响热信号**（相对视觉的最大优势）；
                 // 但热信号依然会被**不透明方块与液体**挡住，只有玻璃/树叶这类透明方块可以穿透。
-                return HeatSourceManager.getEntityHeat(target, turret.posX, turret.posY, turret.posZ) > 0.0F
+                // 1.03.11：旧代码用 getEntityHeat(...) > 0 当"有热信号"，但 getEntityHeat 带导弹锁定门槛
+                // （基础温度 ≤ 100°C 直接返回 0），温度体系改成摄氏度后普通生物(36°C)/玩家(37°C)
+                // 全被当成没热信号 —— 红外炮塔对普通目标失效。改用温差判定（比环境热就有信号）。
+                return HeatSourceManager.hasHeatSignature(target)
                         && hasHeatSight(turret, target);
             case RADAR:
                 // 雷达：空中目标 + 有接近率；不受隐身、也不受方块遮挡影响

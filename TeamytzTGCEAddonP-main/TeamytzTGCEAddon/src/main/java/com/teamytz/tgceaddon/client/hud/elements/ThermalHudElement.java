@@ -65,7 +65,9 @@ public class ThermalHudElement implements HudElement {
         if (target != null) {
             double temp = TemperatureSystem.entity(target);
             double delta = temp - ambient;
-            int bright = TemperatureSystem.toBrightness(delta);
+            // 1.03.11：屏幕实际亮度走 toLightLevel(绝对温度)（ThermalLightCache），
+            // 这里的条也要用同一映射，否则显示的档位和看到的亮暗不一致。
+            int bright = TemperatureSystem.toLightLevel(temp);
             String name = target.getName();
             String heat = TextFormatting.WHITE + TemperatureSystem.format(temp)
                     + " " + TextFormatting.YELLOW + "(" + TemperatureSystem.formatDelta(delta) + ")";
