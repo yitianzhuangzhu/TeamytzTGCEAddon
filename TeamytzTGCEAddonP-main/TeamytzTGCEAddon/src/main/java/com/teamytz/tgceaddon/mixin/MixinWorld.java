@@ -98,4 +98,27 @@ public class MixinWorld {
                                                    int flags, CallbackInfoReturnable<Boolean> cir) {
         ThermalLightCache.invalidate(pos);
     }
+
+    /**
+     * 热成像下天空压暗（1.03.6）。
+     *
+     * <p>MC 的天空是一整块蓝色渐变，灰度化后亮度很高（~0.6），
+     * 经后处理的提亮 + 过曝会变成一片刺眼的白。但真实热成像里天空是寒冷的黑色。</p>
+     *
+     * <p>这里直接把天空底色换成几乎全黑，太阳仍然由单独的太阳纹理画出
+     * （不经过这个方法），所以只剩太阳附近一圈会亮。</p>
+     */
+    @Inject(
+            method = "func_72833_a(Lnet/minecraft/entity/Entity;F)Lnet/minecraft/util/math/Vec3d;",
+            at = @At("HEAD"),
+            cancellable = true,
+            remap = false
+    )
+    private void tgceaddon$darkSky(net.minecraft.entity.Entity cameraEntity, float partialTicks,
+                                   CallbackInfoReturnable<net.minecraft.util.math.Vec3d> cir) {
+        if (!ThermalRenderScope.shouldApplyTemperatureLight()) {
+            return;
+        }
+        cir.setReturnValue(new net.minecraft.util.math.Vec3d(0.015D, 0.015D, 0.02D));
+    }
 }

@@ -116,6 +116,11 @@ public class ItemIRLauncher extends ItemLockOnWeapon {
                 }
             }
         } else {
+            // 1.03.6 诊断：维度里有异常但是找不到目标时打印线索
+            if (TGCEAddon.DEBUG_IR && state.lockTicks > 0 && state.lockTicks < 3) {
+                TGCEAddon.getLogger().info("[IR] {} 索敌中断：锥体内没有目标（半径 {} 格）",
+                        player.getName(), SEARCH_RANGE);
+            }
             state.lockTicks = 0;
         }
     }
