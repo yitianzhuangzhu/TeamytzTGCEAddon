@@ -31,21 +31,25 @@ public final class ThermalClientState {
     public static void toggle() {
         if (active) {
             active = false;
+            ThermalRenderScope.setThermalActive(false);
             return;
         }
         if (isWearingImager()) {
             active = true;
+            ThermalRenderScope.setThermalActive(true);
         }
     }
 
     public static void setActive(boolean value) {
         active = value;
+        ThermalRenderScope.setThermalActive(value);
     }
 
     /** 饰品换上/换下时刷新：没戴就强制关掉 */
     public static void refreshEquipped() {
         if (active && !isWearingImager()) {
             active = false;
+            ThermalRenderScope.setThermalActive(false);
         }
     }
 

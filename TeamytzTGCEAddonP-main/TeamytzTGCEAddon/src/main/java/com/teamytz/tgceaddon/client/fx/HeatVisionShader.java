@@ -70,14 +70,11 @@ public final class HeatVisionShader {
             + "    vec2 uv = gl_TexCoord[0].st;\n"
             + "    vec4 base = texture2D(uScreen, uv);\n"
             + "    float lum = luma(base.rgb);\n"
-            + "    // alpha 0.5 marks a heat-source pixel drawn by the world layer\n"
-            + "    float isHeat = (base.a < 0.9) ? 1.0 : 0.0;\n"
-            // Fallback: if the driver discards the alpha channel, very bright
-            // pixels are still treated as heat sources.
-            + "    isHeat = max(isHeat, smoothstep(0.72, 0.95, lum));\n"
-            + "    // flatten terrain contrast so material cannot be identified\n"
-            + "    float terrain = 0.30 + lum * 0.12;\n"
-            + "    float outv = mix(terrain, lum, isHeat);\n"
+            // 1.02.0: brightness already comes from the lightmap, and the lightmap
+            // input is now temperature (see MixinWorld). So no contrast flattening
+            // here - the tone curve only lifts the dark ambient so terrain stays
+            // navigable. Heat sources are already bright before this point.
+            + "    float outv = pow(clamp(lum, 0.0, 1.0), 0.55);\n"
             + "    if (uBloom > 0.001) {\n"
             + "        float bloom = 0.0;\n"
             + "        for (int i = 0; i < 8; i++) {\n"

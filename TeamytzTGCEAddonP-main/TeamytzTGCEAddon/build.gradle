@@ -13,7 +13,7 @@ apply plugin: 'net.minecraftforge.gradle'
 apply plugin: 'eclipse'
 apply plugin: 'maven-publish'
 
-version = '1.01.0'
+version = '1.02.0'
 group = 'com.ytzzhu.teamytzTGCEAddon' // http://maven.apache.org/guides/mini/guide-naming-conventions.html
 archivesBaseName = 'tgceaddon'
 
@@ -21,6 +21,10 @@ sourceCompatibility = targetCompatibility = compileJava.sourceCompatibility = co
 
 compileJava {
     options.encoding = 'UTF-8'
+    // Mixin: no annotation processor / refmap. ForgeGradle 3 does not give the AP a
+    // srg mapping table, so it fails with 'Unable to locate obfuscation mapping'.
+    // Instead the mixins use srg names directly with remap=false; MixinBooter matches them.
+    options.compilerArgs += ['-proc:none']
 }
 
 // 打包时排除 albedo 编译占位类（src/main/java/elucent/**），
@@ -109,6 +113,8 @@ dependencies {
     compileOnly files('libs/FantasticLib-1.12.2.070.jar')
     // GeckoLib 3.0.31（1.12.2）：伙伴机制前置（v2 重建）
     compileOnly files('libs/geckolib-forge-1.12.2-3.0.31.jar')
+    // Mixin 编译期依赖（运行时由 mods 里的 mixinbooter 提供）
+    compileOnly files('libs/mixin-0.8.7.jar')
     // You may put jars on which you depend on in ./libs or you may define them like so..
     // compile "some.group:artifact:version:classifier"
     // compile "some.group:artifact:version"
@@ -139,7 +145,9 @@ jar {
             "Implementation-Title": "tgceaddon",
             "Implementation-Version": "${version}",
             "Implementation-Vendor": "ytzzhu",
-            "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
+            "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
+            // MixinBooter 通过这个 manifest 属性发现并加载我们的 mixin 配置
+            "MixinConfigs": "mixins.tgceaddon.json"
         ])
     }
 }

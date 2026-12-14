@@ -2,6 +2,7 @@ package com.teamytz.tgceaddon.client.fx;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.client.ThermalClientState;
+import com.teamytz.tgceaddon.client.ThermalRenderScope;
 import com.teamytz.tgceaddon.util.TemperatureSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
@@ -60,20 +61,6 @@ public final class ThermalVisionHandler {
     private static final double MAX_RANGE = 64.0D;
 
 
-    /** 方块热源采样半径（格）与步长（0.98.1 新增方块光斑） */
-    private static final int BLOCK_SCAN_RADIUS = 20;
-    private static final int BLOCK_SCAN_STEP = 2;
-    /** 方块温差超过这个值才画光斑（否则普通方块全是点点） */
-    private static final double BLOCK_MIN_DELTA = 100.0D;
-    /**
-     * 热源几何的 alpha 标记值。
-     *
-     * <p>地形 alpha = 1.0，热源 alpha = 0.5。后处理靠这个区分两条映射路径：
-     * 地形压平对比度（看不出材质），热源保留温度灰。</p>
-     *
-     * <p>为什么不用亮度区分：雪地 / 石英也很亮，会被误判为热源。</p>
-     */
-    private static final float HEAT_ALPHA = 0.5F;
     private ThermalVisionHandler() {
     }
 
@@ -146,253 +133,45 @@ public final class ThermalVisionHandler {
     }
 
     // ==================================================================
+    // 热量传递作用域（GUI 期间不接管光照）
+    // ==================================================================
+
+    /**
+     * GUI 渲染开始 → 关闭温度接管作用域。
+     *
+     * <p>物品栏、手持物品、GUI 预览都会调用 {@code getCombinedLight} /
+     * {@code getBrightnessForRender}，若作用域不关掉，界面上的一切也会按温度变亮。</p>
+     */
+    @SubscribeEvent
+    public static void onOverlayPre(RenderGameOverlayEvent.Pre event) {
+        if (event.getType() == RenderGameOverlayEvent.ElementType.ALL) {
+            ThermalRenderScope.beginGuiPhase();
+        }
+    }
+
+    /**
+     * GUI 渲染结束 → 打开温度接管作用域，让下一次世界渲染生效。
+     *
+     * <p>时序：Pre(ALL 关) → 画 GUI → Post(ALL 开) → 下一帧 renderWorld。
+     * Forge 1.12.2 没有「世界渲染开始」事件，所以用 GUI 结束点作为帧间切换点。</p>
+     */
+    @SubscribeEvent
+    public static void onOverlayPost(RenderGameOverlayEvent.Post event) {
+        if (event.getType() == RenderGameOverlayEvent.ElementType.ALL) {
+            ThermalRenderScope.endGuiPhase();
+        }
+    }
+
+    // ==================================================================
     // 第 2 层：热源光斑
     // ==================================================================
 
     @SubscribeEvent
     public static void onRenderWorld(RenderWorldLastEvent event) {
-        if (!ThermalClientState.isActive()) {
-            return;
-        }
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.world == null || mc.player == null || mc.getRenderViewEntity() == null) {
-            return;
-        }
-
-        float pt = event.getPartialTicks();
-        Entity view = mc.getRenderViewEntity();
-        double camX = view.lastTickPosX + (view.posX - view.lastTickPosX) * pt;
-        double camY = view.lastTickPosY + (view.posY - view.lastTickPosY) * pt;
-        double camZ = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
-
-        GlStateManager.pushMatrix();
-        try {
-            // ===== 第 1 层：热源几何重绘（1.01.0 重写）=====
-            //
-            // 目标：热源的**颜色由温度决定**，且必须是可见的亮色几何。
-            //
-            // 关键修复（1.00.3/1.00.4 全黑的根因）：
-            //   disableLighting() 并不会让光照贴图变白 —— MC 的顶点亮度来自
-            //   lightmap 纹理，重绘时不显式设为满亮就会采到 0 → 所有几何变成黑色，
-            //   表现为"直升机不亮"、"岩浆是一堆黑方块"。
-            //   必须把 lightmap 坐标设为 (240,240) = 天空15+方块15 的纯白。
-            GlStateManager.disableTexture2D();
-            GlStateManager.disableLighting();
-            GlStateManager.disableCull();
-            GlStateManager.disableBlend();
-            GlStateManager.disableAlpha();
-            GlStateManager.enableDepth();
-            GlStateManager.depthMask(true);          // 写深度：互相正确遮挡
-            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-            // ★ 满亮光照贴图：不加这行所有重绘几何都是黑的
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
-            // ★ alpha 通道必须可写：热源几何用 alpha=0.5 作为标记，
-            //   后处理靠它区分“地形（要压平）”和“热源（保留温度灰）”。
-            GlStateManager.colorMask(true, true, true, true);
-
-            double ambient = TemperatureSystem.ambientAt(mc.player);
-
-            // ---------- 实体热源 ----------
-            for (Entity e : mc.world.getLoadedEntityList()) {
-                if (!(e instanceof EntityLivingBase) || e == mc.player || e.isDead) {
-                    continue;
-                }
-                if (e.getDistanceSq(mc.player) > MAX_RANGE * MAX_RANGE) {
-                    continue;
-                }
-                double delta = TemperatureSystem.entity(e) - ambient;
-                if (TemperatureSystem.toBrightness(delta) <= 0) {
-                    continue;
-                }
-                // 亮度按温度分级（不是一律纯白）：37°C 的人是中灰，500°C 直升机接近白
-                float gray = temperatureGray(delta);
-                // 优先用实体自己的模型渲染（白色直升机 / 白色村民），
-                // 拿不到模型（GeckoLib 等自定义渲染器）才退回包围盒。
-                if (!renderModelSilhouette(e, camX, camY, camZ, pt, gray)) {
-                    drawSolidBox(e.getEntityBoundingBox(), camX, camY, camZ, gray);
-                }
-            }
-
-            // ---------- 方块热源 ----------
-            BlockPos pp = new BlockPos(mc.player.posX, mc.player.posY, mc.player.posZ);
-            for (int dx = -BLOCK_SCAN_RADIUS; dx <= BLOCK_SCAN_RADIUS; dx += BLOCK_SCAN_STEP) {
-                for (int dy = -BLOCK_SCAN_RADIUS / 2; dy <= BLOCK_SCAN_RADIUS / 2; dy += BLOCK_SCAN_STEP) {
-                    for (int dz = -BLOCK_SCAN_RADIUS; dz <= BLOCK_SCAN_RADIUS; dz += BLOCK_SCAN_STEP) {
-                        BlockPos bp = pp.add(dx, dy, dz);
-                        if (!mc.world.isBlockLoaded(bp)) {
-                            continue;
-                        }
-                        double temp = TemperatureSystem.block(mc.world, bp);
-                        double bdelta = temp - ambient;
-                        if (bdelta < BLOCK_MIN_DELTA) {
-                            continue;
-                        }
-                        // 单位立方体（岩浆源 / 火焰 / 荧石等），亮度同样按温度分级
-                        drawSolidBox(new net.minecraft.util.math.AxisAlignedBB(
-                                bp.getX(), bp.getY(), bp.getZ(),
-                                bp.getX() + 1.0D, bp.getY() + 1.0D, bp.getZ() + 1.0D),
-                                camX, camY, camZ, temperatureGray(bdelta));
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            TGCEAddon.getLogger().error("[热成像] 世界层渲染失败", t);
-        } finally {
-            GlStateManager.depthMask(true);
-            GlStateManager.enableCull();
-            GlStateManager.enableLighting();
-            GlStateManager.enableTexture2D();
-            GlStateManager.enableAlpha();
-            GlStateManager.disableBlend();
-            GlStateManager.popMatrix();
-        }
+        // 1.02.0：世界层不再绘制任何几何。
+        // 热源亮度改由 MixinWorld/MixinEntity 接管 lightmap 实现（见 docs/11）。
+        // 这里保留空实现只是为了将来可能需要 3D 标记。
     }
-
-    /**
-     * 用实体**自己的模型**渲染成纯白剪影（1.00.4）。
-     *
-     * <h3>为什么不用包围盒</h3>
-     * <p>包围盒只能画出一个长方体，直升机也变成白盒子。参考图里村民的白色形状
-     * 和村民本身轮廓一致 —— 所以必须走实体的 {@link ModelBase}。</p>
-     *
-     * <h3>做法</h3>
-     * <p>照抄 {@code RenderLivingBase#doRender} 的核心变换，但不绑定纹理：
-     * 关闭纹理后 {@code ModelRenderer} 只用顶点色，配合
-     * {@code GlStateManager.color(1,1,1,1)} 就是纯白剪影。</p>
-     *
-     * @return true = 已用模型渲染；false = 拿不到模型，调用方应退回包围盒
-     */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static boolean renderModelSilhouette(Entity entity, double camX, double camY, double camZ,
-                                                 float pt, float gray) {
-        if (!(entity instanceof EntityLivingBase)) {
-            return false;
-        }
-        try {
-            Minecraft mc = Minecraft.getMinecraft();
-            net.minecraft.client.renderer.entity.Render render =
-                    mc.getRenderManager().getEntityRenderObject(entity);
-            if (!(render instanceof net.minecraft.client.renderer.entity.RenderLivingBase)) {
-                return false;   // GeckoLib / 自定义渲染器 → 交给包围盒兜底
-            }
-            net.minecraft.client.model.ModelBase model =
-                    ((net.minecraft.client.renderer.entity.RenderLivingBase) render).getMainModel();
-            if (model == null) {
-                return false;
-            }
-
-            EntityLivingBase living = (EntityLivingBase) entity;
-            double x = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * pt - camX;
-            double y = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * pt - camY;
-            double z = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * pt - camZ;
-
-            // 与 RenderLivingBase.doRender 相同的插值方式
-            float bodyYaw = living.prevRenderYawOffset
-                    + (living.renderYawOffset - living.prevRenderYawOffset) * pt;
-            float headYaw = living.prevRotationYawHead
-                    + (living.rotationYawHead - living.prevRotationYawHead) * pt;
-            float headPitch = living.prevRotationPitch
-                    + (living.rotationPitch - living.prevRotationPitch) * pt;
-            float limbAmount = living.prevLimbSwingAmount
-                    + (living.limbSwingAmount - living.prevLimbSwingAmount) * pt;
-            float age = living.ticksExisted + pt;
-            float limbSwing = living.limbSwing - living.limbSwingAmount * (1.0F - pt);
-
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(x, y, z);
-            GlStateManager.rotate(180.0F - bodyYaw, 0.0F, 1.0F, 0.0F);
-            // 模型坐标 Y 轴朝下、Z 轴朝后 → 翻转
-            GlStateManager.scale(-1.0F, -1.0F, 1.0F);
-            GlStateManager.color(gray, gray, gray, HEAT_ALPHA);
-
-            // 0.0625F = 1/16，模型单位换算成格
-            model.render(living, limbSwing, limbAmount, age, headYaw - bodyYaw, headPitch, 0.0625F);
-
-            GlStateManager.popMatrix();
-            return true;
-        } catch (Throwable t) {
-            // 单个实体的模型出问题不能影响其它热源
-            return false;
-        }
-    }
-
-    /**
-     * 温差 → 显示灰度（0.30 ~ 1.00）。
-     *
-     * <p>这是"颜色只和温度有关"的落地点：热源几何的亮度完全由温度决定，
-     * 与环境温度、方块材质、光照都无关。</p>
-     *
-     * <table summary="温度与灰度对应">
-     *   <tr><th>目标</th><th>ΔT</th><th>灰度</th></tr>
-     *   <tr><td>环境基准</td><td>0</td><td>0.30</td></tr>
-     *   <tr><td>人体</td><td>17 °C</td><td>约 0.45</td></tr>
-     *   <tr><td>无畏机甲</td><td>160 °C</td><td>约 0.75</td></tr>
-     *   <tr><td>直升机</td><td>440 °C</td><td>约 0.92</td></tr>
-     *   <tr><td>岩浆</td><td>1080 °C</td><td>1.00</td></tr>
-     * </table>
-     *
-     * <p>用 {@link TemperatureSystem#toBrightness(double)}（log1p 压缩）归一化后
-     * 映射到 0.30~1.00 —— 保留最低一档也可见，最高档炽白。</p>
-     */
-    private static float temperatureGray(double deltaCelsius) {
-        int bright = TemperatureSystem.toBrightness(deltaCelsius);
-        float ratio = bright / 15.0F;
-        return 0.30F + 0.70F * ratio;
-    }
-
-    /**
-     * 画一个**纯白不透明**的实心盒（相机相对坐标）。
-     *
-     * <p>6 个面全部填充；开启深度写入，所以多个热源之间、热源与地形之间
-     * 都会正确遮挡，边界保持锐利 —— 这是"热成像仪里的白色剪影"观感。</p>
-     */
-    private static void drawSolidBox(net.minecraft.util.math.AxisAlignedBB box,
-                                     double camX, double camY, double camZ, float gray) {
-        double x0 = box.minX - camX;
-        double y0 = box.minY - camY;
-        double z0 = box.minZ - camZ;
-        double x1 = box.maxX - camX;
-        double y1 = box.maxY - camY;
-        double z1 = box.maxZ - camZ;
-
-        Tessellator t = Tessellator.getInstance();
-        BufferBuilder buf = t.getBuffer();
-        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-
-        // -X
-        buf.pos(x0, y0, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x0, y0, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x0, y1, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x0, y1, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        // +X
-        buf.pos(x1, y0, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y0, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y1, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y1, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        // -Y
-        buf.pos(x0, y0, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x0, y0, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y0, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y0, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        // +Y
-        buf.pos(x0, y1, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x0, y1, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y1, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y1, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        // -Z
-        buf.pos(x0, y0, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y0, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y1, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x0, y1, z0).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        // +Z
-        buf.pos(x1, y0, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x0, y0, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x0, y1, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-        buf.pos(x1, y1, z1).color(gray, gray, gray, HEAT_ALPHA).endVertex();
-
-        t.draw();
-    }
-
 
     /**
      * 供 HUD 用：取准星指向的实体（32 格射线）。
