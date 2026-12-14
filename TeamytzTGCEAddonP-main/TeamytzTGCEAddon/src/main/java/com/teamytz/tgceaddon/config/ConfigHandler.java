@@ -43,6 +43,8 @@ public class ConfigHandler {
     public static boolean thermalFlickerSmooth = true;
     /** 热成像仪：是否使用灰度后处理着色器（0.98.0）。关闭则退回"压暗罩+热源光斑"的旧实现 */
     public static boolean thermalShader = true;
+    /** 热成像调试模式：0=正常，1=恒全黑(0x0000)，2=恒全亮(0xF0F0) */
+    public static int thermalDebugMode = 0;
     /** 实体红外热信号数值列表(格式 modid:entityname:热值) */
     public static String[] entityHeatValues = new String[0];
     /** 未在列表中的实体的默认红外热值 */
@@ -89,6 +91,10 @@ public class ConfigHandler {
                 true,
                 "开启曳光弹与火焰喷射器的飞行光源");
         // ===== 热成像仪（0.98.0）=====
+        thermalDebugMode = config.getInt("thermalDebugMode", CATEGORY_LIGHT,
+                0, 0, 2,
+                "调试：0=正常温度映射，1=所有方块恒全黑(0x0000)，2=所有方块恒全亮(0xF0F0)。用于验证 lightmap 通路");
+
         thermalShader = config.getBoolean("thermalShader", CATEGORY_LIGHT,
                 true,
                 "热成像仪使用灰度后处理着色器(关闭则退回压暗罩旧实现)");

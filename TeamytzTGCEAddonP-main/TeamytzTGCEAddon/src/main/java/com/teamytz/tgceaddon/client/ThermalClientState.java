@@ -1,5 +1,6 @@
 package com.teamytz.tgceaddon.client;
 
+import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.item.ItemThermalImager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
@@ -29,27 +30,51 @@ public final class ThermalClientState {
 
     /** 键位切换：只有在佩戴热成像仪时才能开启 */
     public static void toggle() {
-        if (active) {
-            active = false;
-            ThermalRenderScope.setThermalActive(false);
-            return;
-        }
-        if (isWearingImager()) {
-            active = true;
-            ThermalRenderScope.setThermalActive(true);
-        }
+        setActive(!active && isWearingImager());
     }
 
     public static void setActive(boolean value) {
+        boolean changed = (active != value);
         active = value;
         ThermalRenderScope.setThermalActive(value);
+        if (changed) {
+            reloadChunkVbos();
+        }
+    }
+
+    /**
+     * 重建所有区块的顶点缓存（1.02.5）。
+     *
+     * <h3>为什么必须做这件事</h3>
+     * <p>MC 1.12.2 把方块顶点（含 lightmap 座标）烘焙进
+     * {@code RenderChunk} 的 <b>VBO</b>，之后每帧只是
+     * {@code glMultiDrawElements} 直接用缓存，<b>不会</b>重新调用
+     * {@code getCombinedLight} 。</p>
+     *
+     * <p>所以即使 Mixin 正确返回了温度亮度，区块只要不重建，
+     * 画面上看到的还是<b>开热成像之前烘焙的旧亮度</b> ——
+     * 这就是「Mixin 日志全对但画面没变」的根因。</p>
+     *
+     * <p>开/关热成像时各重建一次（会卡一下，可接受）。</p>
+     */
+    private static void reloadChunkVbos() {
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.world != null && mc.renderGlobal != null) {
+                TGCEAddon.getLogger().info(
+                        "[热成像][DEBUG] 重建所有区块 VBO（active={}）让温度亮度生效", active);
+                mc.renderGlobal.loadRenderers();
+                TGCEAddon.getLogger().info("[热成像][DEBUG] 区块 VBO 重建完成");
+            }
+        } catch (Throwable t) {
+            TGCEAddon.getLogger().error("[热成像] 重建区块 VBO 失败", t);
+        }
     }
 
     /** 饰品换上/换下时刷新：没戴就强制关掉 */
     public static void refreshEquipped() {
         if (active && !isWearingImager()) {
-            active = false;
-            ThermalRenderScope.setThermalActive(false);
+            setActive(false);
         }
     }
 

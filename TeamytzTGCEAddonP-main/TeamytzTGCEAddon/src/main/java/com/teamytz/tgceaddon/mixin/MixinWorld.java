@@ -57,6 +57,15 @@ public class MixinWorld {
         }
 
         int packed = (bright << 20) | (bright << 4);
+
+        // 调试模式：0=正常，1=恒全黑，2=恒全亮
+        int dbg = com.teamytz.tgceaddon.config.ConfigHandler.thermalDebugMode;
+        if (dbg == 1) {
+            packed = 0;
+        } else if (dbg == 2) {
+            packed = (15 << 20) | (15 << 4);
+        }
+
         cir.setReturnValue(packed);
 
         // 诊断：累计每 2000 次打一条，另外专门记录高亮方块（热源）前 5 次
