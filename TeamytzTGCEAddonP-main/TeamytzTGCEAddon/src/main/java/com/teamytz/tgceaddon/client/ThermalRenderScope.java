@@ -78,8 +78,10 @@ public final class ThermalRenderScope {
             return;
         }
         lastLoggedCalls = (int) calls;
+        Minecraft mc = Minecraft.getMinecraft();
         com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
-                "[热成像] 诊断: 累计调用={} 已接管={} | {}",
+                "[热成像][DEBUG] 诊断: thermalActive={} screen={} 累计调用={} 已接管={} | {}",
+                thermalActive, (mc == null ? "null" : mc.currentScreen),
                 calls, hitCount,
                 com.teamytz.tgceaddon.client.ThermalLightCache.stats());
     }
@@ -91,6 +93,9 @@ public final class ThermalRenderScope {
             hitCount = 0;
             lastLoggedCalls = 0;
         }
+        com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                "[热成像][DEBUG] ThermalRenderScope.setThermalActive({}) -> thermalActive={}",
+                active, thermalActive);
     }
 
     public static boolean isThermalActive() {

@@ -1,5 +1,6 @@
 package com.teamytz.tgceaddon.client;
 
+import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.util.TemperatureSystem;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import net.minecraft.client.Minecraft;
@@ -87,6 +88,11 @@ public final class ThermalLightCache {
         return bright;
     }
 
+    /** 调试：已打印的高亮/环境样本数 */
+    private static int dbgHighSamples = 0;
+    private static int dbgLowSamples = 0;
+    private static int dbgErrors = 0;
+
     /** 真正计算一格方块的热成像亮度 */
     private static int computeBrightness(World world, BlockPos pos) {
         try {
@@ -94,9 +100,29 @@ public final class ThermalLightCache {
             double temp = TemperatureSystem.block(world, pos);
             double delta = temp - ambient;
             int bright = AMBIENT_BRIGHT + TemperatureSystem.toBrightness(delta);
-            return bright > 15 ? 15 : (bright < 0 ? 0 : bright);
+            int result = bright > 15 ? 15 : (bright < 0 ? 0 : bright);
+
+            // 调试采样：高亮（热源）与环境各打印前几个，确认温度读取正确
+            if (result >= 10 && dbgHighSamples < 5) {
+                dbgHighSamples++;
+                TGCEAddon.getLogger().info(
+                        "[热成像][DEBUG] 温度采样[热源] pos={} state={} 温度={}°C 环境={}°C 档={}",
+                        pos, world.getBlockState(pos).getBlock().getRegistryName(),
+                        String.format("%.1f", temp), String.format("%.1f", ambient), result);
+            } else if (result <= AMBIENT_BRIGHT && dbgLowSamples < 2) {
+                dbgLowSamples++;
+                TGCEAddon.getLogger().info(
+                        "[热成像][DEBUG] 温度采样[普通] pos={} state={} 温度={}°C 环境={}°C 档={}",
+                        pos, world.getBlockState(pos).getBlock().getRegistryName(),
+                        String.format("%.1f", temp), String.format("%.1f", ambient), result);
+            }
+            return result;
         } catch (Throwable t) {
-            // 任何异常都不能让渲染崩掉 —— 退回原版光照
+            // 任何异常都不能让渲染崩掉 —— 退回原版光照，但必须记录前几次
+            if (dbgErrors < 5) {
+                dbgErrors++;
+                TGCEAddon.getLogger().error("[热成像][DEBUG] 温度计算出错 pos=" + pos, t);
+            }
             return -1;
         }
     }

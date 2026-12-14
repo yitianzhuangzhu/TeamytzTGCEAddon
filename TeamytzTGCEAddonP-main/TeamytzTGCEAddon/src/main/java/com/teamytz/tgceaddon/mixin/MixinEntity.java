@@ -1,5 +1,6 @@
 package com.teamytz.tgceaddon.mixin;
 
+import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.client.ThermalLightCache;
 import com.teamytz.tgceaddon.client.ThermalRenderScope;
 import com.teamytz.tgceaddon.util.TemperatureSystem;
@@ -11,26 +12,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 接管实体渲染的光照输入（1.02.0）。
+ * 接管实体渲染的光照输入（1.02.3，带完整调试）。
  *
- * <h3>原理</h3>
- * <p>实体的亮度不走 {@code World.getCombinedLight}，而是走
- * {@code Entity.getBrightnessForRender()}（返回自己的 lightmap 坐标）。
- * 覆写它 → 实体亮度也由温度决定。</p>
- *
- * <h3>为什么实体不进缓存</h3>
- * <p>实体数量少（几十个），而且位置每帧都在变，做坐标缓存没有收益。
- * 直接按 {@link TemperatureSystem#entity(Entity)} 算就好。</p>
- *
- * <h3>srg 名</h3>
- * <pre>
- *   Entity.getBrightnessForRender()  →  func_70070_b
- * </pre>
- * <p>注意有两个重载：{@code func_189214_a(F)I} 是带 partialTicks 的版本（部分子类覆写），
- * 这里注入的是无参版本 {@code func_70070_b()I} —— 那才是渲染器实际取用的那个。</p>
+ * <p>实体亮度走 {@code Entity.getBrightnessForRender()}（srg {@code func_70070_b}），
+ * 覆盖它 → 实体亮度由温度决定。</p>
  */
 @Mixin(Entity.class)
 public class MixinEntity {
+
+    private static int dbgCount = 0;
 
     @Inject(
             method = "func_70070_b()I",
@@ -44,19 +34,27 @@ public class MixinEntity {
         if (!apply) {
             return;
         }
+
         Entity self = (Entity) (Object) this;
         World world = self.world;
         if (world == null) {
             return;
         }
 
-        // 玩家自己也要按自身温度显示（除非站在岩浆里，否则体温是恒定的）
         double temp = TemperatureSystem.entity(self);
         int bright = ThermalLightCache.brightnessForEntity(world, self.posX, self.posY, self.posZ, temp);
         if (bright < 0) {
             return;
         }
 
-        cir.setReturnValue((bright << 20) | (bright << 4));
+        int packed = (bright << 20) | (bright << 4);
+        cir.setReturnValue(packed);
+
+        dbgCount++;
+        if (dbgCount <= 10) {
+            TGCEAddon.getLogger().info(
+                    "[热成像][DEBUG] MixinEntity {} 温度={}°C 档={} packed=0x{}",
+                    self.getName(), String.format("%.1f", temp), bright, Integer.toHexString(packed));
+        }
     }
 }

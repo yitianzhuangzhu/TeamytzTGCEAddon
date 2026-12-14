@@ -3,6 +3,7 @@
   "minVersion": "0.7",
   "package": "com.teamytz.tgceaddon.mixin",
   "compatibilityLevel": "JAVA_8",
+  "verbose": true,
   "mixins": [
     "MixinWorld",
     "MixinEntity"
