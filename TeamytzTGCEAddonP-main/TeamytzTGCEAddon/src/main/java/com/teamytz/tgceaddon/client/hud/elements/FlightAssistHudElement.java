@@ -72,26 +72,30 @@ public class FlightAssistHudElement implements HudElement {
         float viewPitch = player.prevRotationPitch
                 + (player.rotationPitch - player.prevRotationPitch) * partialTicks;
         boolean freeLookHud = s.freeLook || s.returningFromFreeLook;
-        // 1.07.1：自由观察时 HUD 固定在“飞行/瞄准前方”（类似 VR 固定前方），不跟自由视角乱转；
-        // 只有航向带改为跟随视线 yaw。俯仰梯使用自由观察开始时的冻结视角（=当时瞄准/飞行方向）。
-        double ladderYaw = freeLookHud ? s.frozenYaw : viewYaw;
-        double ladderPitch = freeLookHud ? s.frozenPitch : viewPitch;
-        // 第一人称相机已随 bank 滚转（且用连续投影滚转避免筋斗越顶时翻转）；第三人称相机不滚转
-        double cameraRollDeg = mc.gameSettings.thirdPersonView == 0
-                ? FlightMath.cameraRollDegrees(s, ladderYaw, ladderPitch) : 0.0D;
+        // 1.07.4：自由观察时俯仰梯要随视线俯仰移动（向下看俯仰轴也会动）；速度环要真实指向
+        // 当前飞行方向；只有航向带随视线 yaw 移动。相机滚转必须与 ClientFlightHandler.onCameraSetup
+        // 一致：自由观察时为正常视角 roll=0，回正期间按 returnTicks 从 0 平滑恢复。
+        double cameraRollDeg = 0.0D;
+        if (mc.gameSettings.thirdPersonView == 0) {
+            cameraRollDeg = FlightMath.cameraRollDegrees(s, viewYaw, viewPitch);
+            if (s.freeLook) {
+                cameraRollDeg = 0.0D;
+            } else if (s.returningFromFreeLook) {
+                cameraRollDeg *= FlightMath.clamp(s.returnTicks / 6.0D, 0.0D, 1.0D);
+            }
+        }
         // 1.07.0：CUSTOM 飞行允许 pitch 越过天顶（未夹在 ±90）；先把实际相机姿态
         // 归一化成 [-90,90] 的俯仰 + 等效滚转（越过天顶时等效滚转翻转 180°），
         // 俯仰梯才能在越顶/筋斗时继续正确显示。
-        double[] viewAttitude = FlightMath.normalizedViewAttitude(ladderYaw, ladderPitch, cameraRollDeg);
+        double[] viewAttitude = FlightMath.normalizedViewAttitude(viewYaw, viewPitch, cameraRollDeg);
         double ladderPitchDeg = viewAttitude[0];
         double ladderRollDeg = viewAttitude[1];
         double fov = Math.max(30.0D, Math.min(110.0D, mc.gameSettings.fovSetting));
         double pixelsPerDeg = (h * 0.5D) / Math.toDegrees(Math.tan(Math.toRadians(fov) * 0.5D));
 
         drawPitchLadder(mc, w, h, cx, cy, pixelsPerDeg, ladderPitchDeg, ladderRollDeg, s);
-        drawVelocityRing(mc, player, s, w, h, cx, cy, freeLookHud, ladderYaw, ladderPitch,
-                cameraRollDeg, fov);
-        // 自由观察时只有航向跟随视线；其余时间显示机体航向（按 tick 插值平滑滚动）
+        drawVelocityRing(mc, player, s, w, h);
+        // 自由观察时只有航向跟随视线；其余时间显示飞行轨迹航向（按 tick 插值平滑滚动）
         double heading = freeLookHud
                 ? normalize360(viewYaw + 180.0D)
                 : interpolateHeading(s.prevHeadingDeg, s.headingDeg, partialTicks);
@@ -142,54 +146,23 @@ public class FlightAssistHudElement implements HudElement {
 
     // ===== 速度矢量圆环 =====
 
-    private void drawVelocityRing(Minecraft mc, EntityPlayer player, FlightState s, int w, int h,
-                                  double cx, double cy, boolean freeLookHud,
-                                  double fixedYawDeg, double fixedPitchDeg,
-                                  double fixedCameraRollDeg, double fovDeg) {
+    private void drawVelocityRing(Minecraft mc, EntityPlayer player, FlightState s, int w, int h) {
         double speed = s.velocity.lengthVector();
         if (speed < 1.0E-3D) {
             return;
         }
         Vec3d vhat = s.velocity.scale(1.0D / speed);
-        double sx;
-        double sy;
-        if (freeLookHud) {
-            // 1.07.2：自由观察时速度环也固定在“飞行前方”的 HUD 坐标系里，
-            // 不随玩家头部/相机转动（只用固定视角方向与相机 roll 做投影）。
-            Vec3d fwd = FlightMath.lookVec((float) fixedYawDeg, (float) fixedPitchDeg);
-            double yawRad = Math.toRadians(fixedYawDeg);
-            Vec3d rightBase = new Vec3d(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
-            Vec3d upBase = rightBase.crossProduct(fwd);
-            if (upBase.lengthVector() < 1.0E-5D) {
-                upBase = FlightMath.WORLD_UP;
-            }
-            upBase = upBase.normalize();
-            double rollRad = Math.toRadians(fixedCameraRollDeg);
-            Vec3d rightCam = rightBase.scale(Math.cos(rollRad)).subtract(upBase.scale(Math.sin(rollRad)));
-            Vec3d upCam = upBase.scale(Math.cos(rollRad)).add(rightBase.scale(Math.sin(rollRad)));
-            double z = vhat.dotProduct(fwd);
-            if (z <= 0.05D) {
-                return;
-            }
-            double x = vhat.dotProduct(rightCam);
-            double y = vhat.dotProduct(upCam);
-            double focal = (h * 0.5D) / Math.tan(Math.toRadians(fovDeg) * 0.5D);
-            sx = cx + (x / z) * focal;
-            sy = cy - (y / z) * focal;
-            if (sx < -20.0D || sx > w + 20.0D || sy < -20.0D || sy > h + 20.0D) {
-                return;
-            }
-        } else {
-            Vec3d eye = new Vec3d(player.posX, player.posY + player.getEyeHeight(), player.posZ);
-            Vec3d ahead = eye.add(vhat.scale(500.0D));
-            HudProjection.ScreenPos sp = HudProjection.project(ahead);
-            if (!sp.visible || sp.x < -20.0D || sp.x > w + 20.0D
-                    || sp.y < -20.0D || sp.y > h + 20.0D) {
-                return;
-            }
-            sx = sp.x;
-            sy = sp.y;
+        // 1.07.4：无论是否自由观察，速度环都用真实相机投影显示当前飞行方向；
+        // 自由观察转动视角时圆环会按实际飞行方向在屏幕上移动。
+        Vec3d eye = new Vec3d(player.posX, player.posY + player.getEyeHeight(), player.posZ);
+        Vec3d ahead = eye.add(vhat.scale(500.0D));
+        HudProjection.ScreenPos sp = HudProjection.project(ahead);
+        if (!sp.visible || sp.x < -20.0D || sp.x > w + 20.0D
+                || sp.y < -20.0D || sp.y > h + 20.0D) {
+            return;
         }
+        double sx = sp.x;
+        double sy = sp.y;
 
         boolean tex = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
