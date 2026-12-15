@@ -12,6 +12,8 @@ public final class FlightState {
 
     /** 机体基：前/右/上（右手系；下 = -up） */
     public Vec3d forward = new Vec3d(0.0D, 0.0D, 1.0D);
+    /** 客户端：上一 tick 的机体前向，用于第三人称姿态插值（不跟视角转动） */
+    public Vec3d prevForward = new Vec3d(0.0D, 0.0D, 1.0D);
     public Vec3d right = new Vec3d(-1.0D, 0.0D, 0.0D);
     public Vec3d up = new Vec3d(0.0D, 1.0D, 0.0D);
 
@@ -89,6 +91,7 @@ public final class FlightState {
         controlLocked = false;
         invertedMode = false;
         lastGz = 1.0D;
+        prevForward = new Vec3d(0.0D, 0.0D, 1.0D);
         fuelAccum = 0.0D;
         prevBankDeg = 0.0D;
         bankDeg = 0.0D;

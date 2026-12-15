@@ -268,6 +268,7 @@ public final class FlightManager {
         Vec3d[] basis = new Vec3d[3];
         FlightMath.basisFromYawPitch(player.rotationYaw, player.rotationPitch, basis);
         s.forward = basis[0];
+        s.prevForward = s.forward;
         s.right = basis[1];
         s.up = basis[2];
         s.rollRate = 0.0D;

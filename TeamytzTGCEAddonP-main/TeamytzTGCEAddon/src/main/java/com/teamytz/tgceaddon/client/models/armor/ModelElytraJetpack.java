@@ -22,8 +22,18 @@ public class ModelElytraJetpack extends ModelAdditionalSlotBase {
     private final ModelRenderer RocketL;
     private final ModelRenderer RocketTopR;
     private final ModelRenderer RocketTopL;
+    // 1.08.0：补齐科技枪 ModelJetPack(variant=0) 的机翼/翼片。之前复制模型时漏掉了这些部件，
+    // 导致第三人称下喷气背包只有主体和火箭，没有左右机翼。
+    private final ModelRenderer InnerR02;
+    private final ModelRenderer TopR02;
+    private final ModelRenderer MidR02;
+    private final ModelRenderer InnerL02;
+    private final ModelRenderer TopL02;
+    private final ModelRenderer MidL02;
+    private final int variant;
 
     public ModelElytraJetpack(int variant) {
+        this.variant = variant;
         textureWidth = 32;
         textureHeight = 32;
 
@@ -65,6 +75,63 @@ public class ModelElytraJetpack extends ModelAdditionalSlotBase {
         RocketTopL.mirror = true;
         setRotation(RocketTopL, 0F, 0F, 0F);
         this.RocketL.addChild(RocketTopL);
+
+        if (this.variant == 0) {
+            InnerR02 = new ModelRenderer(this, 0, 24);
+            InnerR02.addBox(0F, -1F, -2F, 5, 6, 1);
+            InnerR02.setRotationPoint(-10F, 2F, 3.5F);
+            InnerR02.setTextureSize(32, 32);
+            InnerR02.mirror = true;
+            setRotation(InnerR02, 0F, 0F, 0F);
+            this.BackBack.addChild(InnerR02);
+
+            TopR02 = new ModelRenderer(this, 13, 15);
+            TopR02.addBox(10F, -3F, -5.5F, 5, 1, 2);
+            TopR02.setRotationPoint(-10F, 1F, 3F);
+            TopR02.setTextureSize(32, 32);
+            TopR02.mirror = true;
+            setRotation(TopR02, 0F, 0F, 0F);
+            this.InnerR02.addChild(TopR02);
+
+            MidR02 = new ModelRenderer(this, 21, 19);
+            MidR02.addBox(10F, -3F, -5.5F, 1, 6, 2);
+            MidR02.setRotationPoint(-11F, 2F, 3F);
+            MidR02.setTextureSize(32, 32);
+            MidR02.mirror = true;
+            setRotation(MidR02, 0F, 0F, 0F);
+            this.InnerR02.addChild(MidR02);
+
+            InnerL02 = new ModelRenderer(this, 0, 24);
+            InnerL02.addBox(0F, -1F, -2F, 5, 6, 1);
+            InnerL02.setRotationPoint(5F, 2F, 3.5F);
+            InnerL02.setTextureSize(32, 32);
+            InnerL02.mirror = true;
+            setRotation(InnerL02, 0F, 0F, 0F);
+            this.BackBack.addChild(InnerL02);
+
+            TopL02 = new ModelRenderer(this, 13, 15);
+            TopL02.addBox(-5F, -3F, -5.5F, 5, 1, 2);
+            TopL02.setRotationPoint(5F, 1F, 3F);
+            TopL02.setTextureSize(32, 32);
+            TopL02.mirror = true;
+            setRotation(TopL02, 0F, 0F, 0F);
+            this.InnerL02.addChild(TopL02);
+
+            MidL02 = new ModelRenderer(this, 21, 19);
+            MidL02.addBox(-5F, -3F, -5.5F, 1, 6, 2);
+            MidL02.setRotationPoint(10F, 2F, 3F);
+            MidL02.setTextureSize(32, 32);
+            MidL02.mirror = true;
+            setRotation(MidL02, 0F, 0F, 0F);
+            this.InnerL02.addChild(MidL02);
+        } else {
+            InnerR02 = null;
+            TopR02 = null;
+            MidR02 = null;
+            InnerL02 = null;
+            TopL02 = null;
+            MidL02 = null;
+        }
     }
 
     @Override

@@ -2,9 +2,11 @@ package com.teamytz.tgceaddon.flight.client;
 
 import com.teamytz.tgceaddon.flight.FlightConfig;
 import com.teamytz.tgceaddon.flight.FlightManager;
+import com.teamytz.tgceaddon.flight.FlightMath;
 import com.teamytz.tgceaddon.flight.FlightState;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -34,11 +36,16 @@ public final class FlightPoseRenderer {
             return false;
         }
 
-        // 1.05.1 修复"原地转圈"：不再跟随原版 RenderPlayer 的 motion/look 夹角额外 Y 旋转
-        //（飞行中 renderYawOffset 与速度/视线容易周期错位，导致模型绕中心自转）。
-        // 直接使用视角 yaw/pitch（鼠标指向=飞行方向）做插值，模型稳定朝飞行方向横向俯卧。
-        float yaw = player.prevRotationYaw + (player.rotationYaw - player.prevRotationYaw) * partialTicks;
-        float pitch = player.prevRotationPitch + (player.rotationPitch - player.prevRotationPitch) * partialTicks;
+        // 1.08.0：第三人称模型朝向不再跟随鼠标视角（自由观察会把玩家一起转起来），
+        // 而是与机体飞行方向（state.forward，按 tick 插值）一致。
+        Vec3d prev = s.prevForward != null ? s.prevForward : s.forward;
+        Vec3d dir = prev.scale(1.0D - partialTicks).add(s.forward.scale(partialTicks));
+        if (dir.lengthVector() < 1.0E-4D) {
+            dir = s.forward;
+        }
+        dir = dir.normalize();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
+        float pitch = (float) Math.toDegrees(-Math.asin(FlightMath.clamp(dir.y, -1.0D, 1.0D)));
         GlStateManager.rotate(180.0F - yaw, 0.0F, 1.0F, 0.0F);
         GlStateManager.rotate(-90.0F - pitch, 1.0F, 0.0F, 0.0F);
         return true;

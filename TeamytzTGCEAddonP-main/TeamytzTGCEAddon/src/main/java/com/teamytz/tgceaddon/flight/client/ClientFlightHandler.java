@@ -19,11 +19,15 @@ import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.MoverType;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.SoundEvent;
 import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+import techguns.TGSounds;
+import techguns.client.audio.TGSound;
+import techguns.client.audio.TGSoundCategory;
 
 /**
  * 客户端玩家背包 Host 的 Phase 1 主循环：
@@ -46,6 +50,10 @@ public class ClientFlightHandler {
     private double flightPrevX;
     private double flightPrevY;
     private double flightPrevZ;
+    // 1.08.0：自研飞行背包的喷气音效（沿用科技枪 jetpack 音效资源）
+    private TGSound jetpackLoopSound;
+    private boolean jetpackSoundActive;
+    private EntityPlayer jetpackSoundPlayer;
 
     // ===== 键位回调（ClientProxy.onKeyInput 调用） =====
 
@@ -188,6 +196,54 @@ public class ClientFlightHandler {
             player.motionY = state.velocity.y / 20.0D;
             player.motionZ = state.velocity.z / 20.0D;
         }
+        updateJetpackSound(player, state, Minecraft.getMinecraft());
+    }
+
+    /**
+     * 1.08.0：CUSTOM_POWERED（throttle>0）与非 CUSTOM 普通喷气上升时播放科技枪 jetpack 循环音效；
+     * 滑翔/油门 0/退出时停止并播放结束音。之前新飞行机制没有任何引擎声。
+     */
+    private void updateJetpackSound(EntityPlayer player, FlightState state, Minecraft mc) {
+        if (mc == null || mc.player == null) {
+            return;
+        }
+        if (jetpackSoundPlayer != player) {
+            // 切换世界/重新进入时旧 Sound 已随世界清掉，重置本地状态避免不响
+            jetpackSoundPlayer = player;
+            jetpackLoopSound = null;
+            jetpackSoundActive = false;
+        }
+        boolean thrusting = state.phase == FlightPhase.JETPACK_ASCENT
+                || (state.phase == FlightPhase.CUSTOM_POWERED && state.throttle > 0.001D);
+        if (thrusting) {
+            if (!jetpackSoundActive) {
+                playFlightSound(mc, player, TGSounds.JETPACK_START, 1.0F, false, false);
+                TGSound loop = new TGSound(TGSounds.JETPACK_LOOP, player, 0.75F, 1.0F,
+                        true, true, false, TGSoundCategory.PLAYER_EFFECT);
+                mc.getSoundHandler().playSound(loop);
+                jetpackLoopSound = loop;
+                jetpackSoundActive = true;
+            }
+            if (jetpackLoopSound != null) {
+                float throttle = state.phase == FlightPhase.CUSTOM_POWERED
+                        ? (float) state.throttle : 1.0F;
+                jetpackLoopSound.setPitch(0.75F + 0.45F * throttle);
+            }
+        } else if (jetpackSoundActive) {
+            if (jetpackLoopSound != null) {
+                jetpackLoopSound.setDonePlaying();
+                jetpackLoopSound = null;
+            }
+            playFlightSound(mc, player, TGSounds.JETPACK_END, 1.0F, false, false);
+            jetpackSoundActive = false;
+        }
+    }
+
+    private static void playFlightSound(Minecraft mc, EntityPlayer player, SoundEvent event,
+                                        float pitch, boolean repeat, boolean moving) {
+        TGSound sound = new TGSound(event, player, 0.75F, pitch, repeat, moving, false,
+                TGSoundCategory.PLAYER_EFFECT);
+        mc.getSoundHandler().playSound(sound);
     }
 
     /**
@@ -321,6 +377,7 @@ public class ClientFlightHandler {
         // 渲染插值：记录上一 tick 的 bank（相机滚转/俯仰梯用 prev→current 插值，避免 20Hz 台阶）
         state.prevBankDeg = state.bankDeg;
         state.prevHeadingDeg = state.headingDeg;
+        state.prevForward = state.forward;
         FlightController.update(state, profile, in, FlightConfig.TICK_SECONDS);
         Vec3d disp = FlightPhysics.step(state, profile, FlightConfig.TICK_SECONDS, FlightConfig.SUBSTEPS);
         double oldPosX = player.posX;
