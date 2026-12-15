@@ -41,6 +41,11 @@ public class ClientFlightHandler {
     private long lastSyncTime = -100L;
     private boolean wasActive;
     private boolean loggedOnce;
+    /** 本 tick 自定义物理移动前的位置：tickEnd 写回 prevPos，让渲染在 tick 间插值（否则相机位置 20Hz 抖动） */
+    private boolean flightMovedThisTick;
+    private double flightPrevX;
+    private double flightPrevY;
+    private double flightPrevZ;
 
     // ===== 键位回调（ClientProxy.onKeyInput 调用） =====
 
@@ -155,6 +160,15 @@ public class ClientFlightHandler {
     }
 
     private void tickEnd(EntityPlayer player, FlightState state) {
+        // 1.06.2：自定义物理在 PlayerTickEvent.START 移动了玩家，随后 Entity.onEntityUpdate 会把
+        // prevPos 设成移动后的 pos，导致相机/实体渲染没有 tick 间位置插值 → 画面抖动。
+        // 这里恢复为本 tick 移动前的位置，渲染即可用 prevPos→pos + partialTicks 平滑插值。
+        if (flightMovedThisTick) {
+            player.prevPosX = flightPrevX;
+            player.prevPosY = flightPrevY;
+            player.prevPosZ = flightPrevZ;
+            flightMovedThisTick = false;
+        }
         // CUSTOM 中 Shift 是油门（油门增加），不是原版潜行：
         // PlayerTickEvent.END 在 onLivingUpdate/travel 之后、onUpdateWalkingPlayer 发送 CPacketInput 之前，
         // 这里清掉 movementInput.sneak，客户端就不会发潜行包、也不会蹲下/降低眼高。
@@ -293,7 +307,14 @@ public class ClientFlightHandler {
         state.prevBankDeg = state.bankDeg;
         FlightController.update(state, profile, in, FlightConfig.TICK_SECONDS);
         Vec3d disp = FlightPhysics.step(state, profile, FlightConfig.TICK_SECONDS, FlightConfig.SUBSTEPS);
+        double oldPosX = player.posX;
+        double oldPosY = player.posY;
+        double oldPosZ = player.posZ;
         player.move(MoverType.SELF, disp.x, disp.y, disp.z);
+        flightMovedThisTick = true;
+        flightPrevX = oldPosX;
+        flightPrevY = oldPosY;
+        flightPrevZ = oldPosZ;
         if (player.collidedHorizontally || player.collidedVertically) {
             FlightPhysics.resolveCollisionVelocity(state, player.collidedHorizontally, player.collidedVertically);
         }
