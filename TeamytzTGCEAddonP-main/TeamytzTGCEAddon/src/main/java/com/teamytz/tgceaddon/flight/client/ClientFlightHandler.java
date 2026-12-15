@@ -210,13 +210,22 @@ public class ClientFlightHandler {
         if (state == null || !state.phase.isCustomFlight()) {
             return;
         }
+        // 1.07.3：自由观察时就是一个正常视角：不叠加机体滚转，避免看东西时画面跟着机体倾斜
+        if (state.freeLook) {
+            return;
+        }
         float partial = (float) event.getRenderPartialTicks();
         double viewYaw = mc.player.prevRotationYaw
                 + (mc.player.rotationYaw - mc.player.prevRotationYaw) * partial;
         double viewPitch = mc.player.prevRotationPitch
                 + (mc.player.rotationPitch - mc.player.prevRotationPitch) * partial;
         // 机体右翼相对视角平面的滚转：筋斗/越顶连续，不会在机头垂直时突然翻 180°
-        event.setRoll((float) FlightMath.cameraRollDegrees(state, viewYaw, viewPitch));
+        double roll = FlightMath.cameraRollDegrees(state, viewYaw, viewPitch);
+        if (state.returningFromFreeLook) {
+            // 回正阶段把相机滚转从 0 平滑恢复到机体滚转，避免松手瞬间跳一下
+            roll *= FlightMath.clamp(state.returnTicks / (double) FREE_LOOK_RETURN_TICKS, 0.0D, 1.0D);
+        }
+        event.setRoll((float) roll);
     }
 
     // ===== 非 CUSTOM：普通喷气上升 / 潜行滑翔 =====
@@ -332,7 +341,8 @@ public class ClientFlightHandler {
 
         FlightManager.updateGPhysiology(state, player, FlightConfig.TICK_SECONDS);
         state.bankDeg = FlightMath.bankDegrees(state);
-        state.headingDeg = FlightMath.compassHeadingDegrees(state);
+        state.headingDeg = smoothDisplayHeading(state.headingDeg,
+                FlightMath.velocityHeadingDegrees(state));
 
         if (player.onGround || player.isInWater() || player.isInLava() || player.isRiding()) {
             if (FlightConfig.DEBUG_LOG) {
@@ -354,6 +364,29 @@ public class ClientFlightHandler {
 
     private static boolean isDown(KeyBinding key) {
         return key != null && key.isKeyDown();
+    }
+
+    /**
+     * HUD 航向平滑：直飞时机头/速度的微小偏航修正不应让航向带左右抽动。
+     * 小于 0.10° 的变化保持不动（死区），真正转向时按 0.35 系数平滑跟随。
+     */
+    private static double smoothDisplayHeading(double current, double target) {
+        double d = target - current;
+        while (d > 180.0D) {
+            d -= 360.0D;
+        }
+        while (d < -180.0D) {
+            d += 360.0D;
+        }
+        if (Math.abs(d) < 0.10D) {
+            return current;
+        }
+        double h = current + d * 0.35D;
+        h %= 360.0D;
+        if (h < 0.0D) {
+            h += 360.0D;
+        }
+        return h;
     }
 
     // ===== 自由观察 =====

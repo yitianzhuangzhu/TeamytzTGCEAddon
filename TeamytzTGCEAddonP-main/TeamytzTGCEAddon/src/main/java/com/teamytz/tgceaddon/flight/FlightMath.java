@@ -183,4 +183,21 @@ public final class FlightMath {
         }
         return d;
     }
+
+    /**
+     * 实际飞行轨迹（速度矢量水平分量）的罗盘航向。
+     * 直飞时比机头 forward 航向更稳，避免机头小幅偏航修正让 HUD 航向带抽动。
+     */
+    public static double velocityHeadingDegrees(FlightState s) {
+        Vec3d v = s.velocity;
+        if (v != null && Math.sqrt(v.x * v.x + v.z * v.z) > 0.5D) {
+            double d = Math.toDegrees(Math.atan2(-v.x, v.z)) + 180.0D;
+            d %= 360.0D;
+            if (d < 0.0D) {
+                d += 360.0D;
+            }
+            return d;
+        }
+        return compassHeadingDegrees(s);
+    }
 }
