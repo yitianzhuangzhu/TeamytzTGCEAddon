@@ -46,5 +46,6 @@ public final class FlightConfig {
     public static final double V_GLIDE_EXIT = 20.0D;
 
     // ===== HUD/调试 =====
-    public static final boolean DEBUG_LOG = false;
+    /** 测试期打开飞行日志（阶段切换/退出原因/每秒状态）；稳定后改回 false */
+    public static final boolean DEBUG_LOG = true;
 }

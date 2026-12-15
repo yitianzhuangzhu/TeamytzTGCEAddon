@@ -172,7 +172,8 @@ public final class FlightManager {
     }
 
     public static boolean hasFuel(EntityPlayer player) {
-        return getClientFuelDamage(player) < getFuelMax(player);
+        // 创造模式不消耗燃料（用户要求），燃料空了也能飞
+        return player != null && (player.isCreative() || getClientFuelDamage(player) < getFuelMax(player));
     }
 
     // ===== 温度（供 TemperatureSystem） =====

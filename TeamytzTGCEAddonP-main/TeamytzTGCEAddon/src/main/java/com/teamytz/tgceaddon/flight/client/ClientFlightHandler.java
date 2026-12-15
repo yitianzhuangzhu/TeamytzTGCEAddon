@@ -55,19 +55,32 @@ public class ClientFlightHandler {
         EntityPlayer player = mc.player;
         FlightState state = FlightManager.getOrCreateClientState(player);
         if (state.phase.isCustomFlight()) {
+            if (FlightConfig.DEBUG_LOG) {
+                TGCEAddon.getLogger().info("[Flight] F 退出 CUSTOM phase={}", state.phase);
+            }
             exitCustom(player, state);
             return;
         }
         if (player.onGround || player.capabilities.isFlying || player.isRiding()
                 || player.isInWater() || player.isInLava()) {
+            if (FlightConfig.DEBUG_LOG) {
+                TGCEAddon.getLogger().info("[Flight] F 无法进入: onGround={} flying={} riding={} water={} lava={}",
+                        player.onGround, player.capabilities.isFlying, player.isRiding(),
+                        player.isInWater(), player.isInLava());
+            }
             return;
         }
         if (!FlightManager.hasBackpack(player) || !FlightManager.hasFuel(player)) {
+            if (FlightConfig.DEBUG_LOG) {
+                TGCEAddon.getLogger().info("[Flight] F 无法进入: backpack={} hasFuel={}",
+                        FlightManager.hasBackpack(player), FlightManager.hasFuel(player));
+            }
             return;
         }
         FlightManager.initClientStateForCustom(state, player);
         state.dimension = player.dimension;
-        state.throttle = 0.0D;
+        // 用户要求：进入飞行时默认油门 50%
+        state.throttle = 0.5D;
         state.aimDir = FlightMath.lookVec(player.rotationYaw, player.rotationPitch);
         state.freeLook = false;
         state.returningFromFreeLook = false;
@@ -78,7 +91,9 @@ public class ClientFlightHandler {
         }
         player.fallDistance = 0.0F;
         if (FlightConfig.DEBUG_LOG) {
-            TGCEAddon.getLogger().info("[Flight] CLIENT 进入 CUSTOM");
+            TGCEAddon.getLogger().info("[Flight] CLIENT 进入 CUSTOM：throttle=0.5 onGround={} vel=({},{},{}) pos=({},{},{})",
+                    player.onGround, state.velocity.x, state.velocity.y, state.velocity.z,
+                    player.posX, player.posY, player.posZ);
         }
     }
 
@@ -117,6 +132,11 @@ public class ClientFlightHandler {
             if (!hasPack || player.isDead || player.dimension != state.dimension
                     || player.capabilities.isFlying || player.isRiding()
                     || player.isInWater() || player.isInLava()) {
+                if (FlightConfig.DEBUG_LOG) {
+                    TGCEAddon.getLogger().info("[Flight] 强制退出 CUSTOM: hasPack={} dead={} dim={}/{} flying={} riding={} water={} lava={}",
+                            hasPack, player.isDead, player.dimension, state.dimension,
+                            player.capabilities.isFlying, player.isRiding(), player.isInWater(), player.isInLava());
+                }
                 exitCustom(player, state);
                 // 退出后本 tick 继续走非 CUSTOM 分支（可能按住空格开始喷气上升）
             }
@@ -156,7 +176,7 @@ public class ClientFlightHandler {
         boolean jump = mc.gameSettings.keyBindJump.isKeyDown();
         int fuel = FlightManager.getClientFuelDamage(player);
         int fuelMax = FlightManager.getFuelMax(player);
-        boolean fuelOk = fuel < fuelMax;
+        boolean fuelOk = player.isCreative() || fuel < fuelMax;
         boolean ascend = jump && hasPack && fuelOk && !player.capabilities.isFlying;
 
         if (ascend) {
@@ -189,22 +209,41 @@ public class ClientFlightHandler {
     private void tickCustom(EntityPlayer player, FlightState state, Minecraft mc) {
         if (player.onGround || player.isDead || player.isRiding()
                 || player.isInWater() || player.isInLava() || player.dimension != state.dimension) {
+            if (FlightConfig.DEBUG_LOG) {
+                TGCEAddon.getLogger().info("[Flight] CUSTOM 退出（环境/落地）: onGround={} dead={} riding={} water={} lava={} dim={}/{} pos=({},{},{})",
+                        player.onGround, player.isDead, player.isRiding(), player.isInWater(), player.isInLava(),
+                        player.dimension, state.dimension, player.posX, player.posY, player.posZ);
+            }
             exitCustom(player, state);
             return;
         }
 
         int fuel = FlightManager.getClientFuelDamage(player);
         int fuelMax = FlightManager.getFuelMax(player);
-        if (state.phase == FlightPhase.CUSTOM_POWERED && fuel >= fuelMax) {
-            state.phase = FlightPhase.CUSTOM_GLIDE;
-            state.throttle = 0.0D;
-            state.fuelAccum = 0.0D;
-        } else if (state.phase == FlightPhase.CUSTOM_GLIDE && fuel < fuelMax) {
-            // 滑翔中重新获得燃料（自动/外部补充）→ 允许重新点火
+        if (!player.isCreative()) {
+            if (state.phase == FlightPhase.CUSTOM_POWERED && fuel >= fuelMax) {
+                if (FlightConfig.DEBUG_LOG) {
+                    TGCEAddon.getLogger().info("[Flight] 燃油耗尽 → CUSTOM_GLIDE");
+                }
+                state.phase = FlightPhase.CUSTOM_GLIDE;
+                state.throttle = 0.0D;
+                state.fuelAccum = 0.0D;
+            } else if (state.phase == FlightPhase.CUSTOM_GLIDE && fuel < fuelMax) {
+                // 滑翔中重新获得燃料（自动/外部补充）→ 允许重新点火
+                if (FlightConfig.DEBUG_LOG) {
+                    TGCEAddon.getLogger().info("[Flight] 滑翔中补充燃料 → CUSTOM_POWERED");
+                }
+                state.phase = FlightPhase.CUSTOM_POWERED;
+            }
+        } else if (state.phase == FlightPhase.CUSTOM_GLIDE) {
+            // 创造模式不耗油，不应停在滑翔
             state.phase = FlightPhase.CUSTOM_POWERED;
         }
         if (state.phase == FlightPhase.CUSTOM_GLIDE
                 && state.velocity.lengthVector() < FlightConfig.V_GLIDE_EXIT) {
+            if (FlightConfig.DEBUG_LOG) {
+                TGCEAddon.getLogger().info("[Flight] 滑翔速度过低（{} m/s）→ 退出 CUSTOM", state.velocity.lengthVector());
+            }
             exitCustom(player, state);
             return;
         }
@@ -233,14 +272,20 @@ public class ClientFlightHandler {
         FlightManager.updateGPhysiology(state, player, FlightConfig.TICK_SECONDS);
 
         if (player.onGround || player.isInWater() || player.isInLava() || player.isRiding()) {
+            if (FlightConfig.DEBUG_LOG) {
+                TGCEAddon.getLogger().info("[Flight] CUSTOM 退出（物理后触地/液体）: onGround={} water={} lava={} riding={} pos=({},{},{})",
+                        player.onGround, player.isInWater(), player.isInLava(), player.isRiding(),
+                        player.posX, player.posY, player.posZ);
+            }
             exitCustom(player, state);
             return;
         }
-        if (FlightConfig.DEBUG_LOG && !loggedOnce) {
-            loggedOnce = true;
-            TGCEAddon.getLogger().info("[Flight] CLIENT CUSTOM phase={} throttle={} speed={} G={}",
+        if (FlightConfig.DEBUG_LOG && player.ticksExisted % 20 == 0) {
+            TGCEAddon.getLogger().info("[Flight] CUSTOM phase={} throttle={} speed={} G={} pos=({},{},{}) onGround={}",
                     state.phase, String.format("%.2f", state.throttle),
-                    String.format("%.1f", state.velocity.lengthVector()), String.format("%.2f", state.lastGz));
+                    String.format("%.1f", state.velocity.lengthVector()), String.format("%.2f", state.lastGz),
+                    String.format("%.1f", player.posX), String.format("%.1f", player.posY),
+                    String.format("%.1f", player.posZ), player.onGround);
         }
     }
 

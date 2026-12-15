@@ -64,32 +64,34 @@ public final class ServerFlightHandler {
 
         // 燃料消耗（服务端权威）
         int before = back.getItemDamage();
-        double need = 0.0D;
-        if (s.phase == FlightPhase.CUSTOM_POWERED) {
-            need = FlightMath.clamp(s.throttle, 0.0D, 1.0D) * FlightConfig.FULL_THROTTLE_FUEL_PER_TICK;
-        } else if (s.phase == FlightPhase.JETPACK_ASCENT) {
-            need = FlightConfig.ASCENT_FUEL_PER_TICK;
-        }
-        if (need > 0.0D && before < back.getMaxDamage()) {
-            s.fuelAccum += need;
-            while (s.fuelAccum >= 1.0D && back.getItemDamage() < back.getMaxDamage()) {
-                s.fuelAccum -= 1.0D;
-                back.damageItem(1, player);
+        if (!player.isCreative()) {
+            double need = 0.0D;
+            if (s.phase == FlightPhase.CUSTOM_POWERED) {
+                need = FlightMath.clamp(s.throttle, 0.0D, 1.0D) * FlightConfig.FULL_THROTTLE_FUEL_PER_TICK;
+            } else if (s.phase == FlightPhase.JETPACK_ASCENT) {
+                need = FlightConfig.ASCENT_FUEL_PER_TICK;
             }
-        }
-        // 动力飞行中不自动装填：燃油耗尽必须先进入滑翔（docs/13 v5）；
-        // 进入滑翔后允许燃料罐自动装填/外部补充，客户端检测到燃料恢复会自动重新点火。
-        if (back.getItemDamage() >= back.getMaxDamage()
-                && (s.phase == FlightPhase.OFF || s.phase == FlightPhase.JETPACK_ASCENT
-                || s.phase == FlightPhase.CUSTOM_GLIDE)) {
-            ItemElytraJetpack.tryReloadFuel(back, player);
-            if (back.getItemDamage() < back.getMaxDamage()) {
-                s.fuelAccum = 0.0D;
+            if (need > 0.0D && before < back.getMaxDamage()) {
+                s.fuelAccum += need;
+                while (s.fuelAccum >= 1.0D && back.getItemDamage() < back.getMaxDamage()) {
+                    s.fuelAccum -= 1.0D;
+                    back.damageItem(1, player);
+                }
+            }
+            // 动力飞行中不自动装填：燃油耗尽必须先进入滑翔（docs/13 v5）；
+            // 进入滑翔后允许燃料罐自动装填/外部补充，客户端检测到燃料恢复会自动重新点火。
+            if (back.getItemDamage() >= back.getMaxDamage()
+                    && (s.phase == FlightPhase.OFF || s.phase == FlightPhase.JETPACK_ASCENT
+                    || s.phase == FlightPhase.CUSTOM_GLIDE)) {
+                ItemElytraJetpack.tryReloadFuel(back, player);
+                if (back.getItemDamage() < back.getMaxDamage()) {
+                    s.fuelAccum = 0.0D;
+                }
             }
         }
         int after = back.getItemDamage();
         maybeSendFuel(player, s, after);
-        if (after != before && FlightConfig.DEBUG_LOG) {
+        if (FlightConfig.DEBUG_LOG && after != before && after % 250 == 0) {
             TGCEAddon.getLogger().info("[Flight] 燃料 {} -> {} phase={} throttle={}",
                     before, after, s.phase, String.format("%.2f", s.throttle));
         }
