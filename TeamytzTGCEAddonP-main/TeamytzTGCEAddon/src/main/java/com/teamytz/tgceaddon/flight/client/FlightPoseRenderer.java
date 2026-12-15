@@ -5,8 +5,6 @@ import com.teamytz.tgceaddon.flight.FlightManager;
 import com.teamytz.tgceaddon.flight.FlightState;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -36,25 +34,13 @@ public final class FlightPoseRenderer {
             return false;
         }
 
-        // 与 RenderLivingBase.applyRotations 相同的朝向旋转
-        GlStateManager.rotate(180.0F - rotationYaw, 0.0F, 1.0F, 0.0F);
-
-        // 原版 RenderPlayer 鞘翅分支：稳定后（ticksElytraFlying>=10）整体转 -90°-俯仰
-        float f = 100.0F + partialTicks;
-        float f1 = MathHelper.clamp(f * f / 100.0F, 0.0F, 1.0F);
-        GlStateManager.rotate(f1 * (-90.0F - player.rotationPitch), 1.0F, 0.0F, 0.0F);
-
-        // 让机身朝向与运动方向/视线对齐（原版同款）
-        Vec3d look = player.getLook(partialTicks);
-        double d0 = player.motionX * player.motionX + player.motionZ * player.motionZ;
-        double d1 = look.x * look.x + look.z * look.z;
-        if (d0 > 0.0D && d1 > 0.0D) {
-            double d2 = (player.motionX * look.x + player.motionZ * look.z)
-                    / (Math.sqrt(d0) * Math.sqrt(d1));
-            double d3 = player.motionX * look.z - player.motionZ * look.x;
-            GlStateManager.rotate((float) (Math.signum(d3) * Math.acos(MathHelper.clamp(d2, -1.0D, 1.0D)))
-                    * 180.0F / 3.1415927F, 0.0F, 1.0F, 0.0F);
-        }
+        // 1.05.1 修复"原地转圈"：不再跟随原版 RenderPlayer 的 motion/look 夹角额外 Y 旋转
+        //（飞行中 renderYawOffset 与速度/视线容易周期错位，导致模型绕中心自转）。
+        // 直接使用视角 yaw/pitch（鼠标指向=飞行方向）做插值，模型稳定朝飞行方向横向俯卧。
+        float yaw = player.prevRotationYaw + (player.rotationYaw - player.prevRotationYaw) * partialTicks;
+        float pitch = player.prevRotationPitch + (player.rotationPitch - player.prevRotationPitch) * partialTicks;
+        GlStateManager.rotate(180.0F - yaw, 0.0F, 1.0F, 0.0F);
+        GlStateManager.rotate(-90.0F - pitch, 1.0F, 0.0F, 0.0F);
         return true;
     }
 }
