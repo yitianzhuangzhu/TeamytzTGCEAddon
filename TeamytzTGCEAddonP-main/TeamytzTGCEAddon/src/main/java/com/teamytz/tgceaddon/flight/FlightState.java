@@ -35,6 +35,8 @@ public final class FlightState {
     public double gPosDepth;
     public double gNegDepth;
     public boolean controlLocked;
+    /** 目标俯视超过 60° 后进入的倒飞正 G 模式（滞回） */
+    public boolean invertedMode;
     /** 物理层最近一次算出的法向载荷（G） */
     public double lastGz = 1.0D;
 
@@ -82,6 +84,7 @@ public final class FlightState {
         gPosDepth = 0.0D;
         gNegDepth = 0.0D;
         controlLocked = false;
+        invertedMode = false;
         lastGz = 1.0D;
         fuelAccum = 0.0D;
         prevBankDeg = 0.0D;

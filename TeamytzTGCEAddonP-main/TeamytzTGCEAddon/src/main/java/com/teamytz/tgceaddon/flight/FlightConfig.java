@@ -45,6 +45,16 @@ public final class FlightConfig {
     /** 滑翔速度低于它退出飞行回走路（m/s） */
     public static final double V_GLIDE_EXIT = 20.0D;
 
+    // ===== 1.06.3 飞控：方向舵优先 / 倒飞正 G =====
+    /** 水平瞄准误差在此角度内：只用方向舵偏航，不滚转 */
+    public static final double YAW_RUDDER_THRESHOLD_DEG = 20.0D;
+    /** 方向舵朝向目标的增益（eYaw 弧度 → 方向舵量） */
+    public static double YAW_RUDDER_GAIN = 8.0D;
+    /** 目标向下（俯视）超过此角度：进入倒飞正 G 模式 */
+    public static final double INVERTED_DOWN_ENTER_DEG = 60.0D;
+    /** 倒飞模式下目标回到此角度以上：退出倒飞模式（滞回） */
+    public static final double INVERTED_DOWN_EXIT_DEG = 50.0D;
+
     // ===== HUD/调试 =====
     /** 测试期打开飞行日志（阶段切换/退出原因/每秒状态）；稳定后改回 false */
     public static final boolean DEBUG_LOG = true;

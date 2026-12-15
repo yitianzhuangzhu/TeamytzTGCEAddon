@@ -3,7 +3,16 @@ package com.teamytz.tgceaddon.flight;
 import net.minecraft.util.math.Vec3d;
 
 /**
- * 飞行控制程序（FBW）：鼠标指向 → 路径误差 → 升力矢量/法向加速度 → 舵面；WASD 手动杆覆盖。
+ * 飞行控制程序（FBW，1.06.3 改进版）：
+ *
+ * <p>不再把所有 3D 误差统一变成“升力矢量倾斜、先滚再拉”。改成：</p>
+ * <ul>
+ *   <li><b>水平瞄准误差 ≤ 20°</b>：只用方向舵偏航（垂直尾翼工作），机翼保持水平，不滚转；</li>
+ *   <li><b>水平瞄准误差 &gt; 20°</b>：超出 20° 的部分才逐步转为坡度（bank-to-turn），无最大坡度限制；</li>
+ *   <li><b>垂直瞄准误差</b>：独立走升降舵/迎角通道；下压 ≤ 60° 允许负 G 推杆；
+ *       目标俯视超过 60° 时进入倒飞正 G（滚成倒飞后拉正 G）；</li>
+ *   <li>鼠标视角仍是原始输入（不做灵敏度/平滑修改），由这里整形为舵面指令；WASD 手动杆仍可覆盖。</li>
+ * </ul>
  */
 public final class FlightController {
 
@@ -29,62 +38,132 @@ public final class FlightController {
         Vec3d v = s.velocity;
         double V = v.lengthVector();
         Vec3d vhat = V > 1.0E-4D ? v.scale(1.0D / V) : s.forward;
+        if (vhat.lengthVector() < 1.0E-6D) {
+            vhat = s.forward;
+        }
+        vhat = vhat.normalize();
 
-        // 失控：玩家不进行任何操作 → 参考方向 = 当前飞行/速度方向，不主动机动
+        // 失控：玩家不进行任何操作 → 参考方向 = 当前速度方向，不主动机动
         Vec3d aim = locked ? vhat : s.aimDir;
         if (aim.lengthVector() < 1.0E-6D) {
             aim = s.forward;
         }
         aim = aim.normalize();
 
-        double e = Math.acos(FlightMath.clamp(vhat.dotProduct(aim), -1.0D, 1.0D));
-        Vec3d nCmd = aim.subtract(vhat.scale(vhat.dotProduct(aim)));
-        boolean aligned = false;
-        if (nCmd.lengthVector() < 1.0E-3D) {
-            // 指向一致：把升力矢量朝“世界向上在垂直 V̂ 平面的投影”改平
-            nCmd = FlightMath.WORLD_UP.subtract(vhat.scale(vhat.dotProduct(FlightMath.WORLD_UP)));
-            if (nCmd.lengthVector() < 1.0E-3D) {
-                nCmd = s.up;
-            }
-            aligned = true;
+        // ===== 1. 分解瞄准误差：水平（航向）与垂直（俯仰）=====
+        double elevAim = Math.asin(FlightMath.clamp(aim.y, -1.0D, 1.0D));
+        double elevV = Math.asin(FlightMath.clamp(vhat.y, -1.0D, 1.0D));
+        double ePitch = elevAim - elevV; // 正 = 目标在速度方向上方
+        double aimElevDeg = Math.toDegrees(elevAim);
+
+        double eYaw = 0.0D;
+        double vHoriz = Math.sqrt(vhat.x * vhat.x + vhat.z * vhat.z);
+        double aHoriz = Math.sqrt(aim.x * aim.x + aim.z * aim.z);
+        if (vHoriz > 0.08D && aHoriz > 0.08D) {
+            double yawV = Math.atan2(-vhat.x, vhat.z);
+            double yawA = Math.atan2(-aim.x, aim.z);
+            eYaw = wrapRadians(yawA - yawV);
         }
-        nCmd = nCmd.normalize();
 
-        double manualPitch = locked ? 0.0D : in.manualPitch;
-        double manualRoll = locked ? 0.0D : in.manualRoll;
+        // 倒飞正 G 模式（滞回）：目标俯视超过 60° 且确实需要向下转
+        if (locked) {
+            s.invertedMode = false;
+        } else if (!s.invertedMode
+                && aimElevDeg < -FlightConfig.INVERTED_DOWN_ENTER_DEG
+                && Math.toDegrees(ePitch) < -2.0D) {
+            s.invertedMode = true;
+        } else if (s.invertedMode && aimElevDeg > -FlightConfig.INVERTED_DOWN_EXIT_DEG) {
+            s.invertedMode = false;
+        }
 
-        // 当前升力方向（滚转通道以它作为“机翼朝上”）
+        // 水平右方向（垂直于速度的水平方向；竖直播时用机体右翼）
+        Vec3d rightDir = vhat.crossProduct(FlightMath.WORLD_UP);
+        if (rightDir.lengthVector() < 1.0E-3D) {
+            rightDir = s.right.subtract(vhat.scale(s.right.dotProduct(vhat)));
+            if (rightDir.lengthVector() < 1.0E-5D) {
+                rightDir = new Vec3d(1.0D, 0.0D, 0.0D);
+            }
+        }
+        rightDir = rightDir.normalize();
+
+        // 垂直于速度的“上”方向（竖直播/垂直俯冲时退化到机体上方向）
+        Vec3d upPerpRaw = FlightMath.WORLD_UP.subtract(vhat.scale(vhat.dotProduct(FlightMath.WORLD_UP)));
+        Vec3d upPerp;
+        if (upPerpRaw.lengthVector() > 1.0E-3D) {
+            upPerp = upPerpRaw.normalize();
+        } else {
+            upPerp = s.up.subtract(vhat.scale(s.up.dotProduct(vhat)));
+            if (upPerp.lengthVector() < 1.0E-5D) {
+                upPerp = s.forward.subtract(vhat.scale(s.forward.dotProduct(vhat)));
+            }
+            if (upPerp.lengthVector() < 1.0E-5D) {
+                upPerp = new Vec3d(0.0D, 1.0D, 0.0D);
+            }
+            upPerp = upPerp.normalize();
+        }
+
+        // ===== 2. 控制分配 =====
+        // 水平：≤20° 只给方向舵；>20° 超出部分才转成坡度（bank-to-turn），不限制最大坡度
+        double absYaw = Math.abs(eYaw);
+        double yawThresholdRad = Math.toRadians(FlightConfig.YAW_RUDDER_THRESHOLD_DEG);
+        double yawForBank = Math.signum(eYaw) * Math.max(0.0D, absYaw - yawThresholdRad);
+        double aSide = p.kPath * V * satSin(yawForBank);
+
+        // 垂直：独立走升降舵/迎角通道
+        double aVert = p.kPath * V * satSin(ePitch);
+
+        // 所需比力（升力相关加速度）：
+        //   - 抵消重力在垂直速度方向的分量（保持航迹）
+        //   - 加上转向所需的法向加速度（水平/垂直）
+        Vec3d gravityVec = FlightMath.WORLD_UP.scale(FlightConfig.G0)
+                .subtract(vhat.scale(vhat.dotProduct(FlightMath.WORLD_UP) * FlightConfig.G0));
+        Vec3d aVec = gravityVec.add(upPerp.scale(aVert)).add(rightDir.scale(aSide));
+        double aMag = aVec.lengthVector();
+        aMag = FlightMath.clamp(aMag, 0.0D, 30.0D * FlightConfig.G0);
+
+        // 升力目标方向 + 升力符号：
+        //  - 正常模式：需要向下加速（aVec 在 upPerp 上为负）→ 反转升力方向，用负 G 推杆（不滚 180°）；
+        //  - 倒飞正 G 模式：保持正升力，直接把升力矢量滚到 aVec 方向（目标俯视 >60°）。
+        Vec3d liftCmd;
+        double liftSign = 1.0D;
+        if (aMag < 1.0E-4D) {
+            liftCmd = upPerp;
+        } else {
+            Vec3d target = aVec;
+            if (!s.invertedMode) {
+                double upComp = aVec.dotProduct(upPerp);
+                if (upComp < -0.02D) {
+                    target = aVec.scale(-1.0D);
+                    liftSign = -1.0D;
+                }
+            }
+            liftCmd = target.lengthVector() > 1.0E-5D ? target.normalize() : upPerp;
+        }
+
+        // 当前升力方向
         Vec3d liftDir = s.right.crossProduct(vhat);
         if (liftDir.lengthVector() < 1.0E-5D) {
             liftDir = s.up;
         }
         liftDir = liftDir.normalize();
-
-        // 外环：3D 法向加速度指令 = 路径转向项 + 重力垂直分量补偿
-        //   -g_perp = g0 * (worldUp - (worldUp·vhat) vhat)（保持路径时不掉高）
-        double aTurn = p.kPath * V * Math.sin(e);
-        Vec3d upPerp = FlightMath.WORLD_UP.subtract(vhat.scale(FlightMath.WORLD_UP.dotProduct(vhat)));
-        Vec3d aVec = nCmd.scale(aTurn).add(upPerp.scale(FlightConfig.G0));
-        double aMag = aVec.lengthVector();
-        aMag = FlightMath.clamp(aMag, 0.0D, 30.0D * FlightConfig.G0);
-        Vec3d liftTarget = aMag > 1.0E-4D ? aVec.scale(1.0D / aMag) : s.up;
-        // 滚转目标：朝所需升力方向倾斜机翼（给水平转弯提供升力分量）；
-        // 需要向下加速度（liftTarget.y<0）时用负升力推杆，而不是滚转 180°；
-        // 指向一致/倒飞时 liftTarget 指向世界向上，会自然滚转改平。
-        Vec3d liftCmd = liftTarget;
-        double liftSign = 1.0D;
-        if (liftTarget.y < -0.02D) {
-            liftCmd = liftTarget.scale(-1.0D);
-            liftSign = -1.0D;
-        }
         double rollErr = Math.atan2(vhat.dotProduct(liftDir.crossProduct(liftCmd)),
                 liftDir.dotProduct(liftCmd));
+        // 倒飞正 G：先滚到升力方向对准目标再拉杆（升力方向还朝上时不拉，避免先拉反方向）
+        double pullScale = 1.0D;
+        if (s.invertedMode) {
+            pullScale = FlightMath.clamp(liftDir.dotProduct(liftCmd), 0.0D, 1.0D);
+        }
 
+        double manualPitch = locked ? 0.0D : in.manualPitch;
+        double manualRoll = locked ? 0.0D : in.manualRoll;
+
+        // ===== 3. 舵面指令 =====
         double aileronCmd;
         if (Math.abs(manualRoll) > 0.05D) {
             aileronCmd = FlightMath.clamp(manualRoll, -1.0D, 1.0D);
         } else {
-            aileronCmd = FlightMath.clamp(p.kRoll * rollErr - p.kRollDamp * s.rollRate, -1.0D, 1.0D);
+            aileronCmd = FlightMath.clamp(p.kRoll * rollErr - p.kRollDamp * s.rollRate,
+                    -1.0D, 1.0D);
         }
 
         double elevatorCmd;
@@ -92,12 +171,12 @@ public final class FlightController {
             elevatorCmd = FlightMath.clamp(manualPitch, -1.0D, 1.0D);
         } else {
             double qbar = 0.5D * p.rho * V * V;
-            double clReq = qbar > 0.01D ? (p.mass * aMag * liftSign) / (qbar * p.wingArea) : 0.0D;
+            double clReq = qbar > 0.01D
+                    ? (p.mass * aMag * pullScale * liftSign) / (qbar * p.wingArea) : 0.0D;
             clReq = FlightMath.clamp(clReq, -p.clMax, p.clMax);
             double alphaReq = (clReq - p.cl0) / p.clAlpha;
             Vec3d down = s.up.scale(-1.0D);
             double alpha = Math.atan2(v.dotProduct(down), v.dotProduct(s.forward));
-            // 静态配平前馈：维持给定迎角所需的升降舵偏角（抵消 Cmα·α 的恢复力矩）
             double alphaTrim = p.cm0 == 0.0D ? 0.0D : -p.cm0 / Math.abs(p.cmAlpha);
             double deltaTrim = (alphaReq + alphaTrim) * Math.abs(p.cmAlpha)
                     / Math.max(0.05D, Math.abs(p.cmDeltaE));
@@ -106,9 +185,16 @@ public final class FlightController {
                     -1.0D, 1.0D);
         }
 
-        double beta = V > 1.0E-4D ? Math.asin(FlightMath.clamp(v.dotProduct(s.right) / V, -1.0D, 1.0D)) : 0.0D;
-        // 自动协调转弯（方向舵）：消除侧滑 + 阻尼
-        double rudderCmd = FlightMath.clamp(-p.kBeta * beta - p.kYawRateDamp * s.yawRate, -1.0D, 1.0D);
+        // 方向舵：小误差直接朝目标航向偏航（垂直尾翼工作）；大误差时保留阈值的偏航辅助，
+        // 同时用侧滑/偏航阻尼做协调。注意 beta 符号：+kBeta*beta 才是顺着气流把机头带回来。
+        double beta = V > 1.0E-4D
+                ? Math.asin(FlightMath.clamp(v.dotProduct(s.right) / V, -1.0D, 1.0D)) : 0.0D;
+        double yawRudderErr = absYaw <= yawThresholdRad ? eYaw : Math.signum(eYaw) * yawThresholdRad;
+        // 直接偏航指令 + 侧滑/偏航率阻尼（低舵权物理下不会振荡；20Hz 下比高增益速率环稳定）
+        double yawAimCmd = FlightMath.clamp(FlightConfig.YAW_RUDDER_GAIN * yawRudderErr,
+                -1.0D, 1.0D);
+        double rudderCmd = FlightMath.clamp(
+                yawAimCmd + p.kBeta * beta - p.kYawRateDamp * s.yawRate, -1.0D, 1.0D);
 
         // 作动器（速率限制，满行程时间 actuatorFullTime）
         double maxDelta = dt / Math.max(0.01D, p.actuatorFullTime);
@@ -125,5 +211,22 @@ public final class FlightController {
             d = -maxDelta;
         }
         return from + d;
+    }
+
+    /** 把角度归一化到 (-π, π] */
+    private static double wrapRadians(double a) {
+        double r = a % (Math.PI * 2.0D);
+        if (r <= -Math.PI) {
+            r += Math.PI * 2.0D;
+        } else if (r > Math.PI) {
+            r -= Math.PI * 2.0D;
+        }
+        return r;
+    }
+
+    /** sign(a)*sin(min(|a|, 90°))：小角用 sin，大角（含 180°）饱和为 ±1，不会在 180° 掉成 0 */
+    private static double satSin(double a) {
+        double s = Math.signum(a);
+        return s * Math.sin(Math.min(Math.abs(a), Math.PI * 0.5D));
     }
 }

@@ -281,6 +281,7 @@ public final class FlightManager {
         s.gPosDepth = 0.0D;
         s.gNegDepth = 0.0D;
         s.controlLocked = false;
+        s.invertedMode = false;
         s.lastGz = 1.0D;
         s.prevBankDeg = 0.0D;
         s.bankDeg = 0.0D;
@@ -314,6 +315,7 @@ public final class FlightManager {
             s.gPosDepth = 0.0D;
             s.gNegDepth = 0.0D;
             s.controlLocked = false;
+            s.invertedMode = false;
             s.gliding = false;
             s.lastGz = 1.0D;
             s.fuelAccum = 0.0D;

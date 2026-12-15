@@ -122,14 +122,14 @@ public final class FlightProfile {
             3000.0D,  // max thrust N
             1.225D,   // rho
             0.08D, 4.5D, 2.0D,       // cl0, clAlpha, clMax (no stall)
-            0.05D, 0.045D, 0.6D,     // cd0, kInduced, cyBeta
-            10.0D, 16.0D, 12.0D,     // inertia roll/pitch/yaw
+            0.05D, 0.045D, 3.0D,     // cd0, kInduced, cyBeta（加大垂直尾翼/侧向力，小角度方向舵修正更跟手）
+            10.0D, 16.0D, 25.0D,     // inertia roll/pitch/yaw
             0.06D, -1.2D,            // clDeltaA, clP（滚转：降低权限+加大气动阻尼，消除释放后的左右晃动）
             0.0D, -1.2D, 0.5D, -20.0D, // cm0, cmAlpha, cmDeltaE, cmQ
-            0.8D, 0.15D, -1.0D,      // cnBeta, cnDeltaR, cnR
+            0.8D, 0.08D, -4.0D,      // cnBeta, cnDeltaR, cnR（低舵权+强偏航阻尼，避免20Hz振荡）
             1.5D, 3.0D, 0.2D,        // kPath, kRoll, kRollDamp
             1.2D, 0.2D,              // kAlpha, kPitchRateDamp
-            1.5D, 0.4D,              // kBeta, kYawRateDamp
+            0.2D, 0.8D,              // kBeta, kYawRateDamp
             300.0D, 0.10D,           // max roll rate deg/s, actuator full time s
             80.0D                    // vMaxTarget m/s
     );
