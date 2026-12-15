@@ -38,6 +38,8 @@ import techguns.client.audio.TGSoundCategory;
 public class ClientFlightHandler {
 
     private static final int FREE_LOOK_RETURN_TICKS = 6;
+    /** 喷气音效音量（1.08.1：0.75 → 1.2，和普通喷气上升同一响度档位） */
+    private static final float JETPACK_SOUND_VOLUME = 1.2F;
 
     private FlightPhase lastSentPhase;
     private boolean lastSentGliding;
@@ -218,16 +220,19 @@ public class ClientFlightHandler {
         if (thrusting) {
             if (!jetpackSoundActive) {
                 playFlightSound(mc, player, TGSounds.JETPACK_START, 1.0F, false, false);
-                TGSound loop = new TGSound(TGSounds.JETPACK_LOOP, player, 0.75F, 1.0F,
+                TGSound loop = new TGSound(TGSounds.JETPACK_LOOP, player, JETPACK_SOUND_VOLUME, 1.0F,
                         true, true, false, TGSoundCategory.PLAYER_EFFECT);
                 mc.getSoundHandler().playSound(loop);
                 jetpackLoopSound = loop;
                 jetpackSoundActive = true;
             }
             if (jetpackLoopSound != null) {
-                float throttle = state.phase == FlightPhase.CUSTOM_POWERED
-                        ? (float) state.throttle : 1.0F;
-                jetpackLoopSound.setPitch(0.75F + 0.45F * throttle);
+                // 普通上升用 1.0 的基准音高；CUSTOM 随油门从 0.9 平滑升到 1.2
+                if (state.phase == FlightPhase.CUSTOM_POWERED) {
+                    jetpackLoopSound.setPitch(0.9F + 0.3F * (float) state.throttle);
+                } else {
+                    jetpackLoopSound.setPitch(1.0F);
+                }
             }
         } else if (jetpackSoundActive) {
             if (jetpackLoopSound != null) {
@@ -241,7 +246,7 @@ public class ClientFlightHandler {
 
     private static void playFlightSound(Minecraft mc, EntityPlayer player, SoundEvent event,
                                         float pitch, boolean repeat, boolean moving) {
-        TGSound sound = new TGSound(event, player, 0.75F, pitch, repeat, moving, false,
+        TGSound sound = new TGSound(event, player, JETPACK_SOUND_VOLUME, pitch, repeat, moving, false,
                 TGSoundCategory.PLAYER_EFFECT);
         mc.getSoundHandler().playSound(sound);
     }

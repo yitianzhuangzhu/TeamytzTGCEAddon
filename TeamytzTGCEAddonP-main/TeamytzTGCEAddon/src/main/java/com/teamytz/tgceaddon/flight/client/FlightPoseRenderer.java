@@ -46,6 +46,10 @@ public final class FlightPoseRenderer {
         dir = dir.normalize();
         float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
         float pitch = (float) Math.toDegrees(-Math.asin(FlightMath.clamp(dir.y, -1.0D, 1.0D)));
+        // 1.08.1：把机体滚转（bank，右滚为正）绕飞行前向轴应用到第三人称模型。
+        // 先叠加绕世界前向轴的 roll，再套原有 yaw/pitch 俯卧姿态，模型做横滚/盘旋时不再看着像平飞。
+        double bank = s.prevBankDeg + (s.bankDeg - s.prevBankDeg) * partialTicks;
+        GlStateManager.rotate((float) bank, (float) dir.x, (float) dir.y, (float) dir.z);
         GlStateManager.rotate(180.0F - yaw, 0.0F, 1.0F, 0.0F);
         GlStateManager.rotate(-90.0F - pitch, 1.0F, 0.0F, 0.0F);
         return true;
