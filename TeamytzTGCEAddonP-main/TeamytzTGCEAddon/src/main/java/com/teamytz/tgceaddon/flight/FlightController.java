@@ -50,32 +50,7 @@ public final class FlightController {
         }
         aim = aim.normalize();
 
-        // ===== 1. 分解瞄准误差：水平（航向）与垂直（俯仰）=====
-        double elevAim = Math.asin(FlightMath.clamp(aim.y, -1.0D, 1.0D));
-        double elevV = Math.asin(FlightMath.clamp(vhat.y, -1.0D, 1.0D));
-        double ePitch = elevAim - elevV; // 正 = 目标在速度方向上方
-        double aimElevDeg = Math.toDegrees(elevAim);
-
-        double eYaw = 0.0D;
-        double vHoriz = Math.sqrt(vhat.x * vhat.x + vhat.z * vhat.z);
-        double aHoriz = Math.sqrt(aim.x * aim.x + aim.z * aim.z);
-        if (vHoriz > 0.08D && aHoriz > 0.08D) {
-            double yawV = Math.atan2(-vhat.x, vhat.z);
-            double yawA = Math.atan2(-aim.x, aim.z);
-            eYaw = wrapRadians(yawA - yawV);
-        }
-
-        // 倒飞正 G 模式（滞回）：目标俯视超过 60° 且确实需要向下转
-        if (locked) {
-            s.invertedMode = false;
-        } else if (!s.invertedMode
-                && aimElevDeg < -FlightConfig.INVERTED_DOWN_ENTER_DEG
-                && Math.toDegrees(ePitch) < -2.0D) {
-            s.invertedMode = true;
-        } else if (s.invertedMode && aimElevDeg > -FlightConfig.INVERTED_DOWN_EXIT_DEG) {
-            s.invertedMode = false;
-        }
-
+        // ===== 1. 分解瞄准误差：任意 3D 目标方向（支持越过天顶/整圈筋斗）=====
         // 水平右方向（垂直于速度的水平方向；竖直播时用机体右翼）
         Vec3d rightDir = vhat.crossProduct(FlightMath.WORLD_UP);
         if (rightDir.lengthVector() < 1.0E-3D) {
@@ -102,15 +77,46 @@ public final class FlightController {
             upPerp = upPerp.normalize();
         }
 
+        double aimElevDeg = Math.toDegrees(Math.asin(FlightMath.clamp(aim.y, -1.0D, 1.0D)));
+        double dotVA = FlightMath.clamp(vhat.dotProduct(aim), -1.0D, 1.0D);
+        double totalErr = Math.acos(dotVA);
+        Vec3d errAxis = vhat.crossProduct(aim);
+        double pitchComp = 0.0D;
+        double sideComp = 0.0D;
+        if (errAxis.lengthVector() > 1.0E-4D) {
+            errAxis = errAxis.normalize();
+            // 绕右翼轴转 = 俯仰（正=上仰）；绕 upPerp 轴反向 = 偏航（正=右转）
+            pitchComp = errAxis.dotProduct(rightDir);
+            sideComp = -errAxis.dotProduct(upPerp);
+        } else if (totalErr > 1.0E-3D) {
+            // 目标恰好正后方（180°）时旋转轴退化：默认向右转过去
+            sideComp = 1.0D;
+        }
+        // 用旋转轴分量分配转向角：目标在头顶后方时 pitchComp 不再受 asin 折叠影响，
+        // verticalAngle 可以 >90°，飞控会继续拉杆完成越顶/筋斗，而不是误判成 180° 掉头。
+        double verticalAngle = totalErr * pitchComp;
+        double lateralAngle = totalErr * sideComp;
+
+        // 倒飞正 G 模式（滞回）：目标俯视超过 60° 且确实需要向下转
+        if (locked) {
+            s.invertedMode = false;
+        } else if (!s.invertedMode
+                && aimElevDeg < -FlightConfig.INVERTED_DOWN_ENTER_DEG
+                && Math.toDegrees(verticalAngle) < -2.0D) {
+            s.invertedMode = true;
+        } else if (s.invertedMode && aimElevDeg > -FlightConfig.INVERTED_DOWN_EXIT_DEG) {
+            s.invertedMode = false;
+        }
+
         // ===== 2. 控制分配 =====
         // 水平：≤20° 只给方向舵；>20° 超出部分才转成坡度（bank-to-turn），不限制最大坡度
-        double absYaw = Math.abs(eYaw);
+        double absYaw = Math.abs(lateralAngle);
         double yawThresholdRad = Math.toRadians(FlightConfig.YAW_RUDDER_THRESHOLD_DEG);
-        double yawForBank = Math.signum(eYaw) * Math.max(0.0D, absYaw - yawThresholdRad);
+        double yawForBank = Math.signum(lateralAngle) * Math.max(0.0D, absYaw - yawThresholdRad);
         double aSide = p.kPath * V * satSin(yawForBank);
 
         // 垂直：独立走升降舵/迎角通道
-        double aVert = p.kPath * V * satSin(ePitch);
+        double aVert = p.kPath * V * satSin(verticalAngle);
 
         // 所需比力（升力相关加速度）：
         //   - 抵消重力在垂直速度方向的分量（保持航迹）
@@ -156,11 +162,18 @@ public final class FlightController {
 
         double manualPitch = locked ? 0.0D : in.manualPitch;
         double manualRoll = locked ? 0.0D : in.manualRoll;
+        // 手动拉杆/推杆（S/W）做筋斗或俯冲时，横滚只做机翼改平，不跟鼠标指向走，
+        // 否则压杆转一圈的过程中飞控会按旧瞄准方向把飞机滚偏。
+        boolean manualPitchOnly = Math.abs(manualPitch) > 0.05D && Math.abs(manualRoll) <= 0.05D;
 
         // ===== 3. 舵面指令 =====
         double aileronCmd;
         if (Math.abs(manualRoll) > 0.05D) {
             aileronCmd = FlightMath.clamp(manualRoll, -1.0D, 1.0D);
+        } else if (manualPitchOnly) {
+            // 纯手动拉杆做筋斗时不要用世界“上”自动改平：越顶后世界向上投影会翻转，
+            // 会把飞机在筋斗顶部滚 180°。这里只做滚转阻尼，保持当前机翼水平。
+            aileronCmd = FlightMath.clamp(-p.kRollDamp * s.rollRate, -1.0D, 1.0D);
         } else {
             aileronCmd = FlightMath.clamp(p.kRoll * rollErr - p.kRollDamp * s.rollRate,
                     -1.0D, 1.0D);
@@ -189,7 +202,8 @@ public final class FlightController {
         // 同时用侧滑/偏航阻尼做协调。注意 beta 符号：+kBeta*beta 才是顺着气流把机头带回来。
         double beta = V > 1.0E-4D
                 ? Math.asin(FlightMath.clamp(v.dotProduct(s.right) / V, -1.0D, 1.0D)) : 0.0D;
-        double yawRudderErr = absYaw <= yawThresholdRad ? eYaw : Math.signum(eYaw) * yawThresholdRad;
+        double yawRudderErr = manualPitchOnly ? 0.0D : (absYaw <= yawThresholdRad
+                ? lateralAngle : Math.signum(lateralAngle) * yawThresholdRad);
         // 直接偏航指令 + 侧滑/偏航率阻尼（低舵权物理下不会振荡；20Hz 下比高增益速率环稳定）
         double yawAimCmd = FlightMath.clamp(FlightConfig.YAW_RUDDER_GAIN * yawRudderErr,
                 -1.0D, 1.0D);
@@ -211,17 +225,6 @@ public final class FlightController {
             d = -maxDelta;
         }
         return from + d;
-    }
-
-    /** 把角度归一化到 (-π, π] */
-    private static double wrapRadians(double a) {
-        double r = a % (Math.PI * 2.0D);
-        if (r <= -Math.PI) {
-            r += Math.PI * 2.0D;
-        } else if (r > Math.PI) {
-            r -= Math.PI * 2.0D;
-        }
-        return r;
     }
 
     /** sign(a)*sin(min(|a|, 90°))：小角用 sin，大角（含 180°）饱和为 ±1，不会在 180° 掉成 0 */

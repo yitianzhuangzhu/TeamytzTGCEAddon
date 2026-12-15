@@ -114,6 +114,56 @@ public final class FlightMath {
         return Math.toDegrees(Math.atan2(-sin, cos));
     }
 
+    /**
+     * 1.07.0 第一人称相机滚转：机体右翼相对当前鼠标视角平面的滚转角（度，右滚为正）。
+     *
+     * <p>不直接用 {@link #bankDegrees(FlightState)}：后者以世界向上为基准，机头接近垂直时
+     * 世界向上投影会翻转，导致筋斗/越顶时相机瞬间滚 180°。这里把机体右翼投影到垂直于
+     * 视角方向的平面上，和视角右方向比较 —— 滚转/筋斗都连续，且正常前视时与 bank 一致
+     * （滚转 45° 相机就倾斜 45°）。</p>
+     */
+    public static double cameraRollDegrees(FlightState s, double viewYawDeg, double viewPitchDeg) {
+        Vec3d viewForward = lookVec((float) viewYawDeg, (float) viewPitchDeg);
+        double yawRad = Math.toRadians(viewYawDeg);
+        Vec3d viewRight = new Vec3d(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
+        Vec3d proj = s.right.subtract(viewForward.scale(viewForward.dotProduct(s.right)));
+        if (proj.lengthVector() < 1.0E-4D) {
+            return 0.0D;
+        }
+        proj = proj.normalize();
+        double sin = viewForward.dotProduct(viewRight.crossProduct(proj));
+        double cos = viewRight.dotProduct(proj);
+        return Math.toDegrees(Math.atan2(sin, cos));
+    }
+
+    /**
+     * 1.07.0：把可能越过 ±90 天顶的相机视角 (yaw, pitch 未夹取) + 相机 roll
+     * 归一化成 MC 约定的 [-90,90] 俯仰和等效滚转，供 HUD 俯仰梯使用。
+     * 返回 {pitchNormDeg（MC：负=抬头）, rollNormDeg（右滚为正）}。
+     */
+    public static double[] normalizedViewAttitude(double viewYawDeg, double viewPitchDeg,
+                                                   double cameraRollDeg) {
+        Vec3d forward = lookVec((float) viewYawDeg, (float) viewPitchDeg);
+        double yawRad = Math.toRadians(viewYawDeg);
+        Vec3d rightBase = new Vec3d(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
+        Vec3d upBase = rightBase.crossProduct(forward);
+        if (upBase.lengthVector() < 1.0E-5D) {
+            upBase = WORLD_UP;
+        }
+        upBase = upBase.normalize();
+        double rollRad = Math.toRadians(cameraRollDeg);
+        Vec3d rightCam = rightBase.scale(Math.cos(rollRad)).subtract(upBase.scale(Math.sin(rollRad)));
+        Vec3d upCam = upBase.scale(Math.cos(rollRad)).add(rightBase.scale(Math.sin(rollRad)));
+        double pitchNorm = -Math.toDegrees(Math.asin(clamp(forward.y, -1.0D, 1.0D)));
+        double rollNorm = cameraRollDeg;
+        Vec3d upPerp = WORLD_UP.subtract(forward.scale(WORLD_UP.dotProduct(forward)));
+        if (upPerp.lengthVector() > 1.0E-4D) {
+            upPerp = upPerp.normalize();
+            rollNorm = Math.toDegrees(Math.atan2(-rightCam.dotProduct(upPerp), upCam.dotProduct(upPerp)));
+        }
+        return new double[]{pitchNorm, rollNorm};
+    }
+
     /** 机体机头俯仰（度）：抬头为正。 */
     public static double forwardPitchDegrees(FlightState s) {
         return Math.toDegrees(Math.asin(clamp(s.forward.y, -1.0D, 1.0D)));

@@ -67,14 +67,23 @@ public class FlightAssistHudElement implements HudElement {
         double cy = h * 0.5D;
 
         double bankDeg = s.prevBankDeg + (s.bankDeg - s.prevBankDeg) * partialTicks;
+        float viewYaw = player.prevRotationYaw
+                + (player.rotationYaw - player.prevRotationYaw) * partialTicks;
         float viewPitch = player.prevRotationPitch
                 + (player.rotationPitch - player.prevRotationPitch) * partialTicks;
-        // 第一人称相机已随 bank 滚转；第三人称相机不滚转
-        double cameraRollDeg = mc.gameSettings.thirdPersonView == 0 ? bankDeg : 0.0D;
+        // 第一人称相机已随 bank 滚转（且用连续投影滚转避免筋斗越顶时翻转）；第三人称相机不滚转
+        double cameraRollDeg = mc.gameSettings.thirdPersonView == 0
+                ? FlightMath.cameraRollDegrees(s, viewYaw, viewPitch) : 0.0D;
+        // 1.07.0：CUSTOM 飞行允许 pitch 越过天顶（未夹在 ±90）；先把实际相机姿态
+        // 归一化成 [-90,90] 的俯仰 + 等效滚转（越过天顶时等效滚转翻转 180°），
+        // 俯仰梯才能在越顶/筋斗时继续正确显示。
+        double[] viewAttitude = FlightMath.normalizedViewAttitude(viewYaw, viewPitch, cameraRollDeg);
+        double ladderPitchDeg = viewAttitude[0];
+        double ladderRollDeg = viewAttitude[1];
         double fov = Math.max(30.0D, Math.min(110.0D, mc.gameSettings.fovSetting));
         double pixelsPerDeg = (h * 0.5D) / Math.toDegrees(Math.tan(Math.toRadians(fov) * 0.5D));
 
-        drawPitchLadder(mc, w, h, cx, cy, pixelsPerDeg, viewPitch, cameraRollDeg, s);
+        drawPitchLadder(mc, w, h, cx, cy, pixelsPerDeg, ladderPitchDeg, ladderRollDeg, s);
         drawVelocityRing(mc, player, s, w, h);
         drawHeadingTape(mc, w, h, cx, s);
         drawAttitudeText(mc, w, h, s, bankDeg);
@@ -90,13 +99,16 @@ public class FlightAssistHudElement implements HudElement {
         // 屏幕坐标 y 向下；相机滚转时地平线在屏幕上的倾斜方向与相机滚转相反
         org.lwjgl.opengl.GL11.glRotatef((float) (-cameraRollDeg), 0.0F, 0.0F, 1.0F);
         try {
-            for (int e = -30; e <= 30; e += 5) {
+            // 1.07.0：按用户要求 —— 全角度 ±90，刻度每 10° 一条（去掉 05/15 这类 5° 数字），
+            // 线长减半，但数字仍留在原来的 x 位置（labelHalf=64）。
+            for (int e = -90; e <= 90; e += 10) {
                 double y = -(e + viewPitchDeg) * pixelsPerDeg;
                 if (y < -h * 0.85D || y > h * 0.85D) {
                     continue;
                 }
                 int yi = (int) Math.round(y);
-                int half = e == 0 ? 120 : 64;
+                int half = e == 0 ? 60 : 32;
+                int labelHalf = 64;
                 int gap = 14;
                 int color = e == 0 ? HUD_COLOR : HUD_COLOR_DIM;
                 Gui.drawRect(-half, yi - 1, -gap, yi + 1, color);
@@ -104,8 +116,8 @@ public class FlightAssistHudElement implements HudElement {
                 if (e != 0) {
                     String label = e > 0 ? String.format("%02d", e) : String.format("-%02d", -e);
                     int tw = mc.fontRenderer.getStringWidth(label);
-                    mc.fontRenderer.drawStringWithShadow(label, -half - 8 - tw, yi - 4, HUD_COLOR_TEXT);
-                    mc.fontRenderer.drawStringWithShadow(label, half + 8, yi - 4, HUD_COLOR_TEXT);
+                    mc.fontRenderer.drawStringWithShadow(label, -labelHalf - 8 - tw, yi - 4, HUD_COLOR_TEXT);
+                    mc.fontRenderer.drawStringWithShadow(label, labelHalf + 8, yi - 4, HUD_COLOR_TEXT);
                 }
             }
             // 中心小准星
@@ -172,7 +184,8 @@ public class FlightAssistHudElement implements HudElement {
 
     private void drawHeadingTape(Minecraft mc, int w, int h, double cx, FlightState s) {
         double heading = normalize360(FlightMath.forwardYawDegrees(s) + 180.0D); // 0=N,90=E,180=S,270=W
-        int tapeY = h - 24;
+        // 1.07.0：航向移到生命值上方（生命值约 h-39，盔甲条 h-49），不再被血条/物品栏遮挡
+        int tapeY = h - 70;
         int halfW = Math.min(170, w / 3);
         int rangeDeg = 60;
         for (int d = -rangeDeg; d <= rangeDeg; d += 5) {
@@ -204,7 +217,7 @@ public class FlightAssistHudElement implements HudElement {
         double pitch = FlightMath.forwardPitchDegrees(s);
         String p = I18n.format("tgceaddon.flight_assist.pitch") + String.format(" %+.1f°", pitch);
         String r = I18n.format("tgceaddon.flight_assist.roll") + String.format(" %+.1f°", rollDeg);
-        int x = w - 112;
+        int x = w - 8 - Math.max(mc.fontRenderer.getStringWidth(p), mc.fontRenderer.getStringWidth(r));
         int y = h / 2 - 44;
         mc.fontRenderer.drawStringWithShadow(p, x, y, HUD_COLOR_TEXT);
         mc.fontRenderer.drawStringWithShadow(r, x, y + 10, HUD_COLOR_TEXT);

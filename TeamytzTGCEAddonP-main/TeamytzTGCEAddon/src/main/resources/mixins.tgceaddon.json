@@ -14,7 +14,8 @@
     "MixinWorld",
     "MixinEntity",
     "MixinChunkCache",
-    "MixinRenderPlayerFlight"
+    "MixinRenderPlayerFlight",
+    "MixinEntityFlightLook"
   ],
   "injectors": {
     "defaultRequire": 1

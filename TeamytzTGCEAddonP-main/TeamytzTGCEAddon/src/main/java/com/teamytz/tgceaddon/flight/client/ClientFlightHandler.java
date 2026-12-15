@@ -211,8 +211,12 @@ public class ClientFlightHandler {
             return;
         }
         float partial = (float) event.getRenderPartialTicks();
-        float bank = (float) (state.prevBankDeg + (state.bankDeg - state.prevBankDeg) * partial);
-        event.setRoll(bank);
+        double viewYaw = mc.player.prevRotationYaw
+                + (mc.player.rotationYaw - mc.player.prevRotationYaw) * partial;
+        double viewPitch = mc.player.prevRotationPitch
+                + (mc.player.rotationPitch - mc.player.prevRotationPitch) * partial;
+        // 机体右翼相对视角平面的滚转：筋斗/越顶连续，不会在机头垂直时突然翻 180°
+        event.setRoll((float) FlightMath.cameraRollDegrees(state, viewYaw, viewPitch));
     }
 
     // ===== 非 CUSTOM：普通喷气上升 / 潜行滑翔 =====
