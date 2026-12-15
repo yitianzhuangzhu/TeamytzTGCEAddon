@@ -196,7 +196,9 @@ public class ClientFlightHandler {
         if (state == null || !state.phase.isCustomFlight()) {
             return;
         }
-        event.setRoll((float) FlightMath.bankDegrees(state));
+        float partial = (float) event.getRenderPartialTicks();
+        float bank = (float) (state.prevBankDeg + (state.bankDeg - state.prevBankDeg) * partial);
+        event.setRoll(bank);
     }
 
     // ===== 非 CUSTOM：普通喷气上升 / 潜行滑翔 =====
@@ -287,6 +289,8 @@ public class ClientFlightHandler {
         in.throttleDown = isDown(ClientProxy.keyFlightThrottleDown);
 
         FlightProfile profile = FlightProfile.PLAYER_JETPACK;
+        // 渲染插值：记录上一 tick 的 bank（相机滚转/俯仰梯用 prev→current 插值，避免 20Hz 台阶）
+        state.prevBankDeg = state.bankDeg;
         FlightController.update(state, profile, in, FlightConfig.TICK_SECONDS);
         Vec3d disp = FlightPhysics.step(state, profile, FlightConfig.TICK_SECONDS, FlightConfig.SUBSTEPS);
         player.move(MoverType.SELF, disp.x, disp.y, disp.z);
@@ -299,6 +303,7 @@ public class ClientFlightHandler {
         player.fallDistance = 0.0F;
 
         FlightManager.updateGPhysiology(state, player, FlightConfig.TICK_SECONDS);
+        state.bankDeg = FlightMath.bankDegrees(state);
 
         if (player.onGround || player.isInWater() || player.isInLava() || player.isRiding()) {
             if (FlightConfig.DEBUG_LOG) {

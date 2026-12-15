@@ -38,6 +38,10 @@ public final class FlightState {
     /** 物理层最近一次算出的法向载荷（G） */
     public double lastGz = 1.0D;
 
+    /** 客户端：上一 tick / 当前 tick 的机体滚转角（度），用于渲染插值，避免相机滚转 20Hz 卡顿 */
+    public double prevBankDeg;
+    public double bankDeg;
+
     /** 非 CUSTOM 的科技枪潜行滑翔标记（服务端温度/fallDistance 使用） */
     public boolean gliding;
 
@@ -80,6 +84,8 @@ public final class FlightState {
         controlLocked = false;
         lastGz = 1.0D;
         fuelAccum = 0.0D;
+        prevBankDeg = 0.0D;
+        bankDeg = 0.0D;
         freeLook = false;
         returningFromFreeLook = false;
         returnTicks = 0;

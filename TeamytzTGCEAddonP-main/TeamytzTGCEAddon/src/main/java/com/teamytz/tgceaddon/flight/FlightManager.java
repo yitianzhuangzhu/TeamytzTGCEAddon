@@ -282,6 +282,8 @@ public final class FlightManager {
         s.gNegDepth = 0.0D;
         s.controlLocked = false;
         s.lastGz = 1.0D;
+        s.prevBankDeg = 0.0D;
+        s.bankDeg = 0.0D;
         s.gliding = false;
         s.fuelAccum = 0.0D;
     }
@@ -315,6 +317,8 @@ public final class FlightManager {
             s.gliding = false;
             s.lastGz = 1.0D;
             s.fuelAccum = 0.0D;
+            s.prevBankDeg = 0.0D;
+            s.bankDeg = 0.0D;
             player.fallDistance = 0.0F;
         }
     }

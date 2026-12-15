@@ -66,7 +66,7 @@ public class FlightAssistHudElement implements HudElement {
         double cx = w * 0.5D;
         double cy = h * 0.5D;
 
-        double bankDeg = FlightMath.bankDegrees(s);
+        double bankDeg = s.prevBankDeg + (s.bankDeg - s.prevBankDeg) * partialTicks;
         float viewPitch = player.prevRotationPitch
                 + (player.rotationPitch - player.prevRotationPitch) * partialTicks;
         // 第一人称相机已随 bank 滚转；第三人称相机不滚转
@@ -77,7 +77,7 @@ public class FlightAssistHudElement implements HudElement {
         drawPitchLadder(mc, w, h, cx, cy, pixelsPerDeg, viewPitch, cameraRollDeg, s);
         drawVelocityRing(mc, player, s, w, h);
         drawHeadingTape(mc, w, h, cx, s);
-        drawAttitudeText(mc, w, h, s);
+        drawAttitudeText(mc, w, h, s, bankDeg);
     }
 
     // ===== 俯仰梯 =====
@@ -200,11 +200,10 @@ public class FlightAssistHudElement implements HudElement {
 
     // ===== 俯仰/滚转数字 =====
 
-    private void drawAttitudeText(Minecraft mc, int w, int h, FlightState s) {
+    private void drawAttitudeText(Minecraft mc, int w, int h, FlightState s, double rollDeg) {
         double pitch = FlightMath.forwardPitchDegrees(s);
-        double roll = FlightMath.bankDegrees(s);
         String p = I18n.format("tgceaddon.flight_assist.pitch") + String.format(" %+.1f°", pitch);
-        String r = I18n.format("tgceaddon.flight_assist.roll") + String.format(" %+.1f°", roll);
+        String r = I18n.format("tgceaddon.flight_assist.roll") + String.format(" %+.1f°", rollDeg);
         int x = w - 112;
         int y = h / 2 - 44;
         mc.fontRenderer.drawStringWithShadow(p, x, y, HUD_COLOR_TEXT);
