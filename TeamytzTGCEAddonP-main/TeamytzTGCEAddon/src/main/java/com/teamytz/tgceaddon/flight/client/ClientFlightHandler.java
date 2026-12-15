@@ -303,12 +303,15 @@ public class ClientFlightHandler {
                 - (mc.gameSettings.keyBindForward.isKeyDown() ? 1.0D : 0.0D);
         in.manualRoll = (mc.gameSettings.keyBindRight.isKeyDown() ? 1.0D : 0.0D)
                 - (mc.gameSettings.keyBindLeft.isKeyDown() ? 1.0D : 0.0D);
-        in.throttleUp = isDown(ClientProxy.keyFlightThrottleUp);
+        // 生存模式燃料耗尽（CUSTOM_GLIDE）不能推油门；创造模式不耗油，始终可推
+        boolean canThrottleUp = player.isCreative() || fuel < fuelMax;
+        in.throttleUp = isDown(ClientProxy.keyFlightThrottleUp) && canThrottleUp;
         in.throttleDown = isDown(ClientProxy.keyFlightThrottleDown);
 
         FlightProfile profile = FlightProfile.PLAYER_JETPACK;
         // 渲染插值：记录上一 tick 的 bank（相机滚转/俯仰梯用 prev→current 插值，避免 20Hz 台阶）
         state.prevBankDeg = state.bankDeg;
+        state.prevHeadingDeg = state.headingDeg;
         FlightController.update(state, profile, in, FlightConfig.TICK_SECONDS);
         Vec3d disp = FlightPhysics.step(state, profile, FlightConfig.TICK_SECONDS, FlightConfig.SUBSTEPS);
         double oldPosX = player.posX;
@@ -329,6 +332,7 @@ public class ClientFlightHandler {
 
         FlightManager.updateGPhysiology(state, player, FlightConfig.TICK_SECONDS);
         state.bankDeg = FlightMath.bankDegrees(state);
+        state.headingDeg = FlightMath.compassHeadingDegrees(state);
 
         if (player.onGround || player.isInWater() || player.isInLava() || player.isRiding()) {
             if (FlightConfig.DEBUG_LOG) {

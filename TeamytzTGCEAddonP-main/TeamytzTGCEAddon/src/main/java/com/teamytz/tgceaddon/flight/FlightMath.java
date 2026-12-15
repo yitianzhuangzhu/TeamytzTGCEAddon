@@ -173,4 +173,14 @@ public final class FlightMath {
     public static double forwardYawDegrees(FlightState s) {
         return Math.toDegrees(Math.atan2(-s.forward.x, s.forward.z));
     }
+
+    /** 罗盘航向（度，0=N,90=E,180=S,270=W）。 */
+    public static double compassHeadingDegrees(FlightState s) {
+        double d = forwardYawDegrees(s) + 180.0D;
+        d %= 360.0D;
+        if (d < 0.0D) {
+            d += 360.0D;
+        }
+        return d;
+    }
 }

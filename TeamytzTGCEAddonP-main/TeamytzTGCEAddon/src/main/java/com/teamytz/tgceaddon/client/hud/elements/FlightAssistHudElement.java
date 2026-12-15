@@ -71,13 +71,18 @@ public class FlightAssistHudElement implements HudElement {
                 + (player.rotationYaw - player.prevRotationYaw) * partialTicks;
         float viewPitch = player.prevRotationPitch
                 + (player.rotationPitch - player.prevRotationPitch) * partialTicks;
+        boolean freeLookHud = s.freeLook || s.returningFromFreeLook;
+        // 1.07.1：自由观察时 HUD 固定在“飞行/瞄准前方”（类似 VR 固定前方），不跟自由视角乱转；
+        // 只有航向带改为跟随视线 yaw。俯仰梯使用自由观察开始时的冻结视角（=当时瞄准/飞行方向）。
+        double ladderYaw = freeLookHud ? s.frozenYaw : viewYaw;
+        double ladderPitch = freeLookHud ? s.frozenPitch : viewPitch;
         // 第一人称相机已随 bank 滚转（且用连续投影滚转避免筋斗越顶时翻转）；第三人称相机不滚转
         double cameraRollDeg = mc.gameSettings.thirdPersonView == 0
-                ? FlightMath.cameraRollDegrees(s, viewYaw, viewPitch) : 0.0D;
+                ? FlightMath.cameraRollDegrees(s, ladderYaw, ladderPitch) : 0.0D;
         // 1.07.0：CUSTOM 飞行允许 pitch 越过天顶（未夹在 ±90）；先把实际相机姿态
         // 归一化成 [-90,90] 的俯仰 + 等效滚转（越过天顶时等效滚转翻转 180°），
         // 俯仰梯才能在越顶/筋斗时继续正确显示。
-        double[] viewAttitude = FlightMath.normalizedViewAttitude(viewYaw, viewPitch, cameraRollDeg);
+        double[] viewAttitude = FlightMath.normalizedViewAttitude(ladderYaw, ladderPitch, cameraRollDeg);
         double ladderPitchDeg = viewAttitude[0];
         double ladderRollDeg = viewAttitude[1];
         double fov = Math.max(30.0D, Math.min(110.0D, mc.gameSettings.fovSetting));
@@ -85,7 +90,11 @@ public class FlightAssistHudElement implements HudElement {
 
         drawPitchLadder(mc, w, h, cx, cy, pixelsPerDeg, ladderPitchDeg, ladderRollDeg, s);
         drawVelocityRing(mc, player, s, w, h);
-        drawHeadingTape(mc, w, h, cx, s);
+        // 自由观察时只有航向跟随视线；其余时间显示机体航向（按 tick 插值平滑滚动）
+        double heading = freeLookHud
+                ? normalize360(viewYaw + 180.0D)
+                : interpolateHeading(s.prevHeadingDeg, s.headingDeg, partialTicks);
+        drawHeadingTape(mc, w, h, cx, heading);
         drawAttitudeText(mc, w, h, s, bankDeg);
     }
 
@@ -182,31 +191,39 @@ public class FlightAssistHudElement implements HudElement {
 
     // ===== 航向带 =====
 
-    private void drawHeadingTape(Minecraft mc, int w, int h, double cx, FlightState s) {
-        double heading = normalize360(FlightMath.forwardYawDegrees(s) + 180.0D); // 0=N,90=E,180=S,270=W
+    private void drawHeadingTape(Minecraft mc, int w, int h, double cx, double heading) {
         // 1.07.0：航向移到生命值上方（生命值约 h-39，盔甲条 h-49），不再被血条/物品栏遮挡
         int tapeY = h - 70;
         int halfW = Math.min(170, w / 3);
         int rangeDeg = 60;
-        for (int d = -rangeDeg; d <= rangeDeg; d += 5) {
-            int x = (int) Math.round(cx + d / (double) rangeDeg * halfW);
-            int degVal = (int) Math.round(heading) + d;
-            boolean major = ((degVal % 10) + 10) % 10 == 0;
+        double pxPerDeg = (double) halfW / (double) rangeDeg;
+        // 1.07.1：航向变化时刻度线整体左右滚动（而不是固定在屏幕位置只换数字）；
+        // 全部用不透明颜色，避免半透明叠加随背景变化产生“闪烁”。
+        int firstDeg = (int) Math.floor((heading - rangeDeg) / 5.0D) * 5;
+        int lastDeg = (int) Math.ceil((heading + rangeDeg) / 5.0D) * 5;
+        for (int deg = firstDeg; deg <= lastDeg; deg += 5) {
+            double delta = deg - heading;
+            if (Math.abs(delta) > rangeDeg) {
+                continue;
+            }
+            int x = (int) Math.round(cx + delta * pxPerDeg);
+            boolean major = ((deg % 10) + 10) % 10 == 0;
             int len = major ? 8 : 4;
-            Gui.drawRect(x, tapeY, x + 1, tapeY + len, major ? HUD_COLOR : HUD_COLOR_DIM);
+            Gui.drawRect(x, tapeY, x + 1, tapeY + len, HUD_COLOR_TEXT);
             if (major) {
-                int degInt = ((degVal % 360) + 360) % 360;
+                int degInt = ((deg % 360) + 360) % 360;
                 String label = String.format("%03d", degInt);
                 int tw = mc.fontRenderer.getStringWidth(label);
                 mc.fontRenderer.drawStringWithShadow(label, x - tw / 2, tapeY + 10, HUD_COLOR_TEXT);
             }
         }
         // 中心指针
-        Gui.drawRect((int) cx - 1, tapeY - 6, (int) cx + 1, tapeY, HUD_COLOR);
-        Gui.drawRect((int) cx - 4, tapeY - 8, (int) cx + 4, tapeY - 6, HUD_COLOR);
+        int centerX = (int) Math.round(cx);
+        Gui.drawRect(centerX - 1, tapeY - 6, centerX + 1, tapeY, HUD_COLOR_TEXT);
+        Gui.drawRect(centerX - 4, tapeY - 8, centerX + 4, tapeY - 6, HUD_COLOR_TEXT);
 
         String hdg = I18n.format("tgceaddon.flight_assist.heading") + " "
-                + String.format("%03d", (int) Math.round(heading));
+                + String.format("%03d", ((int) Math.round(heading)) % 360);
         int tw = mc.fontRenderer.getStringWidth(hdg);
         mc.fontRenderer.drawStringWithShadow(hdg, (int) (cx - tw / 2), tapeY - 20, HUD_COLOR_TEXT);
     }
@@ -229,5 +246,16 @@ public class FlightAssistHudElement implements HudElement {
             d += 360.0D;
         }
         return d;
+    }
+
+    private static double interpolateHeading(double prevDeg, double curDeg, float partialTicks) {
+        double d = curDeg - prevDeg;
+        while (d > 180.0D) {
+            d -= 360.0D;
+        }
+        while (d < -180.0D) {
+            d += 360.0D;
+        }
+        return normalize360(prevDeg + d * partialTicks);
     }
 }

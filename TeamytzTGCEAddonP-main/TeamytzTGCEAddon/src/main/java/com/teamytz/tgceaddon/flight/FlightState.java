@@ -43,6 +43,9 @@ public final class FlightState {
     /** 客户端：上一 tick / 当前 tick 的机体滚转角（度），用于渲染插值，避免相机滚转 20Hz 卡顿 */
     public double prevBankDeg;
     public double bankDeg;
+    /** 客户端：上一 tick / 当前 tick 的航向（0=N,90=E，度），供航向带平滑滚动 */
+    public double prevHeadingDeg;
+    public double headingDeg;
 
     /** 非 CUSTOM 的科技枪潜行滑翔标记（服务端温度/fallDistance 使用） */
     public boolean gliding;
@@ -89,6 +92,8 @@ public final class FlightState {
         fuelAccum = 0.0D;
         prevBankDeg = 0.0D;
         bankDeg = 0.0D;
+        prevHeadingDeg = 0.0D;
+        headingDeg = 0.0D;
         freeLook = false;
         returningFromFreeLook = false;
         returnTicks = 0;

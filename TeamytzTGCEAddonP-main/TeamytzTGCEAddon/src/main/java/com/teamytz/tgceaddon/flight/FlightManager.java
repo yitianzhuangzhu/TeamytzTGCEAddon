@@ -285,6 +285,8 @@ public final class FlightManager {
         s.lastGz = 1.0D;
         s.prevBankDeg = 0.0D;
         s.bankDeg = 0.0D;
+        s.headingDeg = FlightMath.compassHeadingDegrees(s);
+        s.prevHeadingDeg = s.headingDeg;
         s.gliding = false;
         s.fuelAccum = 0.0D;
     }
