@@ -1,5 +1,8 @@
 package com.teamytz.tgceaddon.client;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * RWR（雷达告警接收机）的客户端状态（0.51.0 / 0.52.0 加 tracking）。
  *
@@ -17,18 +20,52 @@ public final class RwrClientState {
     private static byte[] type = new byte[0];
     private static boolean[] incoming = new boolean[0];
     private static boolean[] tracking = new boolean[0];
+    private static int[] sourceId = new int[0];
     private static long lastUpdateTick = Long.MIN_VALUE;
+    /** 上一包中活跃的信号源 key（类型+ID），用于识别“新信号源” */
+    private static final Set<Long> activeSources = new HashSet<>();
+    /** 尚未被音效控制器消费的新信号源数量 */
+    private static int pendingNewSources = 0;
 
     private RwrClientState() {
     }
 
-    public static void update(float[] b, float[] d, byte[] t, boolean[] in, boolean[] tr) {
+    public static void update(float[] b, float[] d, byte[] t, boolean[] in, boolean[] tr, int[] sid) {
+        Set<Long> nextSources = new HashSet<>();
+        int newCount = 0;
+        for (int i = 0; i < t.length; i++) {
+            int id = i < sid.length ? sid[i] : 0;
+            long key = ((long) t[i] << 32) | (id & 0xFFFFFFFFL);
+            if (nextSources.add(key) && !activeSources.contains(key)) {
+                newCount++;
+            }
+        }
+        activeSources.clear();
+        activeSources.addAll(nextSources);
+        pendingNewSources = Math.min(8, pendingNewSources + newCount);
         bearing = b;
         distance = d;
         type = t;
         incoming = in;
         tracking = tr;
+        sourceId = sid != null ? sid : new int[t.length];
         lastUpdateTick = tick();
+    }
+
+    /** 1.09.0：音效控制器消费“新出现的信号源”数量。 */
+    public static int consumeNewSources() {
+        int n = pendingNewSources;
+        pendingNewSources = 0;
+        return n;
+    }
+
+    /** 无 RWR 数据/过期时丢弃尚未播放的新信号源提示。 */
+    public static void clearPendingNewSources() {
+        pendingNewSources = 0;
+    }
+
+    public static int sourceId(int i) {
+        return i < sourceId.length ? sourceId[i] : 0;
     }
 
     private static long tick() {
@@ -114,6 +151,9 @@ public final class RwrClientState {
         type = new byte[0];
         incoming = new boolean[0];
         tracking = new boolean[0];
+        sourceId = new int[0];
+        activeSources.clear();
+        pendingNewSources = 0;
         lastUpdateTick = Long.MIN_VALUE;
     }
 }

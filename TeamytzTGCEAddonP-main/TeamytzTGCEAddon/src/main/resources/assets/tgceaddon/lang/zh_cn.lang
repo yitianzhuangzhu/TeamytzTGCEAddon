@@ -168,3 +168,7 @@ item.tgceaddon.flight_assist_upgrade.tip=头显模块的升级模块（任意饰
 tgceaddon.flight_assist.heading=航向
 tgceaddon.flight_assist.pitch=俯仰
 tgceaddon.flight_assist.roll=滚转
+
+tgceaddon.subtitle.rwr_new=新雷达信号
+tgceaddon.subtitle.rwr_lock=雷达锁定告警
+tgceaddon.subtitle.rwr_msl=导弹来袭告警

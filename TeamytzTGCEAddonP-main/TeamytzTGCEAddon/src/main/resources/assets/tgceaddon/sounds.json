@@ -16,5 +16,32 @@
         "name": "tgceaddon:cannon_fire_end"
       }
     ]
+  },
+  "rwr_new": {
+    "category": "players",
+    "subtitle": "tgceaddon.subtitle.rwr_new",
+    "sounds": [
+      {
+        "name": "tgceaddon:rwr/new"
+      }
+    ]
+  },
+  "rwr_lock": {
+    "category": "players",
+    "subtitle": "tgceaddon.subtitle.rwr_lock",
+    "sounds": [
+      {
+        "name": "tgceaddon:rwr/lock"
+      }
+    ]
+  },
+  "rwr_msl": {
+    "category": "players",
+    "subtitle": "tgceaddon.subtitle.rwr_msl",
+    "sounds": [
+      {
+        "name": "tgceaddon:rwr/msl"
+      }
+    ]
   }
 }

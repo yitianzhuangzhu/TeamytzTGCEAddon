@@ -168,3 +168,7 @@ item.tgceaddon.flight_assist_upgrade.tip=Head Display upgrade (any bauble slot):
 tgceaddon.flight_assist.heading=HDG
 tgceaddon.flight_assist.pitch=PITCH
 tgceaddon.flight_assist.roll=ROLL
+
+tgceaddon.subtitle.rwr_new=New radar signal
+tgceaddon.subtitle.rwr_lock=Radar lock warning
+tgceaddon.subtitle.rwr_msl=Missile incoming warning

@@ -131,6 +131,7 @@ public class RadarWarningProvider {
         List<Byte> types = new ArrayList<>();
         List<Boolean> incomingFlags = new ArrayList<>();
         List<Boolean> trackingFlags = new ArrayList<>();
+        List<Integer> sourceIds = new ArrayList<>();
         // 去重集合（0.53.0）
         java.util.Set<String> seenKeys = new java.util.HashSet<>();
 
@@ -217,11 +218,16 @@ public class RadarWarningProvider {
             // 一座炮塔可能由多个实体组成（基座/炮塔/配件），同一部雷达会被重复扫到；
             // 这里按"基座坐标 + 类型"归并，避免一圈信号其实来自同一部雷达。
             String key;
+            int sourceId;
             if (e instanceof ITurretEntity) {
                 com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster master =                        ((ITurretEntity) e).getMasterTile();
                 key = "T:" + (master != null ? master.getPos().toString() : ("E" + e.getEntityId()));
+                // 炮塔信号源用基座坐标哈希，保证同一部雷达跨扫描 ID 稳定
+                sourceId = master != null ? master.getPos().hashCode() : e.getEntityId();
             } else {
                 key = "M:" + Math.round(e.posX / 2.0D) + "," + Math.round(e.posZ / 2.0D);
+                // 导弹信号源用实体 ID（同一枚导弹在飞行过程中保持稳定）
+                sourceId = e.getEntityId();
             }
             if (!seenKeys.add(key + "#" + type)) {
                 continue;
@@ -235,6 +241,7 @@ public class RadarWarningProvider {
             types.add(type);
             incomingFlags.add(incoming);
             trackingFlags.add(trackingFlag);
+            sourceIds.add(sourceId);
 
             if (bearings.size() >= MAX_CONTACTS) {
                 break;
@@ -247,6 +254,7 @@ public class RadarWarningProvider {
         byte[] t = new byte[n];
         boolean[] in = new boolean[n];
         boolean[] tr = new boolean[n];
+        int[] sid = new int[n];
         for (int i = 0; i < n; i++) {
             b[i] = bearings.get(i);
             d[i] = distances.get(i);
@@ -254,7 +262,8 @@ public class RadarWarningProvider {
             in[i] = incomingFlags.get(i);
             // 0.54.0 修复：之前漏了这行 → tracking 数组恒为 false，"敌跟踪"永远不显示
             tr[i] = trackingFlags.get(i);
+            sid[i] = sourceIds.get(i);
         }
-        return new RadarWarningMessage(b, d, t, in, tr);
+        return new RadarWarningMessage(b, d, t, in, tr, sid);
     }
 }

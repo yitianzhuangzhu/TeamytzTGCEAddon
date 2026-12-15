@@ -22,17 +22,25 @@ public class RadarWarningMessage implements IMessage {
     public byte[] type = new byte[0];           // TYPE_RADAR / TYPE_MISSILE
     public boolean[] incoming = new boolean[0]; // 导弹是否在接近
     public boolean[] tracking = new boolean[0]; // 该雷达是否已把玩家当目标（显示"敌跟踪"）
+    /** 1.09.0：信号源稳定 ID（客户端据此判断“新的信号源”并播放 new 音效）。 */
+    public int[] sourceId = new int[0];
 
     public RadarWarningMessage() {
     }
 
     public RadarWarningMessage(float[] bearing, float[] distance, byte[] type,
                                boolean[] incoming, boolean[] tracking) {
+        this(bearing, distance, type, incoming, tracking, new int[type.length]);
+    }
+
+    public RadarWarningMessage(float[] bearing, float[] distance, byte[] type,
+                               boolean[] incoming, boolean[] tracking, int[] sourceId) {
         this.bearing = bearing;
         this.distance = distance;
         this.type = type;
         this.incoming = incoming;
         this.tracking = tracking;
+        this.sourceId = sourceId != null ? sourceId : new int[type.length];
     }
 
     @Override
@@ -43,12 +51,14 @@ public class RadarWarningMessage implements IMessage {
         this.type = new byte[n];
         this.incoming = new boolean[n];
         this.tracking = new boolean[n];
+        this.sourceId = new int[n];
         for (int i = 0; i < n; i++) {
             this.bearing[i] = buf.readFloat();
             this.distance[i] = buf.readFloat();
             this.type[i] = buf.readByte();
             this.incoming[i] = buf.readBoolean();
             this.tracking[i] = buf.readBoolean();
+            this.sourceId[i] = buf.readInt();
         }
     }
 
@@ -62,13 +72,14 @@ public class RadarWarningMessage implements IMessage {
             buf.writeByte(this.type[i]);
             buf.writeBoolean(this.incoming[i]);
             buf.writeBoolean(i < this.tracking.length && this.tracking[i]);
+            buf.writeInt(i < this.sourceId.length ? this.sourceId[i] : 0);
         }
     }
 
     /** 空包（玩家没戴齐饰品时用来立刻清空 HUD） */
     public static RadarWarningMessage empty() {
         return new RadarWarningMessage(new float[0], new float[0], new byte[0],
-                new boolean[0], new boolean[0]);
+                new boolean[0], new boolean[0], new int[0]);
     }
 
     public static class Handler implements IMessageHandler<RadarWarningMessage, IMessage> {
@@ -81,8 +92,9 @@ public class RadarWarningMessage implements IMessage {
                 final byte[] t = message.type.clone();
                 final boolean[] in = message.incoming.clone();
                 final boolean[] tr = message.tracking.clone();
+                final int[] sid = message.sourceId.clone();
                 net.minecraft.client.Minecraft.getMinecraft().addScheduledTask(
-                        () -> com.teamytz.tgceaddon.client.RwrClientState.update(b, d, t, in, tr));
+                        () -> com.teamytz.tgceaddon.client.RwrClientState.update(b, d, t, in, tr, sid));
             }
             return null;
         }

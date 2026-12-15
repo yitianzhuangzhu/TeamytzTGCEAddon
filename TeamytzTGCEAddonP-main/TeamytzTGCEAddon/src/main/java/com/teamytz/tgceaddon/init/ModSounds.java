@@ -24,6 +24,12 @@ public class ModSounds {
     public static final SoundEvent CANNON_FIRE = createSoundEvent("cannon_fire");
     /** 机炮停止开火结尾音（连射停止时播放一次） */
     public static final SoundEvent CANNON_FIRE_END = createSoundEvent("cannon_fire_end");
+    /** RWR：首次接收到某个信号源（新接触点）时播放一次 */
+    public static final SoundEvent RWR_NEW = createSoundEvent("rwr_new");
+    /** RWR：被雷达锁定时的循环告警音 */
+    public static final SoundEvent RWR_LOCK = createSoundEvent("rwr_lock");
+    /** RWR：雷达制导导弹来袭时的循环告警音 */
+    public static final SoundEvent RWR_MSL = createSoundEvent("rwr_msl");
 
     private static SoundEvent createSoundEvent(String name) {
         ResourceLocation loc = new ResourceLocation(TGCEAddon.MODID, name);
