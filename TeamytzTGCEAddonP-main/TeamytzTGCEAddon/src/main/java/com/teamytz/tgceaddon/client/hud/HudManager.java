@@ -66,6 +66,7 @@ public final class HudManager {
         register(new com.teamytz.tgceaddon.client.hud.elements.ThermalHudElement());   // 0.96.0 热成像读数
         register(new com.teamytz.tgceaddon.client.hud.elements.FlightHudElement());    // 1.04.0 全新飞行 HUD
         register(new com.teamytz.tgceaddon.client.hud.elements.FlightEffectsElement()); // 1.04.0 G 力黑视/红视
+        register(new com.teamytz.tgceaddon.client.hud.elements.FlightAssistHudElement()); // 1.06.0 飞行辅助 HUD
     }
 
     @SubscribeEvent

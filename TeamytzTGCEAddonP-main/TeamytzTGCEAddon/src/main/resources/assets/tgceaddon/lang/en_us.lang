@@ -163,4 +163,8 @@ item.tgceaddon.turret_control_upgrade.name=Turret Control Upgrade
 item.tgceaddon.turret_control_upgrade.tip=Head Display upgrade (any bauble slot)
 item.tgceaddon.turret_control_upgrade.tip2=Requires the Head Display Module; enables turret view-aim/fire
 item.tgceaddon.flight_assist_upgrade.name=Flight Assist Upgrade
-item.tgceaddon.flight_assist_upgrade.tip=Head Display upgrade (any bauble slot); flight-assist function coming next update
+item.tgceaddon.flight_assist_upgrade.tip=Head Display upgrade (any bauble slot): flight HUD - velocity ring, pitch ladder, roll & heading
+
+tgceaddon.flight_assist.heading=HDG
+tgceaddon.flight_assist.pitch=PITCH
+tgceaddon.flight_assist.roll=ROLL

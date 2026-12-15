@@ -1,0 +1,221 @@
+package com.teamytz.tgceaddon.client.hud.elements;
+
+import com.teamytz.tgceaddon.client.hud.HudElement;
+import com.teamytz.tgceaddon.client.hud.HudProjection;
+import com.teamytz.tgceaddon.flight.FlightManager;
+import com.teamytz.tgceaddon.flight.FlightMath;
+import com.teamytz.tgceaddon.flight.FlightState;
+import com.teamytz.tgceaddon.util.HeadDisplayAccessories;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.math.Vec3d;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+import org.lwjgl.opengl.GL11;
+
+/**
+ * 飞行辅助升级的 HUD（1.06.0，显示类）：
+ * <ul>
+ *   <li>半透明圆环 = 实际飞行方向（速度矢量投影；转向时朝准星移动直到对齐）</li>
+ *   <li>俯仰梯 = 以地平线为基准的俯仰刻度线；随相机滚转反向旋转，始终与地面平行</li>
+ *   <li>航向带 = 当前机体航向；右侧数字 = 机体俯仰/滚转角</li>
+ * </ul>
+ * 仅在佩戴「头显模块 + 飞行辅助升级」且处于 CUSTOM 飞行时显示。
+ */
+@SideOnly(Side.CLIENT)
+public class FlightAssistHudElement implements HudElement {
+
+    private static final int HUD_COLOR = 0xCC7CFFB0;
+    private static final int HUD_COLOR_DIM = 0x887CFFB0;
+    private static final int HUD_COLOR_TEXT = 0xFF7CFFB0;
+
+    @Override
+    public String getId() {
+        return "flight_assist";
+    }
+
+    @Override
+    public int getPriority() {
+        return 220;
+    }
+
+    @Override
+    public boolean shouldRender(Minecraft mc, float partialTicks) {
+        if (mc.player == null || mc.gameSettings.hideGUI) {
+            return false;
+        }
+        if (!HeadDisplayAccessories.canUseFlightAssist(mc.player)) {
+            return false;
+        }
+        FlightState s = FlightManager.getClientState(mc.player);
+        return s != null && s.phase.isCustomFlight();
+    }
+
+    @Override
+    public void render(Minecraft mc, float partialTicks, ScaledResolution res) {
+        EntityPlayer player = mc.player;
+        FlightState s = FlightManager.getClientState(player);
+        if (s == null) {
+            return;
+        }
+        int w = res.getScaledWidth();
+        int h = res.getScaledHeight();
+        double cx = w * 0.5D;
+        double cy = h * 0.5D;
+
+        double bankDeg = FlightMath.bankDegrees(s);
+        float viewPitch = player.prevRotationPitch
+                + (player.rotationPitch - player.prevRotationPitch) * partialTicks;
+        // 第一人称相机已随 bank 滚转；第三人称相机不滚转
+        double cameraRollDeg = mc.gameSettings.thirdPersonView == 0 ? bankDeg : 0.0D;
+        double fov = Math.max(30.0D, Math.min(110.0D, mc.gameSettings.fovSetting));
+        double pixelsPerDeg = (h * 0.5D) / Math.toDegrees(Math.tan(Math.toRadians(fov) * 0.5D));
+
+        drawPitchLadder(mc, w, h, cx, cy, pixelsPerDeg, viewPitch, cameraRollDeg, s);
+        drawVelocityRing(mc, player, s, w, h);
+        drawHeadingTape(mc, w, h, cx, s);
+        drawAttitudeText(mc, w, h, s);
+    }
+
+    // ===== 俯仰梯 =====
+
+    private void drawPitchLadder(Minecraft mc, int w, int h, double cx, double cy,
+                                 double pixelsPerDeg, double viewPitchDeg,
+                                 double cameraRollDeg, FlightState s) {
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        org.lwjgl.opengl.GL11.glTranslatef((float) cx, (float) cy, 0.0F);
+        // 屏幕坐标 y 向下；相机滚转时地平线在屏幕上的倾斜方向与相机滚转相反
+        org.lwjgl.opengl.GL11.glRotatef((float) (-cameraRollDeg), 0.0F, 0.0F, 1.0F);
+        try {
+            for (int e = -30; e <= 30; e += 5) {
+                double y = -(e + viewPitchDeg) * pixelsPerDeg;
+                if (y < -h * 0.85D || y > h * 0.85D) {
+                    continue;
+                }
+                int yi = (int) Math.round(y);
+                int half = e == 0 ? 120 : 64;
+                int gap = 14;
+                int color = e == 0 ? HUD_COLOR : HUD_COLOR_DIM;
+                Gui.drawRect(-half, yi - 1, -gap, yi + 1, color);
+                Gui.drawRect(gap, yi - 1, half, yi + 1, color);
+                if (e != 0) {
+                    String label = e > 0 ? String.format("%02d", e) : String.format("-%02d", -e);
+                    int tw = mc.fontRenderer.getStringWidth(label);
+                    mc.fontRenderer.drawStringWithShadow(label, -half - 8 - tw, yi - 4, HUD_COLOR_TEXT);
+                    mc.fontRenderer.drawStringWithShadow(label, half + 8, yi - 4, HUD_COLOR_TEXT);
+                }
+            }
+            // 中心小准星
+            Gui.drawRect(-1, -8, 1, -3, HUD_COLOR);
+            Gui.drawRect(-1, 3, 1, 8, HUD_COLOR);
+            Gui.drawRect(-8, -1, -3, 1, HUD_COLOR);
+            Gui.drawRect(3, -1, 8, 1, HUD_COLOR);
+        } finally {
+            org.lwjgl.opengl.GL11.glPopMatrix();
+        }
+    }
+
+    // ===== 速度矢量圆环 =====
+
+    private void drawVelocityRing(Minecraft mc, EntityPlayer player, FlightState s, int w, int h) {
+        double speed = s.velocity.lengthVector();
+        if (speed < 1.0E-3D) {
+            return;
+        }
+        Vec3d vhat = s.velocity.scale(1.0D / speed);
+        Vec3d eye = new Vec3d(player.posX, player.posY + player.getEyeHeight(), player.posZ);
+        Vec3d ahead = eye.add(vhat.scale(500.0D));
+        HudProjection.ScreenPos sp = HudProjection.project(ahead);
+        if (!sp.visible || sp.x < -20.0D || sp.x > w + 20.0D || sp.y < -20.0D || sp.y > h + 20.0D) {
+            return;
+        }
+
+        boolean tex = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        boolean light = GL11.glIsEnabled(GL11.GL_LIGHTING);
+        GL11.glPushMatrix();
+        try {
+            GL11.glTranslatef((float) sp.x, (float) sp.y, 0.0F);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glColor4f(0.65F, 1.0F, 0.78F, 0.60F);
+            GL11.glLineWidth(2.0F);
+            GL11.glBegin(GL11.GL_LINE_LOOP);
+            for (int i = 0; i < 32; i++) {
+                double a = i * Math.PI * 2.0D / 32.0D;
+                GL11.glVertex2d(Math.cos(a) * 9.0D, Math.sin(a) * 9.0D);
+            }
+            GL11.glEnd();
+            // 小中心点
+            GL11.glBegin(GL11.GL_LINES);
+            GL11.glVertex2d(-2.0D, 0.0D);
+            GL11.glVertex2d(2.0D, 0.0D);
+            GL11.glVertex2d(0.0D, -2.0D);
+            GL11.glVertex2d(0.0D, 2.0D);
+            GL11.glEnd();
+        } finally {
+            GL11.glLineWidth(1.0F);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            GL11.glPopMatrix();
+            if (tex) GL11.glEnable(GL11.GL_TEXTURE_2D); else GL11.glDisable(GL11.GL_TEXTURE_2D);
+            if (light) GL11.glEnable(GL11.GL_LIGHTING); else GL11.glDisable(GL11.GL_LIGHTING);
+            if (!blend) GL11.glDisable(GL11.GL_BLEND);
+        }
+    }
+
+    // ===== 航向带 =====
+
+    private void drawHeadingTape(Minecraft mc, int w, int h, double cx, FlightState s) {
+        double heading = normalize360(FlightMath.forwardYawDegrees(s) + 180.0D); // 0=N,90=E,180=S,270=W
+        int tapeY = h - 24;
+        int halfW = Math.min(170, w / 3);
+        int rangeDeg = 60;
+        for (int d = -rangeDeg; d <= rangeDeg; d += 5) {
+            int x = (int) Math.round(cx + d / (double) rangeDeg * halfW);
+            int degVal = (int) Math.round(heading) + d;
+            boolean major = ((degVal % 10) + 10) % 10 == 0;
+            int len = major ? 8 : 4;
+            Gui.drawRect(x, tapeY, x + 1, tapeY + len, major ? HUD_COLOR : HUD_COLOR_DIM);
+            if (major) {
+                int degInt = ((degVal % 360) + 360) % 360;
+                String label = String.format("%03d", degInt);
+                int tw = mc.fontRenderer.getStringWidth(label);
+                mc.fontRenderer.drawStringWithShadow(label, x - tw / 2, tapeY + 10, HUD_COLOR_TEXT);
+            }
+        }
+        // 中心指针
+        Gui.drawRect((int) cx - 1, tapeY - 6, (int) cx + 1, tapeY, HUD_COLOR);
+        Gui.drawRect((int) cx - 4, tapeY - 8, (int) cx + 4, tapeY - 6, HUD_COLOR);
+
+        String hdg = I18n.format("tgceaddon.flight_assist.heading") + " "
+                + String.format("%03d", (int) Math.round(heading));
+        int tw = mc.fontRenderer.getStringWidth(hdg);
+        mc.fontRenderer.drawStringWithShadow(hdg, (int) (cx - tw / 2), tapeY - 20, HUD_COLOR_TEXT);
+    }
+
+    // ===== 俯仰/滚转数字 =====
+
+    private void drawAttitudeText(Minecraft mc, int w, int h, FlightState s) {
+        double pitch = FlightMath.forwardPitchDegrees(s);
+        double roll = FlightMath.bankDegrees(s);
+        String p = I18n.format("tgceaddon.flight_assist.pitch") + String.format(" %+.1f°", pitch);
+        String r = I18n.format("tgceaddon.flight_assist.roll") + String.format(" %+.1f°", roll);
+        int x = w - 112;
+        int y = h / 2 - 44;
+        mc.fontRenderer.drawStringWithShadow(p, x, y, HUD_COLOR_TEXT);
+        mc.fontRenderer.drawStringWithShadow(r, x, y + 10, HUD_COLOR_TEXT);
+    }
+
+    private static double normalize360(double deg) {
+        double d = deg % 360.0D;
+        if (d < 0.0D) {
+            d += 360.0D;
+        }
+        return d;
+    }
+}

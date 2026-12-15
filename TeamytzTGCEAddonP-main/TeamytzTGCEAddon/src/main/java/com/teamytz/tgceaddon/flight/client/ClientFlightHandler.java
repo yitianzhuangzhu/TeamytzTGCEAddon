@@ -176,6 +176,29 @@ public class ClientFlightHandler {
         }
     }
 
+    /**
+     * 1.06.0：第一人称相机随飞行滚转倾斜（bank 右倾为正 → CameraSetup.roll 正）。
+     * 视角 yaw/pitch 仍由鼠标控制；这里只叠加机体滚转。
+     */
+    @SubscribeEvent
+    public void onCameraSetup(net.minecraftforge.client.event.EntityViewRenderEvent.CameraSetup event) {
+        if (!FlightConfig.customFlightEnabled) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player == null || event.getEntity() != mc.player) {
+            return;
+        }
+        if (mc.gameSettings.thirdPersonView != 0) {
+            return;
+        }
+        FlightState state = FlightManager.getClientState(mc.player);
+        if (state == null || !state.phase.isCustomFlight()) {
+            return;
+        }
+        event.setRoll((float) FlightMath.bankDegrees(state));
+    }
+
     // ===== 非 CUSTOM：普通喷气上升 / 潜行滑翔 =====
 
     private void tickNonCustom(EntityPlayer player, FlightState state, Minecraft mc, boolean hasPack) {

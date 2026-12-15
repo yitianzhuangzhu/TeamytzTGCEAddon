@@ -163,4 +163,8 @@ item.tgceaddon.turret_control_upgrade.name=炮塔控制升级
 item.tgceaddon.turret_control_upgrade.tip=头显模块的升级模块（任意饰品栏）
 item.tgceaddon.turret_control_upgrade.tip2=需同时佩戴头显模块；解锁炮塔跟随视线瞄准/开火
 item.tgceaddon.flight_assist_upgrade.name=飞行辅助升级
-item.tgceaddon.flight_assist_upgrade.tip=头显模块的升级模块（任意饰品栏）；飞行辅助功能下一版本接入
+item.tgceaddon.flight_assist_upgrade.tip=头显模块的升级模块（任意饰品栏）：飞行 HUD（速度矢量圆环/俯仰梯/滚转与航向显示）
+
+tgceaddon.flight_assist.heading=航向
+tgceaddon.flight_assist.pitch=俯仰
+tgceaddon.flight_assist.roll=滚转

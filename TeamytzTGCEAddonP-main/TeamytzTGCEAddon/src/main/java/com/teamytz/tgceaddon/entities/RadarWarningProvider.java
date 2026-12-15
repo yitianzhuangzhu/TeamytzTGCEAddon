@@ -92,7 +92,9 @@ public class RadarWarningProvider {
                 // 诊断：每 5 秒说明一次"为什么有/没有告警"
                 int turrets = 0, radarOn = 0, los = 0;
                 double closest = -1;
-                for (Entity e : world.loadedEntityList) {
+                // 修复：进入存档时其他 mod/实体系统可能在同一 tick 改动 loadedEntityList，
+                // 直接 foreach 会抛 ConcurrentModificationException 导致服务端崩溃
+                for (Entity e : new ArrayList<>(world.loadedEntityList)) {
                     if (!(e instanceof ITurretEntity)) continue;
                     turrets++;
                     double d = e.getDistance(player.posX, player.posY, player.posZ);

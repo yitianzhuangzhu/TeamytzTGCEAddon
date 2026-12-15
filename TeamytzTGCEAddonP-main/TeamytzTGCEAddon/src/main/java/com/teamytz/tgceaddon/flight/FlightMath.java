@@ -97,4 +97,30 @@ public final class FlightMath {
         }
         return new float[]{yaw, pitch, roll};
     }
+
+    /**
+     * 机体倾斜（滚转）角度（度）：右翼下沉为正。
+     * 用机体右/上向量在世界竖直线上的投影计算，排除俯仰影响。
+     */
+    public static double bankDegrees(FlightState s) {
+        Vec3d f = s.forward;
+        Vec3d upPerp = WORLD_UP.subtract(f.scale(WORLD_UP.dotProduct(f)));
+        if (upPerp.lengthVector() < 1.0E-4D) {
+            return 0.0D;
+        }
+        upPerp = upPerp.normalize();
+        double sin = s.right.dotProduct(upPerp);
+        double cos = s.up.dotProduct(upPerp);
+        return Math.toDegrees(Math.atan2(-sin, cos));
+    }
+
+    /** 机体机头俯仰（度）：抬头为正。 */
+    public static double forwardPitchDegrees(FlightState s) {
+        return Math.toDegrees(Math.asin(clamp(s.forward.y, -1.0D, 1.0D)));
+    }
+
+    /** 机体航向角（MC yaw，度）：0=南、90=西、180=北、-90=东。 */
+    public static double forwardYawDegrees(FlightState s) {
+        return Math.toDegrees(Math.atan2(-s.forward.x, s.forward.z));
+    }
 }
