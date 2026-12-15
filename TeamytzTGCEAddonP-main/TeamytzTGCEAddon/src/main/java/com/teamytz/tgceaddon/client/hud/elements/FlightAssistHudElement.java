@@ -89,7 +89,8 @@ public class FlightAssistHudElement implements HudElement {
         double pixelsPerDeg = (h * 0.5D) / Math.toDegrees(Math.tan(Math.toRadians(fov) * 0.5D));
 
         drawPitchLadder(mc, w, h, cx, cy, pixelsPerDeg, ladderPitchDeg, ladderRollDeg, s);
-        drawVelocityRing(mc, player, s, w, h);
+        drawVelocityRing(mc, player, s, w, h, cx, cy, freeLookHud, ladderYaw, ladderPitch,
+                cameraRollDeg, fov);
         // 自由观察时只有航向跟随视线；其余时间显示机体航向（按 tick 插值平滑滚动）
         double heading = freeLookHud
                 ? normalize360(viewYaw + 180.0D)
@@ -141,17 +142,53 @@ public class FlightAssistHudElement implements HudElement {
 
     // ===== 速度矢量圆环 =====
 
-    private void drawVelocityRing(Minecraft mc, EntityPlayer player, FlightState s, int w, int h) {
+    private void drawVelocityRing(Minecraft mc, EntityPlayer player, FlightState s, int w, int h,
+                                  double cx, double cy, boolean freeLookHud,
+                                  double fixedYawDeg, double fixedPitchDeg,
+                                  double fixedCameraRollDeg, double fovDeg) {
         double speed = s.velocity.lengthVector();
         if (speed < 1.0E-3D) {
             return;
         }
         Vec3d vhat = s.velocity.scale(1.0D / speed);
-        Vec3d eye = new Vec3d(player.posX, player.posY + player.getEyeHeight(), player.posZ);
-        Vec3d ahead = eye.add(vhat.scale(500.0D));
-        HudProjection.ScreenPos sp = HudProjection.project(ahead);
-        if (!sp.visible || sp.x < -20.0D || sp.x > w + 20.0D || sp.y < -20.0D || sp.y > h + 20.0D) {
-            return;
+        double sx;
+        double sy;
+        if (freeLookHud) {
+            // 1.07.2：自由观察时速度环也固定在“飞行前方”的 HUD 坐标系里，
+            // 不随玩家头部/相机转动（只用固定视角方向与相机 roll 做投影）。
+            Vec3d fwd = FlightMath.lookVec((float) fixedYawDeg, (float) fixedPitchDeg);
+            double yawRad = Math.toRadians(fixedYawDeg);
+            Vec3d rightBase = new Vec3d(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
+            Vec3d upBase = rightBase.crossProduct(fwd);
+            if (upBase.lengthVector() < 1.0E-5D) {
+                upBase = FlightMath.WORLD_UP;
+            }
+            upBase = upBase.normalize();
+            double rollRad = Math.toRadians(fixedCameraRollDeg);
+            Vec3d rightCam = rightBase.scale(Math.cos(rollRad)).subtract(upBase.scale(Math.sin(rollRad)));
+            Vec3d upCam = upBase.scale(Math.cos(rollRad)).add(rightBase.scale(Math.sin(rollRad)));
+            double z = vhat.dotProduct(fwd);
+            if (z <= 0.05D) {
+                return;
+            }
+            double x = vhat.dotProduct(rightCam);
+            double y = vhat.dotProduct(upCam);
+            double focal = (h * 0.5D) / Math.tan(Math.toRadians(fovDeg) * 0.5D);
+            sx = cx + (x / z) * focal;
+            sy = cy - (y / z) * focal;
+            if (sx < -20.0D || sx > w + 20.0D || sy < -20.0D || sy > h + 20.0D) {
+                return;
+            }
+        } else {
+            Vec3d eye = new Vec3d(player.posX, player.posY + player.getEyeHeight(), player.posZ);
+            Vec3d ahead = eye.add(vhat.scale(500.0D));
+            HudProjection.ScreenPos sp = HudProjection.project(ahead);
+            if (!sp.visible || sp.x < -20.0D || sp.x > w + 20.0D
+                    || sp.y < -20.0D || sp.y > h + 20.0D) {
+                return;
+            }
+            sx = sp.x;
+            sy = sp.y;
         }
 
         boolean tex = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
@@ -159,7 +196,7 @@ public class FlightAssistHudElement implements HudElement {
         boolean light = GL11.glIsEnabled(GL11.GL_LIGHTING);
         GL11.glPushMatrix();
         try {
-            GL11.glTranslatef((float) sp.x, (float) sp.y, 0.0F);
+            GL11.glTranslatef((float) sx, (float) sy, 0.0F);
             GL11.glDisable(GL11.GL_TEXTURE_2D);
             GL11.glDisable(GL11.GL_LIGHTING);
             GL11.glEnable(GL11.GL_BLEND);
