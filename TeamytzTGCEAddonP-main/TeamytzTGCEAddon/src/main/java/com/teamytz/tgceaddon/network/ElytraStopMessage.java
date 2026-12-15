@@ -35,6 +35,9 @@ public class ElytraStopMessage implements IMessage {
             if (ctx.side == Side.SERVER) {
                 EntityPlayerMP player = ctx.getServerHandler().player;
                 player.getServerWorld().addScheduledTask(() -> {
+                    if (com.teamytz.tgceaddon.flight.FlightManager.isCustomEnabled()) {
+                        return;
+                    }
                     // setActive(false) 内部会清除激活状态 + flag 7
                     ItemElytraJetpack.setActive(player, false);
                 });

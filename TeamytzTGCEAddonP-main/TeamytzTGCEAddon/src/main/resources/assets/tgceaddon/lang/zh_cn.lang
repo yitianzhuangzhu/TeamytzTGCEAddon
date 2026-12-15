@@ -149,3 +149,8 @@ item.tgceaddon.dreadnought_partner.tip_empty=空的召唤器：右键机甲即�
 techguns.turret.targetMobs=攻击敌对生物
 item.tgceaddon.thermal_imager.name=热成像仪
 key.tgceaddon.thermal_toggle=切换热成像视角
+
+key.tgceaddon.flight_toggle=切换飞行状态（空中）
+key.tgceaddon.flight_freelook=按住自由观察
+key.tgceaddon.flight_throttle_up=油门增加（飞行）
+key.tgceaddon.flight_throttle_down=油门减小（飞行）

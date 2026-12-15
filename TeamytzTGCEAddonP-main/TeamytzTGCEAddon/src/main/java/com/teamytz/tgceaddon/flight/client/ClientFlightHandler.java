@@ -1,0 +1,343 @@
+package com.teamytz.tgceaddon.flight.client;
+
+import com.teamytz.tgceaddon.TGCEAddon;
+import com.teamytz.tgceaddon.flight.FlightConfig;
+import com.teamytz.tgceaddon.flight.FlightController;
+import com.teamytz.tgceaddon.flight.FlightInput;
+import com.teamytz.tgceaddon.flight.FlightManager;
+import com.teamytz.tgceaddon.flight.FlightMath;
+import com.teamytz.tgceaddon.flight.FlightPhase;
+import com.teamytz.tgceaddon.flight.FlightPhysics;
+import com.teamytz.tgceaddon.flight.FlightProfile;
+import com.teamytz.tgceaddon.flight.FlightState;
+import com.teamytz.tgceaddon.network.FlightSyncMessage;
+import com.teamytz.tgceaddon.network.PacketHandler;
+import com.teamytz.tgceaddon.proxy.ClientProxy;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.MoverType;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.Vec3d;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+
+/**
+ * 客户端玩家背包 Host 的 Phase 1 主循环：
+ * 输入（F 切换 / WASD 手动杆 / Shift-Z 油门 / 自由观察 / 空格普通喷气 / 潜行滑翔）、
+ * 状态机、自定义物理与飞控、G 生理、状态同步。
+ */
+@SideOnly(Side.CLIENT)
+public class ClientFlightHandler {
+
+    private static final int FREE_LOOK_RETURN_TICKS = 6;
+
+    private FlightPhase lastSentPhase;
+    private boolean lastSentGliding;
+    private double lastSentThrottle = -1.0D;
+    private long lastSyncTime = -100L;
+    private boolean wasActive;
+    private boolean loggedOnce;
+
+    // ===== 键位回调（ClientProxy.onKeyInput 调用） =====
+
+    public static void onActivationKey() {
+        if (!FlightConfig.customFlightEnabled) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc == null || mc.player == null || mc.world == null || mc.currentScreen != null) {
+            return;
+        }
+        EntityPlayer player = mc.player;
+        FlightState state = FlightManager.getOrCreateClientState(player);
+        if (state.phase.isCustomFlight()) {
+            exitCustom(player, state);
+            return;
+        }
+        if (player.onGround || player.capabilities.isFlying || player.isRiding()
+                || player.isInWater() || player.isInLava()) {
+            return;
+        }
+        if (!FlightManager.hasBackpack(player) || !FlightManager.hasFuel(player)) {
+            return;
+        }
+        FlightManager.initClientStateForCustom(state, player);
+        state.dimension = player.dimension;
+        state.throttle = 0.0D;
+        state.aimDir = FlightMath.lookVec(player.rotationYaw, player.rotationPitch);
+        state.freeLook = false;
+        state.returningFromFreeLook = false;
+        state.returnTicks = 0;
+        ItemStack back = FlightManager.getBackpack(player);
+        if (!back.isEmpty()) {
+            FlightManager.setClientFuelDamage(player, back.getItemDamage());
+        }
+        player.fallDistance = 0.0F;
+        if (FlightConfig.DEBUG_LOG) {
+            TGCEAddon.getLogger().info("[Flight] CLIENT 进入 CUSTOM");
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        EntityPlayer player = event.player;
+        if (player == null || player.world == null || !player.world.isRemote) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (player != mc.player) {
+            return;
+        }
+        FlightState state = FlightManager.getOrCreateClientState(player);
+        if (event.phase == TickEvent.Phase.END) {
+            tickEnd(player, state);
+            return;
+        }
+        tickStart(player, state, mc);
+    }
+
+    private void tickStart(EntityPlayer player, FlightState state, Minecraft mc) {
+        if (!FlightConfig.customFlightEnabled) {
+            if (state.phase != FlightPhase.OFF || state.gliding || state.isCustomFlight()) {
+                state.resetOff();
+                state.dimension = Integer.MIN_VALUE;
+                syncState(player, state, true);
+            }
+            return;
+        }
+
+        boolean hasPack = FlightManager.hasBackpack(player);
+
+        // ===== 强制退出条件 =====
+        if (state.phase.isCustomFlight()) {
+            if (!hasPack || player.isDead || player.dimension != state.dimension
+                    || player.capabilities.isFlying || player.isRiding()
+                    || player.isInWater() || player.isInLava()) {
+                exitCustom(player, state);
+                // 退出后本 tick 继续走非 CUSTOM 分支（可能按住空格开始喷气上升）
+            }
+        }
+        if (!hasPack && state.phase != FlightPhase.OFF) {
+            state.phase = FlightPhase.OFF;
+        }
+
+        if (state.phase.isCustomFlight()) {
+            updateFreeLook(player, state, mc, true);
+            tickCustom(player, state, mc);
+        } else {
+            tickNonCustom(player, state, mc, hasPack);
+        }
+        syncState(player, state, false);
+    }
+
+    private void tickEnd(EntityPlayer player, FlightState state) {
+        // CUSTOM 中 Shift 是油门（油门增加），不是原版潜行：
+        // PlayerTickEvent.END 在 onLivingUpdate/travel 之后、onUpdateWalkingPlayer 发送 CPacketInput 之前，
+        // 这里清掉 movementInput.sneak，客户端就不会发潜行包、也不会蹲下/降低眼高。
+        if (state.phase.isCustomFlight() && player instanceof EntityPlayerSP) {
+            EntityPlayerSP sp = (EntityPlayerSP) player;
+            if (sp.movementInput != null) {
+                sp.movementInput.sneak = false;
+            }
+        }
+        // 自由观察松开后的相机回正：在 tick 末尾再压一次朝向，防止鼠标在 onLivingUpdate 中把它拉走
+        if (state.phase.isCustomFlight() && state.returningFromFreeLook) {
+            applyReturnPose(player, state);
+        }
+    }
+
+    // ===== 非 CUSTOM：普通喷气上升 / 潜行滑翔 =====
+
+    private void tickNonCustom(EntityPlayer player, FlightState state, Minecraft mc, boolean hasPack) {
+        boolean jump = mc.gameSettings.keyBindJump.isKeyDown();
+        int fuel = FlightManager.getClientFuelDamage(player);
+        int fuelMax = FlightManager.getFuelMax(player);
+        boolean fuelOk = fuel < fuelMax;
+        boolean ascend = jump && hasPack && fuelOk && !player.capabilities.isFlying;
+
+        if (ascend) {
+            state.phase = FlightPhase.JETPACK_ASCENT;
+            state.gliding = false;
+            player.motionY = Math.min(player.motionY + FlightConfig.ASCENT_ACCEL, FlightConfig.ASCENT_MAX_RISE);
+            player.fallDistance = 0.0F;
+            return;
+        }
+
+        if (state.phase != FlightPhase.OFF) {
+            state.phase = FlightPhase.OFF;
+        }
+        boolean glide = hasPack && player.isSneaking() && !player.onGround
+                && player.motionY < -0.10D && !player.capabilities.isFlying;
+        state.gliding = glide;
+        if (glide) {
+            double motion = Math.min(0.08D, -0.1D - player.motionY);
+            player.motionY += motion;
+            Vec3d look = player.getLookVec();
+            player.motionX += look.x * motion;
+            player.motionZ += look.z * motion;
+            player.jumpMovementFactor += 0.03F;
+            player.fallDistance = 0.0F;
+        }
+    }
+
+    // ===== CUSTOM：自定义物理 + 鼠标飞控 =====
+
+    private void tickCustom(EntityPlayer player, FlightState state, Minecraft mc) {
+        if (player.onGround || player.isDead || player.isRiding()
+                || player.isInWater() || player.isInLava() || player.dimension != state.dimension) {
+            exitCustom(player, state);
+            return;
+        }
+
+        int fuel = FlightManager.getClientFuelDamage(player);
+        int fuelMax = FlightManager.getFuelMax(player);
+        if (state.phase == FlightPhase.CUSTOM_POWERED && fuel >= fuelMax) {
+            state.phase = FlightPhase.CUSTOM_GLIDE;
+            state.throttle = 0.0D;
+            state.fuelAccum = 0.0D;
+        } else if (state.phase == FlightPhase.CUSTOM_GLIDE && fuel < fuelMax) {
+            // 滑翔中重新获得燃料（自动/外部补充）→ 允许重新点火
+            state.phase = FlightPhase.CUSTOM_POWERED;
+        }
+        if (state.phase == FlightPhase.CUSTOM_GLIDE
+                && state.velocity.lengthVector() < FlightConfig.V_GLIDE_EXIT) {
+            exitCustom(player, state);
+            return;
+        }
+
+        FlightInput in = new FlightInput();
+        // W 推杆低头=-1，S 拉杆抬头=+1；A 左滚=-1，D 右滚=+1
+        in.manualPitch = (mc.gameSettings.keyBindBack.isKeyDown() ? 1.0D : 0.0D)
+                - (mc.gameSettings.keyBindForward.isKeyDown() ? 1.0D : 0.0D);
+        in.manualRoll = (mc.gameSettings.keyBindRight.isKeyDown() ? 1.0D : 0.0D)
+                - (mc.gameSettings.keyBindLeft.isKeyDown() ? 1.0D : 0.0D);
+        in.throttleUp = isDown(ClientProxy.keyFlightThrottleUp);
+        in.throttleDown = isDown(ClientProxy.keyFlightThrottleDown);
+
+        FlightProfile profile = FlightProfile.PLAYER_JETPACK;
+        FlightController.update(state, profile, in, FlightConfig.TICK_SECONDS);
+        Vec3d disp = FlightPhysics.step(state, profile, FlightConfig.TICK_SECONDS, FlightConfig.SUBSTEPS);
+        player.move(MoverType.SELF, disp.x, disp.y, disp.z);
+        if (player.collidedHorizontally || player.collidedVertically) {
+            FlightPhysics.resolveCollisionVelocity(state, player.collidedHorizontally, player.collidedVertically);
+        }
+        player.motionX = state.velocity.x / 20.0D;
+        player.motionY = state.velocity.y / 20.0D;
+        player.motionZ = state.velocity.z / 20.0D;
+        player.fallDistance = 0.0F;
+
+        FlightManager.updateGPhysiology(state, player, FlightConfig.TICK_SECONDS);
+
+        if (player.onGround || player.isInWater() || player.isInLava() || player.isRiding()) {
+            exitCustom(player, state);
+            return;
+        }
+        if (FlightConfig.DEBUG_LOG && !loggedOnce) {
+            loggedOnce = true;
+            TGCEAddon.getLogger().info("[Flight] CLIENT CUSTOM phase={} throttle={} speed={} G={}",
+                    state.phase, String.format("%.2f", state.throttle),
+                    String.format("%.1f", state.velocity.lengthVector()), String.format("%.2f", state.lastGz));
+        }
+    }
+
+    private static boolean isDown(KeyBinding key) {
+        return key != null && key.isKeyDown();
+    }
+
+    // ===== 自由观察 =====
+
+    private void updateFreeLook(EntityPlayer player, FlightState state, Minecraft mc, boolean allowTransitions) {
+        boolean held = isDown(ClientProxy.keyFlightFreeLook) && mc.currentScreen == null;
+        if (held) {
+            if (!state.freeLook) {
+                state.freeLook = true;
+                state.returningFromFreeLook = false;
+                state.returnTicks = 0;
+                state.frozenYaw = player.rotationYaw;
+                state.frozenPitch = player.rotationPitch;
+                state.frozenAimDir = state.aimDir;
+            }
+            state.aimDir = state.frozenAimDir;
+            return;
+        }
+        if (state.freeLook) {
+            state.freeLook = false;
+            state.returningFromFreeLook = true;
+            state.returnTicks = 0;
+            state.returnStartYaw = player.rotationYaw;
+            state.returnStartPitch = player.rotationPitch;
+            state.aimDir = state.frozenAimDir;
+        }
+        if (state.returningFromFreeLook) {
+            if (allowTransitions) {
+                state.returnTicks++;
+            }
+            applyReturnPose(player, state);
+            state.aimDir = state.frozenAimDir;
+            if (state.returnTicks >= FREE_LOOK_RETURN_TICKS) {
+                state.returningFromFreeLook = false;
+                state.returnTicks = 0;
+                player.rotationYaw = state.frozenYaw;
+                player.rotationPitch = state.frozenPitch;
+                state.aimDir = FlightMath.lookVec(state.frozenYaw, state.frozenPitch);
+                state.frozenAimDir = state.aimDir;
+            }
+        } else {
+            state.aimDir = FlightMath.lookVec(player.rotationYaw, player.rotationPitch);
+        }
+    }
+
+    private static void applyReturnPose(EntityPlayer player, FlightState state) {
+        float t = (float) FlightMath.clamp(state.returnTicks / (double) FREE_LOOK_RETURN_TICKS, 0.0D, 1.0D);
+        player.rotationYaw = lerpAngle(state.returnStartYaw, state.frozenYaw, t);
+        player.rotationPitch = state.returnStartPitch + (state.frozenPitch - state.returnStartPitch) * t;
+    }
+
+    private static float lerpAngle(float from, float to, float t) {
+        float d = (to - from) % 360.0F;
+        if (d > 180.0F) {
+            d -= 360.0F;
+        } else if (d < -180.0F) {
+            d += 360.0F;
+        }
+        return from + d * t;
+    }
+
+    // ===== 退出与网络 =====
+
+    private static void exitCustom(EntityPlayer player, FlightState state) {
+        FlightManager.exitCustomToWalking(state, player);
+        state.freeLook = false;
+        state.returningFromFreeLook = false;
+        state.returnTicks = 0;
+        state.dimension = Integer.MIN_VALUE;
+        if (FlightConfig.DEBUG_LOG) {
+            TGCEAddon.getLogger().info("[Flight] CLIENT 退出 CUSTOM → OFF（走路）");
+        }
+    }
+
+    private void syncState(EntityPlayer player, FlightState state, boolean force) {
+        boolean active = state.phase != FlightPhase.OFF || state.gliding;
+        long now = player.world == null ? 0L : player.world.getTotalWorldTime();
+        boolean changed = force
+                || state.phase != lastSentPhase
+                || state.gliding != lastSentGliding
+                || Math.abs(state.throttle - lastSentThrottle) > 1.0E-4D;
+        boolean shouldSend = active
+                ? (changed || now - lastSyncTime >= 5L)
+                : (wasActive || changed);
+        if (!shouldSend) {
+            return;
+        }
+        PacketHandler.sendToServer(new FlightSyncMessage(state.phase, state.throttle, state.gliding));
+        lastSentPhase = state.phase;
+        lastSentGliding = state.gliding;
+        lastSentThrottle = state.throttle;
+        lastSyncTime = now;
+        wasActive = active;
+    }
+}

@@ -42,6 +42,9 @@ public class BoostStateMessage implements IMessage {
             if (ctx.side == Side.SERVER) {
                 EntityPlayerMP player = ctx.getServerHandler().player;
                 player.getServerWorld().addScheduledTask(() -> {
+                    if (com.teamytz.tgceaddon.flight.FlightManager.isCustomEnabled()) {
+                        return;
+                    }
                     ItemElytraJetpack.setBoosting(player, message.boosting);
                 });
             }

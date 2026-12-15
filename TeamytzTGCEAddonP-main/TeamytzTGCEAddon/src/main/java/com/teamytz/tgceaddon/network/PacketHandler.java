@@ -44,6 +44,10 @@ public class PacketHandler
         network.registerMessage(RadarWarningMessage.Handler.class, RadarWarningMessage.class, discriminator++, Side.CLIENT);
         // 伙伴模式提示（v2 重建）：切换跟随/留守后的 HUD 文字
         network.registerMessage(PartnerHintMessage.Handler.class, PartnerHintMessage.class, discriminator++, Side.CLIENT);
+        // 全新飞行机制：客户端飞行阶段/油门同步（客户端 → 服务端）
+        network.registerMessage(FlightSyncMessage.Handler.class, FlightSyncMessage.class, discriminator++, Side.SERVER);
+        // 全新飞行机制：服务端燃料耐久同步（服务端 → 客户端）
+        network.registerMessage(FlightFuelMessage.Handler.class, FlightFuelMessage.class, discriminator++, Side.CLIENT);
     }
 
     public static void sendToServer(IMessage message)

@@ -1,0 +1,136 @@
+package com.teamytz.tgceaddon.flight;
+
+/**
+ * 飞行器参数集（每个 Host 一份）。
+ *
+ * <p>坐标系：机体 x=前、y=右、z=下（右手系）。所有单位 SI（m/s、N、kg、rad）。</p>
+ */
+public final class FlightProfile {
+
+    public final String id;
+
+    // 质量/几何/推进
+    public final double mass;
+    public final double wingArea;
+    public final double span;
+    public final double chord;
+    public final double thrustMax;
+    public final double rho;
+
+    // 气动系数
+    public final double cl0;
+    public final double clAlpha;
+    public final double clMax;
+    public final double cd0;
+    public final double kInduced;
+    public final double cyBeta;
+
+    // 转动惯量（kg·m²）
+    public final double inertiaRoll;
+    public final double inertiaPitch;
+    public final double inertiaYaw;
+
+    // 三轴力矩系数
+    public final double clDeltaA;
+    public final double clP;
+    public final double cm0;
+    public final double cmAlpha;
+    public final double cmDeltaE;
+    public final double cmQ;
+    public final double cnBeta;
+    public final double cnDeltaR;
+    public final double cnR;
+
+    // 飞控/作动器
+    public final double kPath;
+    public final double kRoll;
+    public final double kRollDamp;
+    public final double kAlpha;
+    public final double kPitchRateDamp;
+    public final double kBeta;
+    public final double kYawRateDamp;
+    public final double maxRollRateRad;
+    public final double actuatorFullTime;
+
+    // 最大速度目标（满油门平飞）
+    public final double vMaxTarget;
+    public final double extraDragK;
+
+    public FlightProfile(String id,
+                         double mass, double wingArea, double span, double chord, double thrustMax, double rho,
+                         double cl0, double clAlpha, double clMax, double cd0, double kInduced, double cyBeta,
+                         double inertiaRoll, double inertiaPitch, double inertiaYaw,
+                         double clDeltaA, double clP, double cm0, double cmAlpha, double cmDeltaE, double cmQ,
+                         double cnBeta, double cnDeltaR, double cnR,
+                         double kPath, double kRoll, double kRollDamp, double kAlpha, double kPitchRateDamp,
+                         double kBeta, double kYawRateDamp,
+                         double maxRollRateDeg, double actuatorFullTime, double vMaxTarget) {
+        this.id = id;
+        this.mass = mass;
+        this.wingArea = wingArea;
+        this.span = span;
+        this.chord = chord;
+        this.thrustMax = thrustMax;
+        this.rho = rho;
+        this.cl0 = cl0;
+        this.clAlpha = clAlpha;
+        this.clMax = clMax;
+        this.cd0 = cd0;
+        this.kInduced = kInduced;
+        this.cyBeta = cyBeta;
+        this.inertiaRoll = inertiaRoll;
+        this.inertiaPitch = inertiaPitch;
+        this.inertiaYaw = inertiaYaw;
+        this.clDeltaA = clDeltaA;
+        this.clP = clP;
+        this.cm0 = cm0;
+        this.cmAlpha = cmAlpha;
+        this.cmDeltaE = cmDeltaE;
+        this.cmQ = cmQ;
+        this.cnBeta = cnBeta;
+        this.cnDeltaR = cnDeltaR;
+        this.cnR = cnR;
+        this.kPath = kPath;
+        this.kRoll = kRoll;
+        this.kRollDamp = kRollDamp;
+        this.kAlpha = kAlpha;
+        this.kPitchRateDamp = kPitchRateDamp;
+        this.kBeta = kBeta;
+        this.kYawRateDamp = kYawRateDamp;
+        this.maxRollRateRad = Math.toRadians(maxRollRateDeg);
+        this.actuatorFullTime = actuatorFullTime;
+        this.vMaxTarget = vMaxTarget;
+        // 满油门平飞时推力 = 气动阻力 + k_v·V²；反算 k_v 让满油门渐近 V_MAX
+        double q = 0.5D * rho * vMaxTarget * vMaxTarget;
+        double clLevel = mass * FlightConfig.G0 / Math.max(1.0D, q * wingArea);
+        clLevel = Math.max(-clMax, Math.min(clMax, clLevel));
+        double cdLevel = cd0 + kInduced * clLevel * clLevel;
+        double dragAero = q * wingArea * cdLevel;
+        double kv = (thrustMax - dragAero) / (vMaxTarget * vMaxTarget);
+        this.extraDragK = Math.max(0.0D, kv);
+    }
+
+    /**
+     * 玩家鞘翅喷气背包初版参数（docs/13 v5 街机向初值）。
+     */
+    public static final FlightProfile PLAYER_JETPACK = new FlightProfile(
+            "player_jetpack",
+            120.0D,   // mass kg
+            2.0D,     // wing area（街机升力：80m/s 可拉出 >8G）
+            2.2D,     // span
+            0.55D,    // chord
+            3000.0D,  // max thrust N
+            1.225D,   // rho
+            0.08D, 4.5D, 2.0D,       // cl0, clAlpha, clMax (no stall)
+            0.05D, 0.045D, 0.6D,     // cd0, kInduced, cyBeta
+            10.0D, 16.0D, 12.0D,     // inertia roll/pitch/yaw
+            0.15D, -0.5D,            // clDeltaA, clP
+            0.0D, -1.2D, 0.5D, -20.0D, // cm0, cmAlpha, cmDeltaE, cmQ
+            0.8D, 0.15D, -1.0D,      // cnBeta, cnDeltaR, cnR
+            1.5D, 3.0D, 0.6D,        // kPath, kRoll, kRollDamp
+            1.2D, 0.2D,              // kAlpha, kPitchRateDamp
+            1.5D, 0.4D,              // kBeta, kYawRateDamp
+            300.0D, 0.25D,           // max roll rate deg/s, actuator full time s
+            80.0D                    // vMaxTarget m/s
+    );
+}

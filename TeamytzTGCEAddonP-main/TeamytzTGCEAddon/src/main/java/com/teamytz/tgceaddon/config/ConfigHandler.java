@@ -21,6 +21,7 @@ public class ConfigHandler {
     private static final String CATEGORY_LIGHT = "光效";
     private static final String CATEGORY_GUN_ALERT = "枪声警觉";
     private static final String CATEGORY_PROJECTILE = "弹丸穿透";
+    private static final String CATEGORY_FLIGHT = "飞行";
 
     private static Configuration config;
 
@@ -122,6 +123,11 @@ public class ConfigHandler {
                 "子弹/炮弹可以直接穿过去的方块（注册名）。默认各种树叶/藤蔓/蜘蛛网/草。\n"
                         + "玻璃类方块不在此表也照样会被子弹击碎（单独机制）。\n"
                         + "黑名单（永远不穿透）：高爆弹（HE/M1 HE）、烧穿方块的光束（激光/NDR 光束）");
+
+        // ===== 全新飞行机制（docs/13 v5）=====
+        com.teamytz.tgceaddon.flight.FlightConfig.customFlightEnabled = config.getBoolean(
+                "customFlightEnabled", CATEGORY_FLIGHT, true,
+                "启用全新飞行机制（物理+鼠标飞控+G力）；false 时退回旧喷射背包/原版鞘翅验证逻辑");
 
         config.save();
 

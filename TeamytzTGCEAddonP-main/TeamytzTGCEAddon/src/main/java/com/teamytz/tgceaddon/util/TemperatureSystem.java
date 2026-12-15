@@ -308,24 +308,29 @@ public final class TemperatureSystem {
         }
         double base;
         if (entity instanceof EntityPlayer) {
-            base = ENTITY_PLAYER;
             EntityPlayer p = (EntityPlayer) entity;
-            // 剧烈运动产热：冲刺 / 飞行加速时核心体温上浮
-            if (p.isSprinting()) {
-                base += 1.5D;
-            }
-            if (p.isElytraFlying()) {
-                base += 3.0D;
-            }
-            // 0.95.1：**喷气背包**是强热源，分两档 ——
-            //   滑翔（无动力）：仅背包外壳散热 → +5°C
-            //   动力加速：尾焰把整个人包在高温气流里 → +763°C（≈800°C），
-            //             这正是红外制导在玩家加速时更容易锁定他的物理依据。
-            if (com.teamytz.tgceaddon.item.ItemElytraJetpack.isActive(p)) {
-                if (com.teamytz.tgceaddon.item.ItemElytraJetpack.isBoosting(p)) {
-                    base += PLAYER_JETPACK_BOOST_BONUS;
-                } else {
-                    base += PLAYER_JETPACK_GLIDE_BONUS;
+            // 1.04.0 全新飞行机制（docs/13 v5）：
+            // CUSTOM 温度 = 200 + 300·油门（滑翔=200，满油门=500）；
+            // 普通喷气上升 = 400；非 CUSTOM 潜行滑翔 = 200；走路 = 37。
+            double flightTemp = com.teamytz.tgceaddon.flight.FlightManager.getPlayerFlightTemperature(p);
+            if (!Double.isNaN(flightTemp)) {
+                base = flightTemp;
+            } else {
+                base = ENTITY_PLAYER;
+                // 剧烈运动产热：冲刺 / 飞行加速时核心体温上浮
+                if (p.isSprinting()) {
+                    base += 1.5D;
+                }
+                if (p.isElytraFlying()) {
+                    base += 3.0D;
+                }
+                // 旧验证版喷气背包（自定义飞行关闭时的兼容路径）
+                if (com.teamytz.tgceaddon.item.ItemElytraJetpack.isActive(p)) {
+                    if (com.teamytz.tgceaddon.item.ItemElytraJetpack.isBoosting(p)) {
+                        base += PLAYER_JETPACK_BOOST_BONUS;
+                    } else {
+                        base += PLAYER_JETPACK_GLIDE_BONUS;
+                    }
                 }
             }
         } else if (entity instanceof com.teamytz.tgceaddon.entities.ITurretEntity) {

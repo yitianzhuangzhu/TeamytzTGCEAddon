@@ -74,10 +74,22 @@ public class ModelElytraJetpack extends ModelAdditionalSlotBase {
         if (entityIn != null && entityIn instanceof EntityPlayer) {
             EntityPlayer entityPlayer = (EntityPlayer) entityIn;
 
-            // 粒子条件:鞘翅飞行中按住空格(加速)才喷焰
+            // 粒子条件（1.04.0 全新飞行机制）：
+            //   CUSTOM_POWERED 中 throttle>0 喷焰；普通喷气上升（空格）也喷焰；
+            //   旧验证版逻辑仅在禁用新机制时保留。
             boolean showFlames = false;
             TGExtendedPlayer props = TGExtendedPlayer.get(entityPlayer);
-            if (props != null) {
+            com.teamytz.tgceaddon.flight.FlightState flight =
+                    com.teamytz.tgceaddon.flight.FlightManager.getClientState(entityPlayer);
+            if (flight != null) {
+                if (flight.phase == com.teamytz.tgceaddon.flight.FlightPhase.JETPACK_ASCENT) {
+                    showFlames = true;
+                } else if (flight.phase == com.teamytz.tgceaddon.flight.FlightPhase.CUSTOM_POWERED
+                        && flight.throttle > 0.001D) {
+                    showFlames = true;
+                }
+            }
+            if (!com.teamytz.tgceaddon.flight.FlightManager.isCustomEnabled() && props != null) {
                 showFlames = props.isJumpkeyPressed() && entityPlayer.isElytraFlying();
             }
 

@@ -38,6 +38,9 @@ public class ElytraStartMessage implements IMessage {
             if (ctx.side == Side.SERVER) {
                 EntityPlayerMP player = ctx.getServerHandler().player;
                 player.getServerWorld().addScheduledTask(() -> {
+                    if (com.teamytz.tgceaddon.flight.FlightManager.isCustomEnabled()) {
+                        return;
+                    }
                     // 空中且未飞行时才启动
                     if (!player.onGround && !player.isElytraFlying()) {
                         // 标记背包鞘翅激活(每 tick 保持 flag 7)
@@ -56,4 +59,3 @@ public class ElytraStartMessage implements IMessage {
         }
     }
 }
-

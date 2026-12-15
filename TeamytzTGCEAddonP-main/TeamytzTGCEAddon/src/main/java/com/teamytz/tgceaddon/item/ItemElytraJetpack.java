@@ -158,6 +158,10 @@ public class ItemElytraJetpack extends Item implements ITGSpecialSlot {
 
     @Override
     public void onPlayerTick(ItemStack item, PlayerTickEvent event) {
+        // 1.04.0：全新飞行机制默认接管；旧验证版逻辑仅在关闭自定义飞行时保留
+        if (com.teamytz.tgceaddon.flight.FlightManager.isCustomEnabled()) {
+            return;
+        }
         EntityPlayer player = event.player;
 
         // 双保险:END 阶段也保持 flag 7(对抗 updateElytra 的胸甲检查取消)。
@@ -324,6 +328,9 @@ public class ItemElytraJetpack extends Item implements ITGSpecialSlot {
         if (event.phase != TickEvent.Phase.START) {
             return;
         }
+        if (com.teamytz.tgceaddon.flight.FlightManager.isCustomEnabled()) {
+            return;
+        }
         EntityPlayer player = event.player;
         TGExtendedPlayer props = TGExtendedPlayer.get(player);
         ItemStack back = props.tg_inventory.inventory.get(TGPlayerInventory.SLOT_BACK);
@@ -339,6 +346,9 @@ public class ItemElytraJetpack extends Item implements ITGSpecialSlot {
      */
     @SubscribeEvent
     public static void onRenderPlayerPre(net.minecraftforge.client.event.RenderPlayerEvent.Pre event) {
+        if (com.teamytz.tgceaddon.flight.FlightManager.isCustomEnabled()) {
+            return;
+        }
         EntityPlayer player = event.getEntityPlayer();
         if (isActive(player) && !player.onGround) {
             setElytraFlag(player, true);
@@ -354,6 +364,9 @@ public class ItemElytraJetpack extends Item implements ITGSpecialSlot {
      * 停止鞘翅、清除 flag7、清掉残余滑翔速度,避免"站姿 + 鞘翅漂浮"的混合飘。
      */
     public static void keepElytraActive(EntityPlayer player) {
+        if (com.teamytz.tgceaddon.flight.FlightManager.isCustomEnabled()) {
+            return;
+        }
         if (isActive(player)) {
             // 创造飞行开启(双击空格等):移交创造飞行,彻底退出鞘翅
             if (player.capabilities.isFlying) {
@@ -390,7 +403,7 @@ public class ItemElytraJetpack extends Item implements ITGSpecialSlot {
     }
 
     /** 从玩家背包消耗 FUEL_TANK 补充燃料(与科技枪喷气背包一致) */
-    protected void tryReloadFuel(ItemStack item, EntityPlayer player) {
+    public static void tryReloadFuel(ItemStack item, EntityPlayer player) {
         if (InventoryUtil.consumeAmmoPlayer(player, TGItems.FUEL_TANK)) {
             item.setItemDamage(0);
             int left = InventoryUtil.addAmmoToPlayerInventory(player, TGItems.FUEL_TANK_EMPTY);

@@ -1,0 +1,91 @@
+package com.teamytz.tgceaddon.flight;
+
+import net.minecraft.util.math.Vec3d;
+
+/** 单个飞行主体的运行状态（客户端完整物理 / 服务端轻量副本共用）。 */
+public final class FlightState {
+
+    public FlightPhase phase = FlightPhase.OFF;
+
+    /** 世界速度矢量，m/s */
+    public Vec3d velocity = new Vec3d(0.0D, 0.0D, 0.0D);
+
+    /** 机体基：前/右/上（右手系；下 = -up） */
+    public Vec3d forward = new Vec3d(0.0D, 0.0D, 1.0D);
+    public Vec3d right = new Vec3d(-1.0D, 0.0D, 0.0D);
+    public Vec3d up = new Vec3d(0.0D, 1.0D, 0.0D);
+
+    /** 机体角速度（rad/s）：绕 forward / right / down 轴 */
+    public double rollRate;
+    public double pitchRate;
+    public double yawRate;
+
+    /** 油门 0..1（百分比） */
+    public double throttle;
+
+    /** 三轴舵面实际偏角 -1..1 */
+    public double elevator;
+    public double aileron;
+    public double rudder;
+
+    /** 飞行指向（通常=视角方向；自由观察时冻结） */
+    public Vec3d aimDir = new Vec3d(0.0D, 0.0D, 1.0D);
+
+    /** 黑视/红视深度 0..1 */
+    public double gPosDepth;
+    public double gNegDepth;
+    public boolean controlLocked;
+    /** 物理层最近一次算出的法向载荷（G） */
+    public double lastGz = 1.0D;
+
+    /** 非 CUSTOM 的科技枪潜行滑翔标记（服务端温度/fallDistance 使用） */
+    public boolean gliding;
+
+    // ===== 客户端：自由观察（松开 War Thunder 式回正） =====
+    public boolean freeLook;
+    public boolean returningFromFreeLook;
+    public float frozenYaw;
+    public float frozenPitch;
+    public Vec3d frozenAimDir = new Vec3d(0.0D, 0.0D, 1.0D);
+    public int returnTicks;
+    public float returnStartYaw;
+    public float returnStartPitch;
+
+    /** 客户端：进入 CUSTOM 时的维度（切换维度立即退出） */
+    public int dimension = Integer.MIN_VALUE;
+
+    /** 服务端：状态包最近更新时间/燃料小数累计 */
+    public long lastUpdateTick = -1L;
+    public double fuelAccum;
+    /** 服务端：上次同步给客户端的燃料/阶段（避免无变化重复发包） */
+    public int lastSentFuelDamage = -1;
+    public int lastSentPhase = -1;
+
+    public FlightState() {
+    }
+
+    public void resetOff() {
+        phase = FlightPhase.OFF;
+        gliding = false;
+        velocity = new Vec3d(0.0D, 0.0D, 0.0D);
+        rollRate = 0.0D;
+        pitchRate = 0.0D;
+        yawRate = 0.0D;
+        throttle = 0.0D;
+        elevator = 0.0D;
+        aileron = 0.0D;
+        rudder = 0.0D;
+        gPosDepth = 0.0D;
+        gNegDepth = 0.0D;
+        controlLocked = false;
+        lastGz = 1.0D;
+        fuelAccum = 0.0D;
+        freeLook = false;
+        returningFromFreeLook = false;
+        returnTicks = 0;
+    }
+
+    public boolean isCustomFlight() {
+        return phase.isCustomFlight();
+    }
+}

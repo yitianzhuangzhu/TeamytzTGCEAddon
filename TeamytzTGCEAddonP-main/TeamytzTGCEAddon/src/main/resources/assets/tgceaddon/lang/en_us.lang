@@ -149,3 +149,8 @@ item.tgceaddon.dreadnought_partner.tip_empty=Empty beacon: right-click the mech 
 techguns.turret.targetMobs=Target Hostile Mobs
 item.tgceaddon.thermal_imager.name=Thermal Imager
 key.tgceaddon.thermal_toggle=Toggle Thermal Vision
+
+key.tgceaddon.flight_toggle=Flight Mode Toggle (in air)
+key.tgceaddon.flight_freelook=Hold to Free Look
+key.tgceaddon.flight_throttle_up=Throttle Up (flight)
+key.tgceaddon.flight_throttle_down=Throttle Down (flight)

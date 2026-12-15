@@ -121,6 +121,24 @@ public class ClientProxy extends CommonProxy
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyHmdFire);
         // registerEntityRenderers() 在父类中被调用
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyThermalToggle);
+
+        // ===== 全新飞行机制（docs/13 v5 Phase 1）键位 =====
+        // F：同一个键空中进入/退出 CUSTOM；C：按住自由观察；Shift：油门增加；Z：油门减小
+        keyFlightToggle = new net.minecraft.client.settings.KeyBinding(
+                "key.tgceaddon.flight_toggle", org.lwjgl.input.Keyboard.KEY_F, "key.categories.tgceaddon");
+        keyFlightFreeLook = new net.minecraft.client.settings.KeyBinding(
+                "key.tgceaddon.flight_freelook", org.lwjgl.input.Keyboard.KEY_C, "key.categories.tgceaddon");
+        keyFlightThrottleUp = new net.minecraft.client.settings.KeyBinding(
+                "key.tgceaddon.flight_throttle_up", org.lwjgl.input.Keyboard.KEY_LSHIFT, "key.categories.tgceaddon");
+        keyFlightThrottleDown = new net.minecraft.client.settings.KeyBinding(
+                "key.tgceaddon.flight_throttle_down", org.lwjgl.input.Keyboard.KEY_Z, "key.categories.tgceaddon");
+        net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyFlightToggle);
+        net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyFlightFreeLook);
+        net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyFlightThrottleUp);
+        net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyFlightThrottleDown);
+        // 飞行客户端主循环（客户端专用事件处理器）
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(
+                new com.teamytz.tgceaddon.flight.client.ClientFlightHandler());
     }
 
     // ===== 头瞄控制器键位（0.33.0）=====
@@ -128,6 +146,14 @@ public class ClientProxy extends CommonProxy
     /** 热成像视角开关（0.96.0） */
     public static net.minecraft.client.settings.KeyBinding keyThermalToggle;
     public static net.minecraft.client.settings.KeyBinding keyHmdFire;
+    /** 飞行激活/退出（默认 F） */
+    public static net.minecraft.client.settings.KeyBinding keyFlightToggle;
+    /** 自由观察（默认 C） */
+    public static net.minecraft.client.settings.KeyBinding keyFlightFreeLook;
+    /** 油门增加（默认 Shift）；CUSTOM 中同时屏蔽原版潜行 */
+    public static net.minecraft.client.settings.KeyBinding keyFlightThrottleUp;
+    /** 油门减小（默认 Z） */
+    public static net.minecraft.client.settings.KeyBinding keyFlightThrottleDown;
 
     /**
      * 键位输入：开关头瞄控制 / 手动开火。
@@ -142,6 +168,10 @@ public class ClientProxy extends CommonProxy
         // 热成像视角开关（0.96.0）：纯客户端，不发包
         if (keyThermalToggle != null && keyThermalToggle.isPressed()) {
             com.teamytz.tgceaddon.client.ThermalClientState.toggle();
+        }
+        // 全新飞行机制：F 键空中切换 CUSTOM/OFF
+        if (keyFlightToggle != null && keyFlightToggle.isPressed()) {
+            com.teamytz.tgceaddon.flight.client.ClientFlightHandler.onActivationKey();
         }
         // 开火是"按住连射"，见 onClientTick；这里不处理
     }
