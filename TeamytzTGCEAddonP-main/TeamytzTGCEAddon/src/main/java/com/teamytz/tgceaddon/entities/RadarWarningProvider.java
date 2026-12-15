@@ -4,6 +4,7 @@ import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.init.ModItems;
 import com.teamytz.tgceaddon.network.PacketHandler;
 import com.teamytz.tgceaddon.network.RadarWarningMessage;
+import com.teamytz.tgceaddon.util.HeadDisplayAccessories;
 
 import baubles.api.BaublesApi;
 import net.minecraft.entity.Entity;
@@ -56,9 +57,9 @@ public class RadarWarningProvider {
         return ModItems.rwrAntenna != null && BaublesApi.isBaubleEquipped(player, ModItems.rwrAntenna) != -1;
     }
 
-    /** 玩家是否装备了头瞄模块（RWR 的依赖） */
-    public static boolean hasHeadTracker(EntityPlayer player) {
-        return ModItems.headTracker != null && BaublesApi.isBaubleEquipped(player, ModItems.headTracker) != -1;
+    /** 玩家是否装备了头显模块（RWR 的依赖，1.05.0 起替代原头瞄控制器） */
+    public static boolean hasHeadDisplay(EntityPlayer player) {
+        return HeadDisplayAccessories.hasHeadDisplay(player);
     }
 
     @SubscribeEvent
@@ -81,7 +82,7 @@ public class RadarWarningProvider {
             if (!(player instanceof EntityPlayerMP)) {
                 continue;
             }
-            if (!hasReceiver(player) || !hasHeadTracker(player)) {
+            if (!hasReceiver(player) || !hasHeadDisplay(player)) {
                 // 条件不满足：发一个空包，客户端立刻清空（不用等过期）
                 PacketHandler.sendTo(RadarWarningMessage.empty(), (EntityPlayerMP) player);
                 continue;
@@ -101,9 +102,9 @@ public class RadarWarningProvider {
                     if (d <= TurretSensors.rangeOf(TurretSensorType.RADAR) && e instanceof EntityLivingBase
                             && ((EntityLivingBase) e).canEntityBeSeen(player)) los++;
                 }
-                TGCEAddon.getLogger().info("[RWR][诊断] {} 装备:天线={} 头瞄={} | 炮塔={} 其中雷达={} 视线内={} 最近={}"
+                TGCEAddon.getLogger().info("[RWR][诊断] {} 装备:天线={} 头显={} | 炮塔={} 其中雷达={} 视线内={} 最近={}"
                         + "格 | 接收上限={}格 雷达距离={}格",
-                        player.getName(), hasReceiver(player), hasHeadTracker(player),
+                        player.getName(), hasReceiver(player), hasHeadDisplay(player),
                         turrets, radarOn, los, String.format("%.1f", closest),
                         (int) MAX_RANGE, (int) TurretSensors.rangeOf(TurretSensorType.RADAR));
             }

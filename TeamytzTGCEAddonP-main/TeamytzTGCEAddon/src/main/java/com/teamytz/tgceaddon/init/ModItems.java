@@ -100,12 +100,14 @@ public class ModItems
     public static Item turretModuleRadar;
     public static Item turretModuleInfrared;
     public static Item turretModuleHmd;
-    // 头瞄控制器(0.33.0):Baubles 头部槽饰品,戴上并开启"头瞄控制"后,自己的炮塔跟随玩家视线瞄准/开火
-    public static Item headTracker;
+    // 头显模块(1.05.0,取代原头瞄控制器):Baubles 头部槽基础模块,所有升级与 RWR 的前置
+    public static Item headDisplay;
     // RWR 天线（0.51.0）：雷达告警接收机，依赖头瞄模块
     public static Item rwrAntenna;
-    // 热成像仪（0.96.0）：Baubles 头部槽饰品，键位 B 切换热成像视角
-    public static Item thermalImager;
+    // 头显升级模块（1.05.0）：任意饰品栏（TRINKET），需头显模块
+    public static Item thermalUpgrade;
+    public static Item turretControlUpgrade;
+    public static Item flightAssistUpgrade;
     // 无畏机甲召唤器（v2 重建）
     public static Item dreadnoughtPartner;
 
@@ -178,11 +180,14 @@ public class ModItems
                 com.teamytz.tgceaddon.entities.TurretModule.INFRARED));
         turretModuleHmd = registerItem(new ItemTurretModule("turret_module_hmd",
                 com.teamytz.tgceaddon.entities.TurretModule.HMD));
-        // 注册头瞄控制器(0.33.0):Baubles 头部槽饰品
-        headTracker = registerItem(new com.teamytz.tgceaddon.item.ItemHeadTracker("head_tracker"));
+        // 注册头显模块(1.05.0，注册名沿用 head_tracker 兼容旧存档/贴图):Baubles 头部槽
+        headDisplay = registerItem(new com.teamytz.tgceaddon.item.ItemHeadDisplay("head_tracker"));
         rwrAntenna = registerItem(new com.teamytz.tgceaddon.item.ItemRWR(com.teamytz.tgceaddon.item.ItemRWR.NAME));
         dreadnoughtPartner = registerItem(new com.teamytz.tgceaddon.item.ItemDreadnoughtPartner());
-        thermalImager = registerItem(new com.teamytz.tgceaddon.item.ItemThermalImager("thermal_imager"));
+        // 头显升级模块（注册名沿用 thermal_imager 兼容旧存档）
+        thermalUpgrade = registerItem(new com.teamytz.tgceaddon.item.ItemThermalUpgrade("thermal_imager"));
+        turretControlUpgrade = registerItem(new com.teamytz.tgceaddon.item.ItemTurretControlUpgrade("turret_control_upgrade"));
+        flightAssistUpgrade = registerItem(new com.teamytz.tgceaddon.item.ItemFlightAssistUpgrade("flight_assist_upgrade"));
     }
 
     @SubscribeEvent
@@ -281,17 +286,27 @@ public class ModItems
                 ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(item.getRegistryName(), "inventory"));
             }
-            else if (item instanceof com.teamytz.tgceaddon.item.ItemThermalImager)
+            else if (item instanceof com.teamytz.tgceaddon.item.ItemThermalUpgrade)
             {
-                // 热成像仪（0.96.0）：贴图/模型暂缺，先用普通 2D 物品模型 + 占位贴图
+                // 热成像升级（1.05.0）：沿用 thermal_imager 模型/占位贴图
                 ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(TGCEAddon.MODID + ":thermal_imager", "inventory"));
             }
-            else if (item instanceof com.teamytz.tgceaddon.item.ItemHeadTracker)
+            else if (item instanceof com.teamytz.tgceaddon.item.ItemHeadDisplay)
             {
-                // 头瞄控制器：3D 模型（models/item/head_tracker.json）
+                // 头显模块：沿用 head_tracker 3D 模型
                 ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(TGCEAddon.MODID + ":head_tracker", "inventory"));
+            }
+            else if (item instanceof com.teamytz.tgceaddon.item.ItemTurretControlUpgrade)
+            {
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":turret_control_upgrade", "inventory"));
+            }
+            else if (item instanceof com.teamytz.tgceaddon.item.ItemFlightAssistUpgrade)
+            {
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":flight_assist_upgrade", "inventory"));
             }
             else if (item instanceof ItemIRLauncher)
             {

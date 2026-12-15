@@ -91,20 +91,20 @@ tgceaddon.turret.module.missing=未安装
 tgceaddon.turret.module.slot.named=%s模块槽
 
 # ===== 0.33.0 头瞄控制器（Baubles 头部槽饰品）=====
-item.tgceaddon.head_tracker.name=头瞄控制器
-item.tgceaddon.head_tracker.tip=佩戴在饰品栏的「头部」槽
-item.tgceaddon.head_tracker.tip2=开启头瞄控制后，属于你的炮塔会跟随你的视线瞄准
-item.tgceaddon.head_tracker.tip3=只对装了头瞄模块的炮塔有效（96 格内，罗兰不受控制）
-item.tgceaddon.head_tracker.tip4=按键：头瞄控制开关 / 头瞄开火（可在按键绑定里改）
-item.tgceaddon.head_tracker.tip5=开火按视线方向打出去，不需要锁定目标；右键也能开关
-key.tgceaddon.hmd_toggle=头瞄控制开关
-key.tgceaddon.hmd_fire=头瞄开火
+item.tgceaddon.head_tracker.name=头显模块
+item.tgceaddon.head_tracker.tip=佩戴在饰品栏「头部」槽（头显基础模块）
+item.tgceaddon.head_tracker.tip2=所有头显升级的前置：需同时佩戴对应升级模块（任意饰品栏）
+item.tgceaddon.head_tracker.tip3=炮塔控制升级：炮塔跟随你的视线瞄准/开火（96 格内，罗兰除外）
+item.tgceaddon.head_tracker.tip4=热成像升级：按 B 切换热成像；飞行辅助升级：下一版本接入
+item.tgceaddon.head_tracker.tip5=同时也是 RWR 天线的前置；右键可尝试开关炮塔控制
+key.tgceaddon.hmd_toggle=炮塔控制开关
+key.tgceaddon.hmd_fire=炮塔控制开火
 key.categories.tgceaddon=科技枪社区版扩展
-tgceaddon.hmd.toggle.on=头瞄控制：已开启
-tgceaddon.hmd.toggle.off=头瞄控制：已关闭
-tgceaddon.hmd.need_item=需要先佩戴头瞄控制器（饰品栏头部槽）
-tgceaddon.hmd.equipped=头瞄控制器已装备：按「头瞄控制开关」键开启
-tgceaddon.hmd.no_turret=没有可控制的炮塔（需自己的炮塔 + 头瞄模块 + 96 格内）
+tgceaddon.hmd.toggle.on=炮塔控制：已开启
+tgceaddon.hmd.toggle.off=炮塔控制：已关闭
+tgceaddon.hmd.need_item=需要先佩戴头显模块（饰品栏头部槽）
+tgceaddon.hmd.equipped=头显模块已装备：把升级模块戴在其它任意饰品栏
+tgceaddon.hmd.no_turret=没有可控制的炮塔（需自己的炮塔 + 炮塔头瞄模块 + 96 格内）
 tgceaddon.hmd.fire_failed=炮塔没能开火（检查冷却/能量/弹药，或看日志）
 
 death.attack.tgceaddon.phaser=%1$s 被相位光束给分解了
@@ -132,7 +132,7 @@ item.tgceaddon.damageType.phaser=相位
 # ===== 0.51.0 RWR 天线 =====
 item.tgceaddon.rwr_antenna.name=RWR 天线
 item.tgceaddon.rwr_antenna.tip=雷达告警接收机：被敌方雷达照射时在 HUD 左侧显示方位
-item.tgceaddon.rwr_antenna.tip2=需要同时佩戴头瞄模块才工作（饰品栏）
+item.tgceaddon.rwr_antenna.tip2=需要同时佩戴头显模块才工作（饰品栏）
 
 # ===== v2 无畏机甲伙伴 =====
 item.tgceaddon.dreadnought_partner.name=无畏机甲召唤器
@@ -147,10 +147,20 @@ entity.tgceaddon.dreadnought_partner.name=无畏机甲
 
 item.tgceaddon.dreadnought_partner.tip_empty=空的召唤器：右键机甲即可收回
 techguns.turret.targetMobs=攻击敌对生物
-item.tgceaddon.thermal_imager.name=热成像仪
+item.tgceaddon.thermal_imager.name=热成像升级
 key.tgceaddon.thermal_toggle=切换热成像视角
 
 key.tgceaddon.flight_toggle=切换飞行状态（空中）
 key.tgceaddon.flight_freelook=按住自由观察
 key.tgceaddon.flight_throttle_up=油门增加（飞行）
 key.tgceaddon.flight_throttle_down=油门减小（飞行）
+
+tgceaddon.hmd.need_turret_upgrade=还需要同时佩戴炮塔控制升级（任意饰品栏）
+tgceaddon.turret_upgrade.equipped=炮塔控制升级已装备：需要同时佩戴头显模块
+item.tgceaddon.thermal_imager.tip=头显模块的升级模块（任意饰品栏）
+item.tgceaddon.thermal_imager.tip2=需同时佩戴头显模块；按 B 切换热成像视角
+item.tgceaddon.turret_control_upgrade.name=炮塔控制升级
+item.tgceaddon.turret_control_upgrade.tip=头显模块的升级模块（任意饰品栏）
+item.tgceaddon.turret_control_upgrade.tip2=需同时佩戴头显模块；解锁炮塔跟随视线瞄准/开火
+item.tgceaddon.flight_assist_upgrade.name=飞行辅助升级
+item.tgceaddon.flight_assist_upgrade.tip=头显模块的升级模块（任意饰品栏）；飞行辅助功能下一版本接入

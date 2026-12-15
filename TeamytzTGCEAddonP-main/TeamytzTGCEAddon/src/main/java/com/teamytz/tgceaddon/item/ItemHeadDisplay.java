@@ -21,16 +21,14 @@ import net.minecraft.world.World;
 import java.util.List;
 
 /**
- * 头瞄控制器（0.33.0 新增）—— 佩戴在 Baubles「头部」槽的饰品。
+ * 头显模块（1.05.0 饰品改版，取代原「头瞄控制器」）。
  *
- * <p>佩戴后按「头瞄控制开关」键位开启模式：属于该玩家、且装了头瞄模块的炮塔会跟随玩家视线瞄准；
- * 按「头瞄开火」键位让这些炮塔开火。两个键位都在「控制 → 按键绑定」里可改。</p>
- *
- * <p>机制实现在 {@link HeadTrackerControl}（服务端）；本物品只负责"是否佩戴"和玩家提示。</p>
+ * <p>佩戴在 Baubles「头部」槽，是所有升级模块（热成像 / 炮塔控制 / 飞行辅助）与 RWR 的前置。
+ * 右键或按键可请求切换炮塔控制（需要同时佩戴炮塔控制升级）。</p>
  */
-public class ItemHeadTracker extends Item implements IBauble {
+public class ItemHeadDisplay extends Item implements IBauble {
 
-    public ItemHeadTracker(String name) {
+    public ItemHeadDisplay(String name) {
         this.setRegistryName(new ResourceLocation(TGCEAddon.MODID, name));
         this.setUnlocalizedName(TGCEAddon.MODID + "." + name);
         this.setCreativeTab(ModCreativeTabs.TAB_TGCEADDON);
@@ -39,11 +37,10 @@ public class ItemHeadTracker extends Item implements IBauble {
 
     @Override
     public BaubleType getBaubleType(ItemStack itemstack) {
-        // 头部槽：头瞄控制器是戴在头上的设备
         return BaubleType.HEAD;
     }
 
-    /** 右键也能切换头瞄控制模式（键位之外的备选操作） */
+    /** 右键：切换炮塔控制（需要头显模块 + 炮塔控制升级） */
     @Override
     public ActionResult<ItemStack> onItemRightClick(World worldIn, EntityPlayer playerIn, EnumHand handIn) {
         ItemStack stack = playerIn.getHeldItem(handIn);
@@ -53,11 +50,6 @@ public class ItemHeadTracker extends Item implements IBauble {
                     on ? "tgceaddon.hmd.toggle.on" : "tgceaddon.hmd.toggle.off"), true);
         }
         return new ActionResult<>(EnumActionResult.SUCCESS, stack);
-    }
-
-    /** 饰品被戴上：提示怎么用 */
-    @Override
-    public void onWornTick(ItemStack itemstack, EntityLivingBase player) {
     }
 
     @Override

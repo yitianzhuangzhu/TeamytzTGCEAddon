@@ -91,20 +91,20 @@ tgceaddon.turret.module.missing=Not installed
 tgceaddon.turret.module.slot.named=%s Module Slot
 
 # ===== 0.33.0 Head tracker (Baubles HEAD slot accessory) =====
-item.tgceaddon.head_tracker.name=Head Tracker
-item.tgceaddon.head_tracker.tip=Worn in the Baubles head slot
-item.tgceaddon.head_tracker.tip2=While head-tracking is on, your turrets follow your view
-item.tgceaddon.head_tracker.tip3=Only turrets with an HMD module (within 96 blocks; Roland excluded)
-item.tgceaddon.head_tracker.tip4=Keys: head-tracking toggle / head-tracking fire (rebindable)
-item.tgceaddon.head_tracker.tip5=Fires along your view, no target lock needed; right-click also toggles
-key.tgceaddon.hmd_toggle=Head Tracking Toggle
-key.tgceaddon.hmd_fire=Head Tracking Fire
+item.tgceaddon.head_tracker.name=Head Display Module
+item.tgceaddon.head_tracker.tip=Worn in the Baubles HEAD slot (base head-display module)
+item.tgceaddon.head_tracker.tip2=Required by all head-display upgrades (thermal / turret control / flight assist)
+item.tgceaddon.head_tracker.tip3=Turret Control Upgrade: turrets follow your view (96 blocks; Roland excluded)
+item.tgceaddon.head_tracker.tip4=Thermal Upgrade: toggle thermal vision (B); Flight Assist Upgrade: coming next update
+item.tgceaddon.head_tracker.tip5=Also required by the RWR Antenna; right-click tries to toggle turret control
+key.tgceaddon.hmd_toggle=Turret Control Toggle
+key.tgceaddon.hmd_fire=Turret Control Fire
 key.categories.tgceaddon=Techguns CE Addon
-tgceaddon.hmd.toggle.on=Head tracking: ON
-tgceaddon.hmd.toggle.off=Head tracking: OFF
-tgceaddon.hmd.need_item=Equip the Head Tracker first (Baubles head slot)
-tgceaddon.hmd.equipped=Head Tracker equipped: press the head-tracking toggle key
-tgceaddon.hmd.no_turret=No controllable turrets (yours + HMD module + within 96 blocks)
+tgceaddon.hmd.toggle.on=Turret control: ON
+tgceaddon.hmd.toggle.off=Turret control: OFF
+tgceaddon.hmd.need_item=Equip the Head Display Module first (Baubles HEAD slot)
+tgceaddon.hmd.equipped=Head Display Module equipped: wear upgrades in other bauble slots
+tgceaddon.hmd.no_turret=No controllable turrets (yours + turret HMD module + within 96 blocks)
 tgceaddon.hmd.fire_failed=Turret did not fire (cooldown/energy/ammo - check the log)
 
 death.attack.tgceaddon.phaser=%1$s was phased out by a phaser beam
@@ -132,7 +132,7 @@ item.tgceaddon.damageType.phaser=Phaser
 # ===== 0.51.0 RWR antenna =====
 item.tgceaddon.rwr_antenna.name=RWR Antenna
 item.tgceaddon.rwr_antenna.tip=Radar warning receiver: shows threats on the left HUD when painted by radar
-item.tgceaddon.rwr_antenna.tip2=Requires the head tracker bauble equipped
+item.tgceaddon.rwr_antenna.tip2=Requires the Head Display Module equipped
 
 # ===== v2 Dreadnought partner =====
 item.tgceaddon.dreadnought_partner.name=Dreadnought Beacon
@@ -147,10 +147,20 @@ entity.tgceaddon.dreadnought_partner.name=Dreadnought
 
 item.tgceaddon.dreadnought_partner.tip_empty=Empty beacon: right-click the mech to recall it
 techguns.turret.targetMobs=Target Hostile Mobs
-item.tgceaddon.thermal_imager.name=Thermal Imager
+item.tgceaddon.thermal_imager.name=Thermal Imaging Upgrade
 key.tgceaddon.thermal_toggle=Toggle Thermal Vision
 
 key.tgceaddon.flight_toggle=Flight Mode Toggle (in air)
 key.tgceaddon.flight_freelook=Hold to Free Look
 key.tgceaddon.flight_throttle_up=Throttle Up (flight)
 key.tgceaddon.flight_throttle_down=Throttle Down (flight)
+
+tgceaddon.hmd.need_turret_upgrade=Also equip the Turret Control Upgrade (any bauble slot)
+tgceaddon.turret_upgrade.equipped=Turret Control Upgrade equipped: needs the Head Display Module
+item.tgceaddon.thermal_imager.tip=Head Display upgrade (any bauble slot)
+item.tgceaddon.thermal_imager.tip2=Requires the Head Display Module; press B to toggle thermal vision
+item.tgceaddon.turret_control_upgrade.name=Turret Control Upgrade
+item.tgceaddon.turret_control_upgrade.tip=Head Display upgrade (any bauble slot)
+item.tgceaddon.turret_control_upgrade.tip2=Requires the Head Display Module; enables turret view-aim/fire
+item.tgceaddon.flight_assist_upgrade.name=Flight Assist Upgrade
+item.tgceaddon.flight_assist_upgrade.tip=Head Display upgrade (any bauble slot); flight-assist function coming next update

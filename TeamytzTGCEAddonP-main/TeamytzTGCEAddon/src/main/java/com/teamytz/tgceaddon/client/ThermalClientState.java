@@ -1,7 +1,7 @@
 package com.teamytz.tgceaddon.client;
 
 import com.teamytz.tgceaddon.TGCEAddon;
-import com.teamytz.tgceaddon.item.ItemThermalImager;
+import com.teamytz.tgceaddon.util.HeadDisplayAccessories;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -28,7 +28,7 @@ public final class ThermalClientState {
         return active;
     }
 
-    /** 键位切换：只有在佩戴热成像仪时才能开启 */
+    /** 键位切换：需要头显模块 + 热成像升级（热成像升级可在任意饰品栏） */
     public static void toggle() {
         setActive(!active && isWearingImager());
     }
@@ -78,7 +78,7 @@ public final class ThermalClientState {
         }
     }
 
-    /** 玩家是否佩戴了热成像仪 */
+    /** 玩家是否佩戴了头显模块 + 热成像升级（升级可放任意饰品栏） */
     public static boolean isWearingImager() {
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayer player = mc.player;
@@ -86,30 +86,19 @@ public final class ThermalClientState {
             return false;
         }
         try {
-            // Baubles 1.12.2 的 getBaubles 返回 IInventory（不是 NonNullList）
-            net.minecraft.inventory.IInventory inv = BaublesApi.getBaubles(player);
-            if (inv == null) {
-                return false;
-            }
-            for (int i = 0; i < inv.getSizeInventory(); i++) {
-                ItemStack stack = inv.getStackInSlot(i);
-                if (!stack.isEmpty() && stack.getItem() instanceof ItemThermalImager) {
-                    return true;
-                }
-            }
+            return HeadDisplayAccessories.canUseThermal(player);
         } catch (Throwable ignored) {
-            // Baubles 未安装时静默失败（本项目硬依赖 Baubles，这里是保险）
+            return false;
         }
-        return false;
     }
 
     /** 每帧调用：戴着的饰品没了就自动关闭 */
     public static void tick() {
         if (active && !isWearingImager()) {
-            active = false;
+            setActive(false);
         }
         if (Minecraft.getMinecraft().player == null) {
-            active = false;
+            setActive(false);
         }
     }
 }

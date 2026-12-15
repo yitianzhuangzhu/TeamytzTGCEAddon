@@ -4,6 +4,7 @@ import baubles.api.BaublesApi;
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.init.ModItems;
 import com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster;
+import com.teamytz.tgceaddon.util.HeadDisplayAccessories;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -74,9 +75,19 @@ public final class HeadTrackerControl {
     // 状态
     // ==================================================================
 
-    /** 玩家是否佩戴着头瞄控制器（Baubles 头部槽） */
+    /** 玩家是否佩戴着头显模块（Baubles 头部槽；1.05.0 起替代原头瞄控制器） */
     public static boolean isWearingTracker(EntityPlayer player) {
-        return ModItems.headTracker != null && BaublesApi.isBaubleEquipped(player, ModItems.headTracker) != -1;
+        return HeadDisplayAccessories.hasHeadDisplay(player);
+    }
+
+    /** 玩家是否佩戴着炮塔控制升级（任意饰品栏） */
+    public static boolean hasTurretControlUpgrade(EntityPlayer player) {
+        return HeadDisplayAccessories.hasTurretControlUpgrade(player);
+    }
+
+    /** 炮塔控制是否可用：头显模块 + 炮塔控制升级 */
+    public static boolean canControlTurrets(EntityPlayer player) {
+        return HeadDisplayAccessories.canUseTurretControl(player);
     }
 
     public static boolean isActive(EntityPlayer player) {
@@ -85,9 +96,15 @@ public final class HeadTrackerControl {
 
     /** 切换开/关，返回切换后的状态 */
     public static boolean toggle(EntityPlayer player) {
-        if (!isWearingTracker(player)) {
+        if (!HeadDisplayAccessories.hasHeadDisplay(player)) {
             if (!player.world.isRemote) {
                 player.sendStatusMessage(new TextComponentTranslation("tgceaddon.hmd.need_item"), true);
+            }
+            return false;
+        }
+        if (!HeadDisplayAccessories.hasTurretControlUpgrade(player)) {
+            if (!player.world.isRemote) {
+                player.sendStatusMessage(new TextComponentTranslation("tgceaddon.hmd.need_turret_upgrade"), true);
             }
             return false;
         }
@@ -140,7 +157,7 @@ public final class HeadTrackerControl {
             return;
         }
         // 饰品被摘掉 / 换维度 / 死亡 → 自动关闭
-        if (!isWearingTracker(player) || player.isDead) {
+        if (!HeadDisplayAccessories.canUseTurretControl(player) || player.isDead) {
             clear(player);
             player.sendStatusMessage(new TextComponentTranslation("tgceaddon.hmd.toggle.off"), true);
             return;
@@ -230,7 +247,7 @@ public final class HeadTrackerControl {
      * @return 是否有炮塔真的打出去了
      */
     public static boolean fire(EntityPlayerMP player) {
-        if (!isActive(player) || !isWearingTracker(player)) {
+        if (!isActive(player) || !HeadDisplayAccessories.canUseTurretControl(player)) {
             return false;
         }
         Set<Integer> ids = CONTROLLED.get(player.getUniqueID());

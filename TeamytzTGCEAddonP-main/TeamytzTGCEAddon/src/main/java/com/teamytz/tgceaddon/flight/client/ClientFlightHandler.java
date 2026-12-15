@@ -168,6 +168,12 @@ public class ClientFlightHandler {
         if (state.phase.isCustomFlight() && state.returningFromFreeLook) {
             applyReturnPose(player, state);
         }
+        // 保证渲染阶段（原版鞘翅姿态用 motion 判定机体朝向）拿到的是真实飞行速度
+        if (state.phase.isCustomFlight()) {
+            player.motionX = state.velocity.x / 20.0D;
+            player.motionY = state.velocity.y / 20.0D;
+            player.motionZ = state.velocity.z / 20.0D;
+        }
     }
 
     // ===== 非 CUSTOM：普通喷气上升 / 潜行滑翔 =====
