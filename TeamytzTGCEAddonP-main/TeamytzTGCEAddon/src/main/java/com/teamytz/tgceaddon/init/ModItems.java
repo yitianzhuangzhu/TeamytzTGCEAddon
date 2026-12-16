@@ -4,6 +4,7 @@ import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.item.ItemBlueprint;
 import com.teamytz.tgceaddon.item.ItemCannonShell;
 import com.teamytz.tgceaddon.item.ItemAirToAirMissile;
+import com.teamytz.tgceaddon.flight.FlightProfile;
 import com.teamytz.tgceaddon.item.ItemElytraJetpack;
 import com.teamytz.tgceaddon.item.ItemFallShield;
 import com.teamytz.tgceaddon.item.ItemFlare;
@@ -82,6 +83,9 @@ public class ModItems
     public static Item overloadMissileLauncher;
     // 鞘翅喷气背包 - 科技枪背部槽,提供鞘翅飞行+加速+热信号
     public static Item elytraJetpack;
+    // 1.12.0：T1/T2 喷气背包（T3 为现有 elytraJetpack）
+    public static Item elytraJetpackT1;
+    public static Item elytraJetpackT2;
     // 坠落护身符 - Baubles 饰品,减免掉落/撞击伤害
     public static Item fallShield;
     // 指令线制导导弹发射器 - 直接发射,导弹跟随鼠标准星指向飞行
@@ -150,7 +154,10 @@ public class ModItems
         overloadMissileLauncher = registerItem(
                 new ItemOverloadMissileLauncher("overload_missile_launcher", overloadSelector));
         // 注册鞘翅喷气背包(科技枪背部槽)
-        elytraJetpack = registerItem(new ItemElytraJetpack("elytra_jetpack"));
+        elytraJetpack = registerItem(new ItemElytraJetpack("elytra_jetpack", FlightProfile.PLAYER_JETPACK_T3));
+        // 1.12.0：T1/T2 飞行背包（T1 max25/min15，T2 max40/min20；T3 原背包 max80/min20）
+        elytraJetpackT1 = registerItem(new ItemElytraJetpack("elytra_jetpack_t1", FlightProfile.PLAYER_JETPACK_T1));
+        elytraJetpackT2 = registerItem(new ItemElytraJetpack("elytra_jetpack_t2", FlightProfile.PLAYER_JETPACK_T2));
         // 注册坠落护身符(Baubles 饰品)
         fallShield = registerItem(new ItemFallShield("fall_shield"));
         // 注册指令线制导导弹发射器(直接发射,跟随准星;支持核弹变体——装上核火箭即发射核导弹)
@@ -275,7 +282,7 @@ public class ModItems
             else if (item instanceof ItemElytraJetpack)
             {
                 ModelLoader.setCustomModelResourceLocation(item, 0,
-                    new ModelResourceLocation(TGCEAddon.MODID + ":elytra_jetpack", "inventory"));
+                    new ModelResourceLocation(TGCEAddon.MODID + ":" + item.getRegistryName().getResourcePath(), "inventory"));
             }
             else if (item instanceof ItemFallShield)
             {

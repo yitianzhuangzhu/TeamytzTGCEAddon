@@ -61,6 +61,13 @@ public final class PlayerVelocityTracker {
             VELOCITIES.put(player, Vec3d.ZERO);
             return;
         }
+        // 1.12.0：站定/悬停时服务端位置可能有一两个 tick 的微小残差，平滑值会残留为
+        // 0.01~0.3 格/tick 的随机方向速度；导弹低速发射时会被当成初速方向导致"乱飞"。
+        // 原始位移低于 0.02 格/tick(0.4 m/s) 直接视为静止，清掉平滑残留。
+        if (vx * vx + vy * vy + vz * vz < 0.0004D) {
+            VELOCITIES.put(player, Vec3d.ZERO);
+            return;
+        }
         Vec3d prev = VELOCITIES.get(player);
         if (prev == null) {
             VELOCITIES.put(player, new Vec3d(vx, vy, vz));

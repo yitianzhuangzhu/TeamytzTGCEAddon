@@ -1,4 +1,4 @@
-item.tgceaddon.test_pistol.name=Test Pistol
+﻿item.tgceaddon.test_pistol.name=Test Pistol
 item.tgceaddon.chainsword.name=Chainsword
 item.tgceaddon.bolter.name=Bolter
 item.tgceaddon.pure_mandate.name=Pure Mandate
@@ -31,7 +31,7 @@ item.tgceaddon.turret_card.m1=M1 Abrams Turret
 container.tgceaddon.turret_base=Turret Base
 item.tgceaddon.cannon_shell.name=Cannon Shell
 item.tgceaddon.overload_missile_launcher.name=Overload Guided Missile Launcher
-item.tgceaddon.elytra_jetpack.name=Elytra Jetpack
+item.tgceaddon.elytra_jetpack.name=T3 Jetpack
 item.tgceaddon.fall_shield.name=Fall Shield
 item.tgceaddon.command_line_missile_launcher.name=Command Line Missile Launcher
 item.tgceaddon.turret_upgrade.name=Turret Upgrade Card
@@ -174,3 +174,6 @@ tgceaddon.subtitle.rwr_lock=Radar lock warning
 tgceaddon.subtitle.rwr_msl=Missile incoming warning
 
 item.tgceaddon.air_to_air_missile.name=Air-to-Air Missile
+
+item.tgceaddon.elytra_jetpack_t1.name=T1 Jetpack
+item.tgceaddon.elytra_jetpack_t2.name=T2 Jetpack

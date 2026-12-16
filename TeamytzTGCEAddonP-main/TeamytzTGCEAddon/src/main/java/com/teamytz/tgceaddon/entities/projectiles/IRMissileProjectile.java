@@ -42,6 +42,8 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
 
     /** 拦截距离(格):锁定目标为导弹且接近到该距离内 → 摧毁目标并自爆 */
     public static final double INTERCEPT_DISTANCE = 3.0D;
+    /** 1.12.0：导引头最大索敌距离（原 150 格；用户要求扩大红外热追踪导弹索敌范围） */
+    public static final double SEEKER_MAX_RANGE = 300.0D;
     /** 爆炸冲击波摧毁导弹的半径(与武器爆炸半径一致) */
     public static final double BLAST_MISSILE_RADIUS = 4.0D;
 
@@ -248,7 +250,7 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
         Vec3d heading = new Vec3d(this.motionX, this.motionY, this.motionZ).normalize();
         EntityPlayer shooterPlayer = (this.shooter instanceof EntityPlayer) ? (EntityPlayer) this.shooter : null;
         HeatSourceManager.HeatTarget target = HeatSourceManager.findHottestInCone(this.world,
-                this.posX, this.posY, this.posZ, heading, FOV_COS, 150.0D, this, shooterPlayer, false);
+                this.posX, this.posY, this.posZ, heading, FOV_COS, SEEKER_MAX_RANGE, this, shooterPlayer, false);
         if (target == null) {
             return null;
         }
@@ -318,7 +320,7 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
     private void seekNewTarget(Vec3d heading) {
         EntityPlayer shooterPlayer = (this.shooter instanceof EntityPlayer) ? (EntityPlayer) this.shooter : null;
         HeatSourceManager.HeatTarget target = HeatSourceManager.findHottestInCone(this.world,
-                this.posX, this.posY, this.posZ, heading, FOV_COS, 150.0D, this, shooterPlayer, false);
+                this.posX, this.posY, this.posZ, heading, FOV_COS, SEEKER_MAX_RANGE, this, shooterPlayer, false);
 
         if (target == null) {
             if (TGCEAddon.DEBUG_IR && this.ticksExisted % 20 == 0) {

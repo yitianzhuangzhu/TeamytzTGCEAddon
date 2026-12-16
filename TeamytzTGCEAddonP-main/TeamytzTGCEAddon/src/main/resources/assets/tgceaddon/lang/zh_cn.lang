@@ -1,4 +1,4 @@
-item.tgceaddon.test_pistol.name=测试手枪
+﻿item.tgceaddon.test_pistol.name=测试手枪
 item.tgceaddon.chainsword.name=链锯剑
 item.tgceaddon.bolter.name=爆弹枪
 item.tgceaddon.pure_mandate.name=纯洁印记
@@ -31,7 +31,7 @@ item.tgceaddon.turret_card.m1=M1 主战坦克炮塔
 container.tgceaddon.turret_base=炮塔基座
 item.tgceaddon.cannon_shell.name=机炮炮弹
 item.tgceaddon.overload_missile_launcher.name=过载制导导弹发射器
-item.tgceaddon.elytra_jetpack.name=鞘翅喷气背包
+item.tgceaddon.elytra_jetpack.name=T3 喷气背包
 item.tgceaddon.fall_shield.name=坠落护身符
 item.tgceaddon.command_line_missile_launcher.name=指令线制导导弹发射器
 item.tgceaddon.turret_upgrade.name=炮塔升级卡
@@ -174,3 +174,6 @@ tgceaddon.subtitle.rwr_lock=雷达锁定告警
 tgceaddon.subtitle.rwr_msl=导弹来袭告警
 
 item.tgceaddon.air_to_air_missile.name=空对空导弹
+
+item.tgceaddon.elytra_jetpack_t1.name=T1 喷气背包
+item.tgceaddon.elytra_jetpack_t2.name=T2 喷气背包

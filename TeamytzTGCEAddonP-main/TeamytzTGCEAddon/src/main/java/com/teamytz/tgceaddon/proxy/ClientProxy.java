@@ -460,6 +460,11 @@ public class ClientProxy extends CommonProxy
         // 注册鞘翅喷气背包背部槽渲染(自定义模型,粒子喷口位置针对鞘翅飞行姿态修正)
         AdditionalSlotRenderRegistry.register(ModItems.elytraJetpack,
                 new RenderAdditionalSlotItem(new ModelElytraJetpack(0), "techguns", "textures/armors/jetpack", 4));
+        // 1.12.0：T1/T2 喷气背包共用同一背部模型（物品图标按等级着色区分）
+        AdditionalSlotRenderRegistry.register(ModItems.elytraJetpackT1,
+                new RenderAdditionalSlotItem(new ModelElytraJetpack(0), "techguns", "textures/armors/jetpack", 4));
+        AdditionalSlotRenderRegistry.register(ModItems.elytraJetpackT2,
+                new RenderAdditionalSlotItem(new ModelElytraJetpack(0), "techguns", "textures/armors/jetpack", 4));
     }
 
     @Override

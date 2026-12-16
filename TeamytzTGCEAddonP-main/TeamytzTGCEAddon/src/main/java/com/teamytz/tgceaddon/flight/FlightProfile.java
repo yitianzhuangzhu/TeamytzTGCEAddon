@@ -54,6 +54,8 @@ public final class FlightProfile {
 
     // 最大速度目标（满油门平飞）
     public final double vMaxTarget;
+    /** 最小飞行速度（m/s）：CUSTOM_POWERED 低于它退出、CUSTOM_GLIDE 低于它立即退出 */
+    public final double vMinSpeed;
     public final double extraDragK;
 
     public FlightProfile(String id,
@@ -64,7 +66,8 @@ public final class FlightProfile {
                          double cnBeta, double cnDeltaR, double cnR,
                          double kPath, double kRoll, double kRollDamp, double kAlpha, double kPitchRateDamp,
                          double kBeta, double kYawRateDamp,
-                         double maxRollRateDeg, double actuatorFullTime, double vMaxTarget) {
+                         double maxRollRateDeg, double actuatorFullTime, double vMaxTarget,
+                         double vMinSpeed) {
         this.id = id;
         this.mass = mass;
         this.wingArea = wingArea;
@@ -100,6 +103,7 @@ public final class FlightProfile {
         this.maxRollRateRad = Math.toRadians(maxRollRateDeg);
         this.actuatorFullTime = actuatorFullTime;
         this.vMaxTarget = vMaxTarget;
+        this.vMinSpeed = vMinSpeed;
         // 满油门平飞时推力 = 气动阻力 + k_v·V²；反算 k_v 让满油门渐近 V_MAX
         double q = 0.5D * rho * vMaxTarget * vMaxTarget;
         double clLevel = mass * FlightConfig.G0 / Math.max(1.0D, q * wingArea);
@@ -111,10 +115,11 @@ public final class FlightProfile {
     }
 
     /**
-     * 玩家鞘翅喷气背包初版参数（docs/13 v5 街机向初值）。
+     * 玩家鞘翅喷气背包参数工厂（docs/13 v5 街机向初值；1.12.0 增加 T1/T2/T3 分级）。
      */
-    public static final FlightProfile PLAYER_JETPACK = new FlightProfile(
-            "player_jetpack",
+    private static FlightProfile makePlayerJetpack(String id, double vMaxTarget, double vMinSpeed) {
+        return new FlightProfile(
+            id,
             120.0D,   // mass kg
             2.0D,     // wing area（街机升力：80m/s 可拉出 >8G）
             2.2D,     // span
@@ -131,6 +136,22 @@ public final class FlightProfile {
             1.2D, 0.2D,              // kAlpha, kPitchRateDamp
             0.2D, 0.8D,              // kBeta, kYawRateDamp
             300.0D, 0.10D,           // max roll rate deg/s, actuator full time s
-            80.0D                    // vMaxTarget m/s
-    );
+            vMaxTarget,
+            vMinSpeed
+        );
+    }
+
+    /** T1 背包：最大 25 m/s，最小 15 m/s */
+    public static final FlightProfile PLAYER_JETPACK_T1 =
+            makePlayerJetpack("player_jetpack_t1", 25.0D, 15.0D);
+    /** T2 背包：最大 40 m/s，最小 20 m/s */
+    public static final FlightProfile PLAYER_JETPACK_T2 =
+            makePlayerJetpack("player_jetpack_t2", 40.0D, 20.0D);
+    /**
+     * T3 背包（当前原版背包）：最大 80 m/s，最小 20 m/s。
+     * 保留 PLAYER_JETPACK 名称作为默认/旧公式兼容别名。
+     */
+    public static final FlightProfile PLAYER_JETPACK_T3 =
+            makePlayerJetpack("player_jetpack", 80.0D, 20.0D);
+    public static final FlightProfile PLAYER_JETPACK = PLAYER_JETPACK_T3;
 }

@@ -340,6 +340,7 @@ public class ClientFlightHandler {
     // ===== CUSTOM：自定义物理 + 鼠标飞控 =====
 
     private void tickCustom(EntityPlayer player, FlightState state, Minecraft mc) {
+        state.customTicks++;
         if (player.onGround || player.isDead || player.isRiding()
                 || player.isInWater() || player.isInLava() || player.dimension != state.dimension) {
             if (FlightConfig.DEBUG_LOG) {
@@ -372,10 +373,24 @@ public class ClientFlightHandler {
             // 创造模式不耗油，不应停在滑翔
             state.phase = FlightPhase.CUSTOM_POWERED;
         }
-        if (state.phase == FlightPhase.CUSTOM_GLIDE
-                && state.velocity.lengthVector() < FlightConfig.V_GLIDE_EXIT) {
+        // 1.12.0：T1/T2/T3 背包各自的最小速度（T1=15,T2=20,T3=20 m/s）。
+        // 滑翔（燃油耗尽）低于最小速度立即退出；动力状态给进入后的 60 tick(3s) 加速宽限，
+        // 之后仍低于最小速度也退出（避免站定/低油门无限低速飞行）。
+        FlightProfile profile = FlightManager.getFlightProfile(player);
+        double speedNow = state.velocity.lengthVector();
+        if (state.phase == FlightPhase.CUSTOM_GLIDE && speedNow < profile.vMinSpeed) {
             if (FlightConfig.DEBUG_LOG) {
-                TGCEAddon.getLogger().info("[Flight] 滑翔速度过低（{} m/s）→ 退出 CUSTOM", state.velocity.lengthVector());
+                TGCEAddon.getLogger().info("[Flight] 滑翔速度过低（{} m/s < 最小 {}）→ 退出 CUSTOM",
+                        speedNow, profile.vMinSpeed);
+            }
+            exitCustom(player, state);
+            return;
+        }
+        if (state.phase == FlightPhase.CUSTOM_POWERED && state.customTicks > 60
+                && speedNow < profile.vMinSpeed) {
+            if (FlightConfig.DEBUG_LOG) {
+                TGCEAddon.getLogger().info("[Flight] 飞行速度过低（{} m/s < 最小 {}）→ 退出 CUSTOM",
+                        speedNow, profile.vMinSpeed);
             }
             exitCustom(player, state);
             return;
@@ -392,7 +407,6 @@ public class ClientFlightHandler {
         in.throttleUp = isDown(ClientProxy.keyFlightThrottleUp) && canThrottleUp;
         in.throttleDown = isDown(ClientProxy.keyFlightThrottleDown);
 
-        FlightProfile profile = FlightProfile.PLAYER_JETPACK;
         // 渲染插值：记录上一 tick 的 bank（相机滚转/俯仰梯用 prev→current 插值，避免 20Hz 台阶）
         state.prevBankDeg = state.bankDeg;
         state.prevHeadingDeg = state.headingDeg;

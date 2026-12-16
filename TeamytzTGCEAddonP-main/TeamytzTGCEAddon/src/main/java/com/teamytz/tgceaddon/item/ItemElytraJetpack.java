@@ -1,6 +1,7 @@
 package com.teamytz.tgceaddon.item;
 
 import com.teamytz.tgceaddon.TGCEAddon;
+import com.teamytz.tgceaddon.flight.FlightProfile;
 import com.teamytz.tgceaddon.init.ModCreativeTabs;
 import com.teamytz.tgceaddon.network.BoostStateMessage;
 import com.teamytz.tgceaddon.network.ElytraStartMessage;
@@ -62,6 +63,9 @@ public class ItemElytraJetpack extends Item implements ITGSpecialSlot {
     /** 燃料容量(耐久值即燃料,与科技枪喷气背包一致) */
     public static final int FUEL_CAPACITY = 5000;
 
+    /** 1.12.0：该背包对应的飞行参数（T1/T2/T3 最大/最小速度） */
+    private final FlightProfile flightProfile;
+
     /** 激活状态:玩家正在使用本背包鞘翅飞行(两端各自维护) */
     private static final WeakHashMap<EntityPlayer, Boolean> ACTIVE = new WeakHashMap<>();
 
@@ -72,13 +76,22 @@ public class ItemElytraJetpack extends Item implements ITGSpecialSlot {
     private static Method SET_FLAG_METHOD;
 
     public ItemElytraJetpack(String name) {
+        this(name, FlightProfile.PLAYER_JETPACK);
+    }
+
+    public ItemElytraJetpack(String name, FlightProfile flightProfile) {
         setRegistryName(name);
         setUnlocalizedName(TGCEAddon.MODID + "." + name);
         setCreativeTab(ModCreativeTabs.TAB_TGCEADDON);
         setMaxStackSize(1);
         setMaxDamage(FUEL_CAPACITY);
         setNoRepair();
+        this.flightProfile = flightProfile != null ? flightProfile : FlightProfile.PLAYER_JETPACK;
         INSTANCE = this;
+    }
+
+    public FlightProfile getFlightProfile() {
+        return flightProfile;
     }
 
     /** 设置/清除背包鞘翅激活状态。

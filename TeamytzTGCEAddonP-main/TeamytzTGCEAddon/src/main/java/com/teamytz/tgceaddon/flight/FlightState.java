@@ -64,6 +64,8 @@ public final class FlightState {
 
     /** 客户端：进入 CUSTOM 时的维度（切换维度立即退出） */
     public int dimension = Integer.MIN_VALUE;
+    /** 客户端：进入 CUSTOM 后的累计 tick（用于最低速度的起始加速宽限） */
+    public int customTicks = 0;
 
     /** 服务端：状态包最近更新时间/燃料小数累计 */
     public long lastUpdateTick = -1L;
@@ -100,6 +102,7 @@ public final class FlightState {
         freeLook = false;
         returningFromFreeLook = false;
         returnTicks = 0;
+        customTicks = 0;
     }
 
     public boolean isCustomFlight() {

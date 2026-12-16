@@ -32,7 +32,9 @@ public final class ProjectileUtil {
     /** 通用导弹动力段时长（tick）；1 秒内把原 speed 参数逐步加到速度上 */
     public static final int MISSILE_BOOST_TICKS = 20;
     /** 玩家速度近似为零时，导弹用于确定发动机方向的极小种子速度（格/tick） */
-    private static final double MIN_SEED_SPEED = 0.01D;
+    private static final double MIN_SEED_SPEED = 0.05D;
+    /** 玩家速度低于此值时，导弹初速方向改用准星/锁定时方向，避免速度追踪残留方向导致乱飞 */
+    private static final double LOW_SPEED_AIM_THRESHOLD = 0.35D;
     /** 科技枪 GenericProjectile 每 tick 的空气阻力系数（onUpdate 末尾 *=0.99） */
     private static final double GENERIC_AIR_DRAG = 0.99D;
 
@@ -71,17 +73,23 @@ public final class ProjectileUtil {
 
         if (projectile instanceof RocketProjectile) {
             // 导弹/火箭：初速 = 玩家当前速度矢量（不含枪口速度）
-            if (playerVel.lengthVector() < MIN_SEED_SPEED) {
-                // 静止时导弹初速为 0 会导致制导/镜头无法判断方向，这里给一个极小的瞄准方向种子；
-                // 真正的速度由后续动力段加速建立。
-                Vec3d aim = projectile.getLookVec();
+            double playerSpeed = playerVel.lengthVector();
+            if (playerSpeed < LOW_SPEED_AIM_THRESHOLD) {
+                // 1.12.0：站定/低速发射时，速度追踪器即使已清零，导弹初始方向若沿随机残留方向
+                // 就会乱飞。低速时统一用射手准星方向 + 极小种子（15 m/s 以下视为低速；
+                // 玩家速度为 0 时种子 0.05 格/tick，随后由动力段建立速度）。
+                Vec3d aim = shooter.getLookVec();
+                if (aim.lengthVector() < 1.0E-4D) {
+                    aim = projectile.getLookVec();
+                }
                 if (aim.lengthVector() < 1.0E-4D) {
                     aim = new Vec3d(0.0D, 0.0D, 1.0D);
                 }
                 aim = aim.normalize();
-                projectile.motionX = aim.x * MIN_SEED_SPEED;
-                projectile.motionY = aim.y * MIN_SEED_SPEED;
-                projectile.motionZ = aim.z * MIN_SEED_SPEED;
+                double seed = Math.max(playerSpeed, MIN_SEED_SPEED);
+                projectile.motionX = aim.x * seed;
+                projectile.motionY = aim.y * seed;
+                projectile.motionZ = aim.z * seed;
             } else {
                 projectile.motionX = playerVel.x;
                 projectile.motionY = playerVel.y;

@@ -57,6 +57,18 @@ public final class FlightManager {
         return !getBackpack(player).isEmpty();
     }
 
+    /**
+     * 1.12.0：按玩家背部槽的喷气背包返回对应飞行参数（T1/T2/T3）。
+     * 没有背包/旧状态时回退到 T3 参数。
+     */
+    public static FlightProfile getFlightProfile(EntityPlayer player) {
+        ItemStack back = getBackpack(player);
+        if (!back.isEmpty() && back.getItem() instanceof ItemElytraJetpack) {
+            return ((ItemElytraJetpack) back.getItem()).getFlightProfile();
+        }
+        return FlightProfile.PLAYER_JETPACK;
+    }
+
     // ===== 状态表 =====
 
     public static FlightState getClientState(EntityPlayer player) {
@@ -290,6 +302,7 @@ public final class FlightManager {
         s.prevHeadingDeg = s.headingDeg;
         s.gliding = false;
         s.fuelAccum = 0.0D;
+        s.customTicks = 0;
     }
 
     /**

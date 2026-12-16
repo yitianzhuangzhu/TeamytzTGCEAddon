@@ -31,7 +31,7 @@ public class ItemIRLauncher extends ItemLockOnWeapon {
     /** 引导头探测锥体半角(度),总视角 30° */
     public static final float SEARCH_CONE_HALF_ANGLE = 15.0F;
     /** 热源扫描距离(格) */
-    public static final double SEARCH_RANGE = 64.0D;
+    public static final double SEARCH_RANGE = 160.0D;
 
     public ItemIRLauncher(String name, ProjectileSelector projectile_selector) {
         // 参数参考科技枪 guidedmissilelauncher
