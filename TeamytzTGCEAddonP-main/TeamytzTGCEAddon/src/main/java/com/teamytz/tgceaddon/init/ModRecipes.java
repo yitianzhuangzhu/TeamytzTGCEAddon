@@ -2,6 +2,7 @@ package com.teamytz.tgceaddon.init;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.recipes.CommandLineAmmoSwitchRecipe;
+import com.teamytz.tgceaddon.recipes.IRAmmoSwitchRecipe;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.IRecipe;
@@ -55,6 +56,10 @@ public class ModRecipes {
         CommandLineAmmoSwitchRecipe recipe = new CommandLineAmmoSwitchRecipe();
         recipe.setRegistryName(new ResourceLocation(TGCEAddon.MODID, "command_line_ammo_switch"));
         event.getRegistry().register(recipe);
+        // 红外热追踪发射器弹药切换(合成台:发射器 + 火箭弹/空对空导弹 → 切换变体)
+        IRAmmoSwitchRecipe irRecipe = new IRAmmoSwitchRecipe();
+        irRecipe.setRegistryName(new ResourceLocation(TGCEAddon.MODID, "ir_missile_ammo_switch"));
+        event.getRegistry().register(irRecipe);
         TGCEAddon.getLogger().info("弹药切换配方注册完成");
     }
 }
