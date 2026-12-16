@@ -31,6 +31,12 @@ public class MixinEntityFlightLook {
         if (mc == null || self != mc.player || !FlightManager.isCustomFlying(self)) {
             return;
         }
+        // 1.10.2：第三人称相机仍按原版 [-90,90] 俯仰计算偏移；如果这里继续放开 ±90，
+        // 越过天顶后 cos(pitch) 变负会把相机放到玩家前方/背后，玩家与前方导弹都会被
+        // 视锥剔除（表现为“有时候不渲染”）。因此只有第一人称允许越过天顶，第三人称交回原版夹取。
+        if (mc.gameSettings.thirdPersonView != 0) {
+            return;
+        }
         float oldPitch = self.rotationPitch;
         float oldYaw = self.rotationYaw;
         self.rotationYaw = (float) ((double) self.rotationYaw + (double) yaw * 0.15D);

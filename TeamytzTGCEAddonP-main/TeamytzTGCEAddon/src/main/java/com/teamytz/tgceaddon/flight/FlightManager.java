@@ -298,7 +298,7 @@ public final class FlightManager {
     public static void exitCustomToWalking(FlightState s, EntityPlayer player) {
         if (s != null && player != null) {
             // 1.07.0：CUSTOM 中 pitch 允许越过 ±90；退出走路前还原成原版等价视角
-            normalizeLookAfterFlight(player);
+            normalizeLookToVanilla(player);
             Vec3d v = s.velocity;
             if (v != null) {
                 player.motionX = v.x / 20.0D;
@@ -334,7 +334,7 @@ public final class FlightManager {
      * 把可能越过 ±90 的连续飞行视角还原成原版 [-90,90] 的等价 yaw/pitch（保持视线方向不变）。
      * 越顶视角（pitch < -90 或 > 90）会切换到 yaw+180、pitch 镜像的等价表示。
      */
-    private static void normalizeLookAfterFlight(EntityPlayer player) {
+    public static void normalizeLookToVanilla(EntityPlayer player) {
         Vec3d look = FlightMath.lookVec(player.rotationYaw, player.rotationPitch);
         double hLen = Math.sqrt(look.x * look.x + look.z * look.z);
         if (hLen > 1.0E-3D) {
