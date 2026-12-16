@@ -1,6 +1,7 @@
 package com.teamytz.tgceaddon.util;
 
 import com.teamytz.tgceaddon.entities.projectiles.OverloadGuidedMissileProjectile;
+import com.teamytz.tgceaddon.TGCEAddon;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.Vec3d;
@@ -32,6 +33,8 @@ public final class ProjectileUtil {
     public static final int MISSILE_BOOST_TICKS = 20;
     /** 玩家速度近似为零时，导弹用于确定发动机方向的极小种子速度（格/tick） */
     private static final double MIN_SEED_SPEED = 0.01D;
+    /** 科技枪 GenericProjectile 每 tick 的空气阻力系数（onUpdate 末尾 *=0.99） */
+    private static final double GENERIC_AIR_DRAG = 0.99D;
 
     private static final WeakHashMap<GenericProjectile, MissileBoost> MISSILE_BOOSTS = new WeakHashMap<>();
 
@@ -41,12 +44,14 @@ public final class ProjectileUtil {
     private static final class MissileBoost {
         final double baseSpeed;
         final int totalTicks;
+        final boolean genericBoost;
         int ticksLeft;
 
-        MissileBoost(double baseSpeed, int totalTicks) {
+        MissileBoost(double baseSpeed, int totalTicks, boolean genericBoost) {
             this.baseSpeed = baseSpeed;
             this.totalTicks = Math.max(1, totalTicks);
-            this.ticksLeft = this.totalTicks;
+            this.genericBoost = genericBoost;
+            this.ticksLeft = genericBoost ? this.totalTicks : 0;
         }
     }
 
@@ -84,7 +89,20 @@ public final class ProjectileUtil {
             }
             // Overload 自带 BOOST_ACCELERATION 动力段；其它导弹使用通用动力段
             if (!(projectile instanceof OverloadGuidedMissileProjectile)) {
-                MISSILE_BOOSTS.put(projectile, new MissileBoost(projectile.speed, MISSILE_BOOST_TICKS));
+                MISSILE_BOOSTS.put(projectile, new MissileBoost(projectile.speed, MISSILE_BOOST_TICKS, true));
+            } else {
+                // 仍登记（genericBoost=false）以启用空气阻力补偿
+                MISSILE_BOOSTS.put(projectile, new MissileBoost(0.0D, 1, false));
+            }
+            if (TGCEAddon.DEBUG_IR) {
+                TGCEAddon.getLogger().info("[Projectile] {} 初速继承({}): playerVel=({},{},{}) blocks/tick"
+                                + " ({} m/s) | initial=({},{},{}) baseSpeed={}",
+                        player.getName(), projectile.getClass().getSimpleName(),
+                        String.format("%.3f", playerVel.x), String.format("%.3f", playerVel.y),
+                        String.format("%.3f", playerVel.z),
+                        String.format("%.1f", playerVel.lengthVector() * 20.0D),
+                        String.format("%.3f", projectile.motionX), String.format("%.3f", projectile.motionY),
+                        String.format("%.3f", projectile.motionZ), projectile.speed);
             }
         } else {
             // 子弹/炮弹等：完整 3D 叠加玩家当前速度矢量
@@ -106,8 +124,21 @@ public final class ProjectileUtil {
         if (boost == null) {
             return;
         }
-        if (projectile.isDead || boost.ticksLeft <= 0) {
+        if (projectile.isDead) {
             MISSILE_BOOSTS.remove(projectile);
+            return;
+        }
+        // 1.10.1：导弹继承玩家速度后，科技枪 GenericProjectile 每 tick ×0.99 的空气阻力会把
+        // 继承来的速度很快吃掉（且动力段结束后继续衰减，最终比玩家还慢）。这里对玩家导弹
+        // 补偿上一 tick 的 0.99 阻力（首 tick 尚未应用阻力，跳过），让导弹保持
+        // “玩家发射时速度 + 动力段加速”的绝对速度；入水减速/重力/转向减速仍由原逻辑处理。
+        if (projectile.ticksExisted > 0) {
+            double inv = 1.0D / GENERIC_AIR_DRAG;
+            projectile.motionX *= inv;
+            projectile.motionY *= inv;
+            projectile.motionZ *= inv;
+        }
+        if (!boost.genericBoost || boost.ticksLeft <= 0) {
             return;
         }
         double accel = boost.baseSpeed / (double) boost.totalTicks;
@@ -130,8 +161,13 @@ public final class ProjectileUtil {
             projectile.motionZ = dir.z * accel;
         }
         boost.ticksLeft--;
-        if (boost.ticksLeft <= 0) {
-            MISSILE_BOOSTS.remove(projectile);
+        if (boost.ticksLeft <= 0 && TGCEAddon.DEBUG_IR) {
+            double endSpeed = Math.sqrt(projectile.motionX * projectile.motionX
+                    + projectile.motionY * projectile.motionY
+                    + projectile.motionZ * projectile.motionZ);
+            TGCEAddon.getLogger().info("[Projectile] {} 动力段结束: speed={} blocks/tick ({} m/s)",
+                    projectile.getClass().getSimpleName(),
+                    String.format("%.3f", endSpeed), String.format("%.1f", endSpeed * 20.0D));
         }
     }
 }
