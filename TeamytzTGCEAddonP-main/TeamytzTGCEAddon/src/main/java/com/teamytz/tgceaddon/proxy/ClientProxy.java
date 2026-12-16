@@ -38,6 +38,7 @@ import com.teamytz.tgceaddon.entities.projectiles.HEShellProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.OverloadGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.AirToAirMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectileNuke;
 import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
@@ -220,6 +221,7 @@ public class ClientProxy extends CommonProxy
         RenderingRegistry.registerEntityRenderingHandler(CommandLineMissileProjectile.class, RenderRocketProjectile::new);
         // 注册红外热追踪导弹渲染器(复用科技枪火箭渲染)
         RenderingRegistry.registerEntityRenderingHandler(IRMissileProjectile.class, RenderRocketProjectile::new);
+        RenderingRegistry.registerEntityRenderingHandler(AirToAirMissileProjectile.class, RenderRocketProjectile::new);
         // 注册罗兰防空炮塔实体渲染器
         RenderingRegistry.registerEntityRenderingHandler(EntityRolandTurret.class, RenderRolandTurret::new);
         // 注册罗兰指令线导弹渲染器(复用科技枪火箭渲染)

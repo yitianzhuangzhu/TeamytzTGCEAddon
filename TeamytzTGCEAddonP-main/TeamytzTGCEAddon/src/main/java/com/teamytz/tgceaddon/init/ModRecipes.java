@@ -2,13 +2,16 @@ package com.teamytz.tgceaddon.init;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.recipes.CommandLineAmmoSwitchRecipe;
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.IRecipe;
+import net.minecraft.item.crafting.Ingredient;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
+import techguns.TGItems;
 
 /**
  * 合成配方注册
@@ -30,6 +33,15 @@ public class ModRecipes {
             "EB",
             'B', ModAmmoTypes.BOLT_ITEM,
             'E', ModAmmoTypes.BOLT_MAGAZINE_EMPTY);
+
+        // 空对空导弹弹药(1.11.0): 火箭弹 + 铁锭 + 火药 → 空对空导弹
+        GameRegistry.addShapelessRecipe(
+            new ResourceLocation(TGCEAddon.MODID, "air_to_air_missile"),
+            null,
+            new ItemStack(ModItems.airToAirMissile, 1),
+            Ingredient.fromStacks(TGItems.ROCKET.copy()),
+            Ingredient.fromItems(Items.IRON_INGOT),
+            Ingredient.fromItems(Items.GUNPOWDER));
 
         TGCEAddon.getLogger().info("配方注册完成");
     }

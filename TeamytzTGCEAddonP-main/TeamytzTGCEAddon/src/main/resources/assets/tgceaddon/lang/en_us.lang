@@ -172,3 +172,5 @@ tgceaddon.flight_assist.roll=ROLL
 tgceaddon.subtitle.rwr_new=New radar signal
 tgceaddon.subtitle.rwr_lock=Radar lock warning
 tgceaddon.subtitle.rwr_msl=Missile incoming warning
+
+item.tgceaddon.air_to_air_missile.name=Air-to-Air Missile

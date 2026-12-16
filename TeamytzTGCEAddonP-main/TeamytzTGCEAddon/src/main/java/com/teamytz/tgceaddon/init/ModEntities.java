@@ -18,6 +18,7 @@ import com.teamytz.tgceaddon.entities.projectiles.HEShellProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.OverloadGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.AirToAirMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.ModeBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectileNuke;
@@ -133,6 +134,19 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("ir_missile_projectile 实体注册完成");
+
+        // 空对空导弹弹丸(IR 发射器的 aam 弹药变种;5 秒动力段 +100m/s)
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "air_to_air_missile_projectile"),
+            AirToAirMissileProjectile.class,
+            "air_to_air_missile_projectile",
+            3028,  // ID
+            TGCEAddon.MODID,
+            128,   // tracking range
+            1,     // update frequency
+            true   // sends velocity updates
+        );
+        TGCEAddon.getLogger().info("air_to_air_missile_projectile 实体注册完成");
 
         // 罗兰防空炮塔实体(由炮塔控制器卡片槽放入 roland 卡片生成)
         EntityRegistry.registerModEntity(

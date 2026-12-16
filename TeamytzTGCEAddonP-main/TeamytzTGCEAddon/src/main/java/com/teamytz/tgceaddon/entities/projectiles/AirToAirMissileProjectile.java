@@ -1,0 +1,67 @@
+package com.teamytz.tgceaddon.entities.projectiles;
+
+import com.teamytz.tgceaddon.util.ProjectileUtil;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.world.World;
+import techguns.api.damagesystem.DamageType;
+import techguns.entities.projectiles.EnumBulletFirePos;
+import techguns.items.guns.GenericGun;
+import techguns.items.guns.IProjectileFactory;
+
+/**
+ * 空对空导弹（1.11.0，IR 发射器的 aam 弹药变种）。
+ *
+ * <p>寻的/制导行为沿用 {@link IRMissileProjectile}（红外热追踪、2°/tick 转向、可拦截导弹），
+ * 区别是动力段：初速 = 玩家当前速度矢量，之后 5 秒(100 tick)内沿运动方向叠加
+ * 100 m/s（5.0 格/tick）的 delta-v；即相对玩家发射时的速度从 0 线性涨到 +100 m/s，
+ * 与玩家发射速度无关。通用动力段由 {@link ProjectileUtil} 执行，空气阻力仍被补偿。</p>
+ */
+public class AirToAirMissileProjectile extends IRMissileProjectile {
+
+    /** 动力段时长：5 秒 = 100 tick */
+    public static final int BOOST_TICKS = 100;
+    /** 动力段总 delta-v：100 m/s = 5.0 格/tick */
+    public static final double BOOST_TOTAL_DELTA_V = 5.0D;
+
+    public AirToAirMissileProjectile(World worldIn) {
+        super(worldIn);
+    }
+
+    public AirToAirMissileProjectile(World par2World, EntityLivingBase p, float damage, float speed, int TTL,
+            float spread, float dmgDropStart, float dmgDropEnd, float dmgMin, float penetration, boolean blockdamage,
+            EnumBulletFirePos leftGun, float radius, double gravity, net.minecraft.entity.Entity target, boolean sun) {
+        super(par2World, p, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage,
+                leftGun, radius, gravity, target, sun);
+        configurePoweredSegment();
+    }
+
+    public AirToAirMissileProjectile(World par2World, EntityLivingBase p, float damage, float speed, int TTL,
+            float spread, float dmgDropStart, float dmgDropEnd, float dmgMin, float penetration, boolean blockdamage,
+            EnumBulletFirePos leftGun, float radius, double tx, double ty, double tz) {
+        super(par2World, p, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage,
+                leftGun, radius, tx, ty, tz);
+        configurePoweredSegment();
+    }
+
+    private void configurePoweredSegment() {
+        if (world != null && !world.isRemote) {
+            ProjectileUtil.overrideMissileBoost(this, BOOST_TICKS, BOOST_TOTAL_DELTA_V);
+        }
+    }
+
+    public static class Factory implements IProjectileFactory<AirToAirMissileProjectile> {
+
+        @Override
+        public AirToAirMissileProjectile createProjectile(GenericGun gun, World world, EntityLivingBase p, float damage,
+                float speed, int TTL, float spread, float dmgDropStart, float dmgDropEnd, float dmgMin,
+                float penetration, boolean blockdamage, EnumBulletFirePos firePos, float radius, double gravity) {
+            // IR 发射器锁定后手动创建（携带锁定目标），此处不直接调用
+            return null;
+        }
+
+        @Override
+        public DamageType getDamageType() {
+            return DamageType.EXPLOSION;
+        }
+    }
+}

@@ -20,6 +20,8 @@ public class ModAmmoTypes implements ITGInitializer {
     public static AmmoType ROCKET_OVERLOAD;
     /** 指令线(惯性)导弹弹药 - 含核弹变体:default=火箭弹,nuke=核火箭 */
     public static AmmoType ROCKETS_WITH_NUKE;
+    /** 红外热追踪发射器弹药 - default=普通火箭弹, aam=空对空导弹(5秒+100m/s动力段) */
+    public static AmmoType IR_MISSILES;
     
     public static ItemStack BOLT_ITEM;
     public static ItemStack BOLT_MAGAZINE_FULL;

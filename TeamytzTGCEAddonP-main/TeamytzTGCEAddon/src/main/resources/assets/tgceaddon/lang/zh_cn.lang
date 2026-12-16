@@ -172,3 +172,5 @@ tgceaddon.flight_assist.roll=滚转
 tgceaddon.subtitle.rwr_new=新雷达信号
 tgceaddon.subtitle.rwr_lock=雷达锁定告警
 tgceaddon.subtitle.rwr_msl=导弹来袭告警
+
+item.tgceaddon.air_to_air_missile.name=空对空导弹

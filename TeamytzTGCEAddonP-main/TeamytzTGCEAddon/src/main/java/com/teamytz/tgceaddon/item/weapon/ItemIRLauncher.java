@@ -2,6 +2,7 @@ package com.teamytz.tgceaddon.item.weapon;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.AirToAirMissileProjectile;
 import com.teamytz.tgceaddon.init.ModCreativeTabs;
 import com.teamytz.tgceaddon.tracking.HeatSourceManager;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
@@ -156,20 +157,34 @@ public class ItemIRLauncher extends ItemLockOnWeapon {
             }
             this.useAmmo(stack, 1);
         }
+        boolean airToAir = "aam".equals(this.getCurrentAmmoVariantKey(stack));
         if (TGCEAddon.DEBUG_IR) {
-            TGCEAddon.getLogger().info("[IR] " + player.getName() + " 发射红外导弹 ("
+            TGCEAddon.getLogger().info("[IR] " + player.getName() + " 发射"
+                    + (airToAir ? "空对空导弹" : "红外导弹") + " ("
                     + (state.lockedPos ? "方块坐标" : (state.lockedSun ? "太阳" : "实体")) + ")");
         }
         // 创建红外导弹(性能参考科技枪制导导弹;速度 1.5 快于玩家,叠加射手速度后更快)
         IRMissileProjectile missile;
         if (state.lockedPos) {
-            missile = new IRMissileProjectile(player.world, player,
-                    60.0f, 1.5f, 300, 0.05f, 2, 4, 50, 0.25f, false,
-                    EnumBulletFirePos.CENTER, 4.0f, state.lockedX, state.lockedY, state.lockedZ);
+            if (airToAir) {
+                missile = new AirToAirMissileProjectile(player.world, player,
+                        60.0f, 1.5f, 300, 0.05f, 2, 4, 50, 0.25f, false,
+                        EnumBulletFirePos.CENTER, 4.0f, state.lockedX, state.lockedY, state.lockedZ);
+            } else {
+                missile = new IRMissileProjectile(player.world, player,
+                        60.0f, 1.5f, 300, 0.05f, 2, 4, 50, 0.25f, false,
+                        EnumBulletFirePos.CENTER, 4.0f, state.lockedX, state.lockedY, state.lockedZ);
+            }
         } else {
-            missile = new IRMissileProjectile(player.world, player,
-                    60.0f, 1.5f, 300, 0.05f, 2, 4, 50, 0.25f, false,
-                    EnumBulletFirePos.CENTER, 4.0f, 0.01f, state.lockedEntity, state.lockedSun);
+            if (airToAir) {
+                missile = new AirToAirMissileProjectile(player.world, player,
+                        60.0f, 1.5f, 300, 0.05f, 2, 4, 50, 0.25f, false,
+                        EnumBulletFirePos.CENTER, 4.0f, 0.01f, state.lockedEntity, state.lockedSun);
+            } else {
+                missile = new IRMissileProjectile(player.world, player,
+                        60.0f, 1.5f, 300, 0.05f, 2, 4, 50, 0.25f, false,
+                        EnumBulletFirePos.CENTER, 4.0f, 0.01f, state.lockedEntity, state.lockedSun);
+            }
         }
         missile.setPosition(player.posX, player.posY + player.getEyeHeight() - 0.1, player.posZ);
         player.world.spawnEntity(missile);

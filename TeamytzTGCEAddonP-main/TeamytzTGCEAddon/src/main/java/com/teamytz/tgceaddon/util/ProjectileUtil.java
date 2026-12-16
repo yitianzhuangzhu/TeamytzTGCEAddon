@@ -170,4 +170,25 @@ public final class ProjectileUtil {
                     String.format("%.3f", endSpeed), String.format("%.1f", endSpeed * 20.0D));
         }
     }
+
+    /**
+     * 覆盖某个已构造导弹的动力段参数（1.11.0，空对空导弹用）。
+     * 必须在 missiles 构造完成后（服务端）调用；会替换默认的“原 speed / 20 tick”动力段。
+     *
+     * @param ticks       动力段总 tick（5 秒 = 100）
+     * @param totalDeltaV 动力段总 delta-v，单位格/tick（100 m/s = 5.0）
+     */
+    public static void overrideMissileBoost(GenericProjectile projectile, int ticks, double totalDeltaV) {
+        if (projectile == null) {
+            return;
+        }
+        MISSILE_BOOSTS.put(projectile, new MissileBoost(totalDeltaV, ticks, true));
+        if (TGCEAddon.DEBUG_IR) {
+            TGCEAddon.getLogger().info("[Projectile] {} 动力段覆盖: ticks={} totalDeltaV={} blocks/tick"
+                            + " ({} m/s) => {}/tick",
+                    projectile.getClass().getSimpleName(), ticks,
+                    String.format("%.2f", totalDeltaV), String.format("%.1f", totalDeltaV * 20.0D),
+                    String.format("%.3f", totalDeltaV / (double) Math.max(1, ticks)));
+        }
+    }
 }

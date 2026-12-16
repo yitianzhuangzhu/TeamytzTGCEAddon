@@ -3,6 +3,7 @@ package com.teamytz.tgceaddon.init;
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.item.ItemBlueprint;
 import com.teamytz.tgceaddon.item.ItemCannonShell;
+import com.teamytz.tgceaddon.item.ItemAirToAirMissile;
 import com.teamytz.tgceaddon.item.ItemElytraJetpack;
 import com.teamytz.tgceaddon.item.ItemFallShield;
 import com.teamytz.tgceaddon.item.ItemFlare;
@@ -23,11 +24,14 @@ import com.teamytz.tgceaddon.item.weapon.ItemIRLauncher;
 import com.teamytz.tgceaddon.item.weapon.ItemCommandLineMissileLauncher;
 import com.teamytz.tgceaddon.item.weapon.ItemFlareLauncher;
 import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.AirToAirMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.OverloadGuidedMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.CommandLineMissileProjectileNuke;
 import techguns.items.guns.ChargedProjectileSelector;
 import techguns.items.guns.ProjectileSelector;
+import techguns.TGItems;
+import techguns.items.guns.ammo.AmmoType;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -90,6 +94,8 @@ public class ModItems
     public static Item flare;
     // 热诱弹发射器 - 右键生成热诱弹(200 红外热值),消耗热诱弹
     public static Item flareLauncher;
+    // 空对空导弹弹药(1.11.0): IR 发射器的 aam 变种
+    public static Item airToAirMissile;
     // 测试光束枪 - 右键换挡(击晕/击杀/挖掘),套 NDR 模型;模式基类 GenericGunModeBase 的首个实例
     public static Item testBeamer;
     // 相位步枪（0.41.0）：取代测试光束枪，伤害类型为独立的「相位」
@@ -156,10 +162,15 @@ public class ModItems
                 new ItemCommandLineMissileLauncher("command_line_missile_launcher", cmdSelector));
         // 注册炮塔升级卡(单一通用卡片:装入升级槽即解锁当前炮塔的专属强化)
         turretUpgrade = registerItem(new ItemTurretUpgrade("turret_upgrade"));
+        // 注册空对空导弹弹药(1.11.0): IR 发射器独立弹药类型 default=火箭弹 / aam=空对空导弹
+        airToAirMissile = registerItem(new ItemAirToAirMissile("air_to_air_missile"));
+        ModAmmoTypes.IR_MISSILES = new AmmoType(TGItems.ROCKET);
+        ModAmmoTypes.IR_MISSILES.addVariant("aam", new ItemStack(airToAirMissile));
         // 注册红外热追踪导弹发射器(两段式锁定发射)
-        ProjectileSelector<IRMissileProjectile> irSelector =
-                new ProjectileSelector<>(ModAmmoTypes.ROCKET_OVERLOAD,
-                        new IRMissileProjectile.Factory());
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ProjectileSelector irSelector = new ProjectileSelector(ModAmmoTypes.IR_MISSILES,
+                new IRMissileProjectile.Factory(),
+                new AirToAirMissileProjectile.Factory());
         irMissileLauncher = registerItem(
                 new ItemIRLauncher("ir_missile_launcher", irSelector));
         // 注册热诱弹(消耗品,诱骗红外导弹)
@@ -311,6 +322,11 @@ public class ModItems
             else if (item instanceof ItemIRLauncher)
             {
                 ((ItemIRLauncher) item).registerModel();
+            }
+            else if (item instanceof ItemAirToAirMissile)
+            {
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":air_to_air_missile", "inventory"));
             }
             else if (item instanceof com.teamytz.tgceaddon.item.ItemDreadnoughtPartner)
             {
