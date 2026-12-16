@@ -1,6 +1,5 @@
 package com.teamytz.tgceaddon.entities.projectiles;
 
-import com.teamytz.tgceaddon.util.ProjectileUtil;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.world.World;
@@ -101,8 +100,6 @@ public class CommandLineMissileProjectileNuke extends CommandLineMissileProjecti
                     damage * 5f, speed, TTL, spread,
                     dmgDropStart * 5f, dmgDropEnd * 5f, dmgMin * 5f, penetration, true,
                     firePos, radius * 5f, gravity);
-            // 高速移动中发射:叠加射手速度
-            ProjectileUtil.applyShooterVelocity(proj, p);
             return proj;
         }
 

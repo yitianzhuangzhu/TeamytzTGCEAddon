@@ -1,6 +1,5 @@
 package com.teamytz.tgceaddon.entities.projectiles;
 
-import com.teamytz.tgceaddon.util.ProjectileUtil;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -168,8 +167,6 @@ public class CommandLineMissileProjectile extends RocketProjectile {
                 boolean blockdamage, EnumBulletFirePos firePos, float radius, double gravity) {
             CommandLineMissileProjectile proj = new CommandLineMissileProjectile(world, p, damage, speed, TTL, spread,
                     dmgDropStart, dmgDropEnd, dmgMin, penetration, blockdamage, firePos, radius, gravity);
-            // 高速移动中发射(如鞘翅飞行):叠加射手速度,避免导弹比玩家还慢
-            ProjectileUtil.applyShooterVelocity(proj, p);
             return proj;
         }
 

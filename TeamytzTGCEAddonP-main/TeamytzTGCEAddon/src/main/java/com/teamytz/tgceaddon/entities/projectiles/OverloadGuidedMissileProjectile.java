@@ -3,7 +3,6 @@ package com.teamytz.tgceaddon.entities.projectiles;
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.network.MissileDeathMessage;
 import com.teamytz.tgceaddon.network.PacketHandler;
-import com.teamytz.tgceaddon.util.ProjectileUtil;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -425,8 +424,6 @@ public class OverloadGuidedMissileProjectile extends GuidedMissileProjectile {
                 proj = new OverloadGuidedMissileProjectile(world, p, damage, speed, TTL, spread, dmgDropStart, dmgDropEnd,
                         dmgMin, penetration, blockdamage, firePos, radius, 0.01f);
             }
-            // 高速移动中发射(如鞘翅飞行):叠加射手速度,避免导弹比玩家还慢
-            ProjectileUtil.applyShooterVelocity(proj, p);
             return proj;
         }
 

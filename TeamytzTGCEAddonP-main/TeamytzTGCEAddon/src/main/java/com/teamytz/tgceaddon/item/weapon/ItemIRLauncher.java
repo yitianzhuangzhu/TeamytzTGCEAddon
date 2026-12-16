@@ -4,7 +4,6 @@ import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
 import com.teamytz.tgceaddon.init.ModCreativeTabs;
 import com.teamytz.tgceaddon.tracking.HeatSourceManager;
-import com.teamytz.tgceaddon.util.ProjectileUtil;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -173,8 +172,6 @@ public class ItemIRLauncher extends ItemLockOnWeapon {
                     EnumBulletFirePos.CENTER, 4.0f, 0.01f, state.lockedEntity, state.lockedSun);
         }
         missile.setPosition(player.posX, player.posY + player.getEyeHeight() - 0.1, player.posZ);
-        // 高速移动中发射(如鞘翅飞行):叠加射手速度,避免导弹比玩家还慢
-        ProjectileUtil.applyShooterVelocity(missile, player);
         player.world.spawnEntity(missile);
         // 发射音效
         player.world.playSound(null, player.posX, player.posY, player.posZ,
