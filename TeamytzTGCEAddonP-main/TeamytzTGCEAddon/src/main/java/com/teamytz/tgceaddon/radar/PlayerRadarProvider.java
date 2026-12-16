@@ -11,6 +11,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.Mod;
@@ -124,6 +126,19 @@ public final class PlayerRadarProvider {
             Vec3d dir = delta.scale(1.0D / dist);
             double dot = look.dotProduct(dir);
             if (dot < COS_HALF_CONE) {
+                continue;
+            }
+            // 1.13.1：雷达被方块/液体遮挡 —— 目标在水里/岩浆里不探测；
+            // 从雷达到目标中心的视线被方块或液面挡住（地下、洞穴深处、海面下）同样不探测。
+            if (e.isInWater() || e.isInLava()) {
+                continue;
+            }
+            if (e.world.getBlockState(new BlockPos(e.posX, e.posY + e.getEyeHeight(), e.posZ))
+                    .getMaterial().isLiquid()) {
+                continue;
+            }
+            RayTraceResult blocked = player.world.rayTraceBlocks(eye, center, true, false, false);
+            if (blocked != null && blocked.typeOfHit == RayTraceResult.Type.BLOCK) {
                 continue;
             }
             Vec3d vel = velocityOf(e);

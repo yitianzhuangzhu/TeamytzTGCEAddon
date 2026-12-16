@@ -92,7 +92,7 @@ public class AirRadarHudElement implements HudElement {
         }
         int locked = RadarClientState.getLockedId();
         if (fc && locked >= 0) {
-            drawFireControl(mc, player, partialTicks, locked, w, h);
+            drawFireControl(mc, player, partialTicks, locked, w, h, res.getScaleFactor());
         }
     }
 
@@ -219,7 +219,7 @@ public class AirRadarHudElement implements HudElement {
     // =====================================================================
 
     private void drawFireControl(Minecraft mc, EntityPlayer player, float partialTicks,
-                                 int lockedId, int w, int h) {
+                                 int lockedId, int w, int h, int guiScale) {
         RadarClientState.Contact contact = RadarClientState.getContact(lockedId);
         if (contact == null) {
             return;
@@ -260,10 +260,10 @@ public class AirRadarHudElement implements HudElement {
         // 高度差下方：圆圈 + 直线（对方相对玩家的前进方向）
         int circleX = (int) Math.round(sp.x);
         int circleY = altY + 9 + 12;
-        drawTargetHeading(player, targetVel, circleX, circleY, 7);
+        drawTargetHeading(player, targetVel, circleX, circleY, 7, guiScale);
 
         // 提前量 '*' 准星（火控升级即可，不要求雷达升级）
-        drawLeadReticle(mc, player, targetPos, targetVel, partialTicks);
+        drawLeadReticle(mc, player, targetPos, targetVel, partialTicks, guiScale);
     }
 
     /** 目标中心（优先实时实体，脱离视野时用数据包位置）。 */
@@ -289,7 +289,7 @@ public class AirRadarHudElement implements HudElement {
      * 目标相对玩家朝向的水平前进方向：圆圈代表玩家前方，直线指向目标速度在玩家局部系中的方向
      * （屏幕向上 = 玩家前方，向右 = 玩家右方）。
      */
-    private void drawTargetHeading(EntityPlayer player, Vec3d targetVel, int cx, int cy, double radius) {
+    private void drawTargetHeading(EntityPlayer player, Vec3d targetVel, int cx, int cy, double radius, int guiScale) {
         double yaw = Math.toRadians(player.rotationYaw);
         Vec3d fwd = new Vec3d(-Math.sin(yaw), 0.0D, Math.cos(yaw));
         Vec3d right = new Vec3d(-Math.cos(yaw), 0.0D, -Math.sin(yaw));
@@ -309,7 +309,9 @@ public class AirRadarHudElement implements HudElement {
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(0.20F, 1.0F, 0.40F, 0.95F);
-            GL11.glLineWidth(1.5F);
+            // 与锁定方框的 2 GUI 像素边框同粗：GL 线宽是窗口像素，不随 GUI 缩放，
+            // 所以乘 GUI 缩放倍率才能在不同界面缩放下都与 Gui.drawRect 的 2px 边框一致。
+            GL11.glLineWidth(2.0F * Math.max(1, guiScale));
             GL11.glBegin(GL11.GL_LINE_LOOP);
             for (int i = 0; i < 24; i++) {
                 double a = i * Math.PI * 2.0D / 24.0D;
@@ -335,7 +337,7 @@ public class AirRadarHudElement implements HudElement {
     }
 
     private void drawLeadReticle(Minecraft mc, EntityPlayer player, Vec3d targetPos,
-                                 Vec3d targetVel, float partialTicks) {
+                                 Vec3d targetVel, float partialTicks, int guiScale) {
         double bulletSpeed = getHeldProjectileSpeed(player);
         if (bulletSpeed <= 0.05D) {
             return;
@@ -363,10 +365,10 @@ public class AirRadarHudElement implements HudElement {
         if (!sp.visible) {
             return;
         }
-        drawAsterisk(sp.x, sp.y, 7.0D);
+        drawAsterisk(sp.x, sp.y, 7.0D, guiScale);
     }
 
-    private void drawAsterisk(double sx, double sy, double r) {
+    private void drawAsterisk(double sx, double sy, double r, int guiScale) {
         boolean tex = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean light = GL11.glIsEnabled(GL11.GL_LIGHTING);
@@ -378,7 +380,8 @@ public class AirRadarHudElement implements HudElement {
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(0.20F, 1.0F, 0.40F, 0.95F);
-            GL11.glLineWidth(2.0F);
+            // 1.13.1：提前量标记加粗（比锁定框略粗一点）
+            GL11.glLineWidth(2.5F * Math.max(1, guiScale));
             GL11.glBegin(GL11.GL_LINES);
             for (int i = 0; i < 4; i++) {
                 double a = Math.PI * i / 4.0D;
