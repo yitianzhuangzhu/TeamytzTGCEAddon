@@ -1,0 +1,297 @@
+# FB 战斗机 Boss 与飞行 AI 设计（草案 v1）
+
+> 状态：**设计稿，未改代码**。Phase A 先实现「模型接入 + 可被击中的飞行靶机 + 基础飞行 AI」；武器与完整狗斗行为后续按本文档逐步补齐。
+> 相关文档：`docs/13-飞行机制设计-物理与鼠标飞控.md`（飞行物理/FBW）、`docs/15-空对空雷达与火控机制设计.md`。
+
+---
+
+## 1. 目标与边界
+
+### 1.1 目标
+
+- 把 `S:\mc\mod\TGCEAddon\models\entity\boss\fb1` 的模型接入游戏，实体名暂定 **FB**。
+- FB 是战斗机 Boss，使用本项目现有的 `FlightController` / `FlightPhysics` 飞行物理（FBW、四元数姿态、真实速度矢量、G 计算），**不是**原版 `EntityLiving` 的走路/飞行。
+- 行为：
+  1. 平时高空盘旋（巡逻）；
+  2. 有空中单位时进入空战：通过机动尝试占据目标**后半球/尾追位置**；
+  3. 目标在自身**前方 45° 锥形**内、满足锁定/距离条件时发射空空导弹；
+  4. 无空中目标而有地面目标时切换到对地模式：高空盘旋、向下投放/发射对地导弹；
+  5. 抗过载能力强，可做 **12G** 机动。
+- 空战阶段使用**空对空雷达 + 火控**（详细方案见 `docs/15`）。
+- 先做靶机和飞行 AI 验证，随后补充具体行为模式。
+
+### 1.2 暂不做 / 后续补充
+
+- FB 的对地导弹弹种、伤害、投放细节（用户后续补充）；
+- 玩家空对空雷达 HUD 的具体视觉样式（用户提供后实现）；
+- 复杂多机协同、编队、音效/爆炸特效细节；
+- 真实失速/结构损伤（沿用飞行系统的街机化边界）。
+
+---
+
+## 2. 模型与资源接入
+
+### 2.1 现有资源
+
+`models/entity/boss/fb1/`：
+
+| 文件 | 内容 |
+|---|---|
+| `final_boss.bbmodel` | Blockbench 5.0 free 格式，432 个元素，56 个组/骨骼，贴图 1024×1024 |
+| `model.animation.json` | Bedrock 1.8 动画：`animation.fx_flame`、`animation.wing_forward_to_backward`、`animation.wing_backward_to_forward` |
+| `texturefinalboss.png` | 1024×1024 贴图 |
+
+模型包围盒（模型单位）：X -104.5~104.5、Y 26~91.2、Z -152~99；即约 **209 × 65 × 251** 单位。按 16 单位=1 格约为 13.1 × 4.1 × 15.7 格。
+
+关键骨骼/组名：
+- 机身：`mainbody`、`mid`、`main`、`main2`、`main3`、`cockpit`、`engine`
+- 机翼/尾翼：`wing`、`wl`、`wr`、`wlnl`、`wlnr`、`canardl`、`canardr`
+- 挂点/武器：`weapon`、`fight`、`fight2`、`agm*`、`et*`
+- 特效：`fx`、`group`、`group2`、`group3`、`group4`
+
+### 2.2 转换与接入
+
+`.bbmodel` 不能直接被 GeckoLib 3.0.31 加载，需要先转换：
+
+1. 用 Blockbench 打开 `final_boss.bbmodel`，导出 **Bedrock Geometry**：
+   - `assets/tgceaddon/geo/fb1.geo.json`
+   - 转换后必须核对骨骼名 `wl` / `wr` / `fx` / `group*` 保留（动画依赖）。
+2. 复制动画到 `assets/tgceaddon/animations/fb1.animation.json`。
+3. 复制贴图到 `assets/tgceaddon/textures/entity/fb1/texturefinalboss.png`。
+4. 新增 `client/models/FB1Model extends AnimatedGeoModel<EntityFB>`：
+   - `getModelLocation` → `geo/fb1.geo.json`
+   - `getTextureLocation` → `textures/entity/fb1/texturefinalboss.png`
+   - `getAnimationFileLocation` → `animations/fb1.animation.json`
+5. 新增 `client/render/entity/FB1Renderer extends GeoEntityRenderer<EntityFB>`，在 `ClientProxy` 注册。
+6. 实体注册：`ModEntities` 下一个空闲 ID **3029**，注册名 `tgceaddon:fb`；实体类 `EntityFB`。
+7. 渲染尺度：模型原尺寸偏大，初始使用 `renderScale = 0.75`（约 9.8 × 3.1 × 11.8 格）；碰撞箱初始 `width=9.0, height=3.2`，实机确认后微调。
+8. Phase A 用 `/summon tgceaddon:fb` 生成用于验证（后续可加刷怪蛋/调试命令）。
+
+### 2.3 动画使用
+
+| 动画 | 触发 |
+|---|---|
+| `animation.wing_forward_to_backward` | 速度/油门升高或进入高速攻击时，机翼后掠 |
+| `animation.wing_backward_to_forward` | 减速/盘旋/回收时，机翼前展 |
+| `animation.fx_flame` | 发动机尾焰组 `fx/group*`，油门 > 0.1 或高 G 机动时循环；可叠加缩放强度 |
+
+机翼动画是 1 秒过渡动画，不循环；只在跨越速度阈值（例如前掠 <45 m/s、后掠 >65 m/s，带滞回）时切换，避免来回抖动。
+
+---
+
+## 3. 实体与代码架构
+
+### 3.1 实体
+
+`EntityFB extends EntityLivingBase`（暂定）：
+
+- 服务端权威：**飞行物理只在服务端运行**，客户端只接收位置/速度/朝向与视觉状态，不跑第二套物理。
+- `onLivingUpdate` / 自定义 tick：
+  1. 调用 `AIFlightPilot.tick(...)` 产出 `aimDir`、`throttle`、可选的 `manualPitch/Roll`；
+  2. 调用 `FlightController.update(state, profile, input, dt)`；
+  3. 调用 `FlightPhysics.step(...)`；
+  4. 把结果写回实体位置/朝向/motion（`setPosition`、`rotationYaw/Pitch`、`motionX/Y/Z`）；
+  5. 更新 AI/雷达/武器状态。
+- 不调用原版 `EntityLivingBase.travel()` 的走路/重力逻辑（覆写 `travel` 为空或忽略）；`noClip`/碰撞按需处理；保留 `attackEntityFrom` 可被玩家攻击。
+- 重要：`EntityLivingBase` 默认有重力/摩擦/碰撞；FB 的自定义 `travel` 必须屏蔽它们，位置完全由 `FlightPhysics` 写回，避免“双重物理”。客户端渲染用实体同步位置插值。
+
+### 3.2 飞行 Host 适配层
+
+现有 `FlightController.update(state, profile, input, dt)` / `FlightPhysics.step(...)` 是纯 Java，可直接复用于 AI。建议新增最小适配层：
+
+- `FlightHost`（可选接口）：`getState()`, `getProfile()`, `getWorld()`, `getShooterVelocity()` 等；`PlayerFlightHost` 保持现有逻辑，`AIFlightHost` 包装 `EntityFB`。
+- `AIFlightPilot`：根据 AI 模式输出 `FlightInput`（`aimDir`、`throttle`、`manualPitch/Roll`、`gLimit`）。
+- 目前 `ClientFlightHandler` 是玩家专属；FB 使用**服务端独立的飞行 tick**，不复用客户端 handler。
+- `FlightState` 服务端完整实例挂在 `EntityFB` 上；随实体保存 NBT 的持久字段（或重生时重置）。
+
+### 3.3 G 限制（12G）
+
+- 现 `FlightController` 允许超过 8G，玩家会黑视/红视但不会限制飞机 G。
+- 给 `FlightInput`（或 `FlightProfile`）增加 AI 专用 `gLimit`：
+  - 玩家保持 0（不限制，保留黑视/红视）；
+  - FB 设置为 **12.0**；
+  - 控制器把法向加速度需求限制到 `gLimit × g0`，从而 AI 不会拉出超过 12G 的机动。
+- FB 的 `FlightProfile` 需保证在战术速度（约 70 m/s 以上）能实际达到 12G：
+  - 初始建议：mass 180 kg、wingArea 3.2 m²、clMax 2.2（70 m/s 时最大升力约 12G；90 m/s 以上可超过 12G，再由 `gLimit` 夹住）。
+- 12G 不受黑视/红视影响（FB 是 Boss，不走玩家 G 生理）。
+
+---
+
+## 4. 行为状态机（服务器 AI）
+
+### 4.1 状态
+
+| 状态 | 说明 |
+|---|---|
+| `PATROL` | 无目标：围绕出生点/战区中心高空盘旋 |
+| `INTERCEPT` | 有空中目标：接敌，朝目标/前置点飞行 |
+| `TAIL_CHASE` | 尝试到达目标后半球（尾追位置）；持续调整航向/速度 |
+| `ATTACK` | 目标进入自身前方 45° 锥体且锁定/距离满足：选择弹药并发射 |
+| `EXTEND_REACQUIRE` | 过冲、距离过近或能量不足：先拉开/脱离，再掉头重新接敌 |
+| `GROUND_ORBIT` | 无空中目标且有地面目标：高空盘旋 |
+| `GROUND_ATTACK` | 对地攻击窗口：向下投放/发射对地武器（弹种待定） |
+| `RETURN` | 目标丢失/阶段结束：返回巡逻空域 |
+
+状态切换优先级：**空中目标存在 → 空战状态**；否则有地面目标 → 对地状态；否则 `PATROL`。
+
+### 4.2 巡逻 / 盘旋
+
+Phase A 的靶机行为：
+
+- 生成时记录锚点 `(anchorX, anchorY, anchorZ)`（默认出生位置，可配置）；
+- 以锚点为中心水平盘旋：半径约 140 格、高度 `anchorY` 以上约 120 格（夹在安全高度 120~220，且不超过世界建筑上限）；
+- 目标速度约 70% 油门（约 70~80 m/s，按 FB profile 调）；
+- 盘旋时 `aimDir` = 圆周切线方向 + 高度修正；FBW 自动压坡度转弯；
+- 每 20~40 tick 更新一次航点；盘旋轴心/半径/高度参数化，便于后续改成竞技场。
+- 地形安全：若 `posY` 接近地面/海面/低于安全高度，优先抬头并增加油门；若前方视距内撞山，提前拉起。
+
+### 4.3 空战识别与目标选择
+
+- “空中目标”判定：`AirborneTargetUtil.isAirborne` 或玩家处于 CUSTOM 飞行/持续离地（高度 > 地面 5 格）；目标必须是敌对/可攻击单位（玩家优先）。
+- 目标选择：
+  - 雷达/红外探测到的空中单位中，优先当前目标（滞回，避免频繁切换）；
+  - 否则按“最近 + 威胁/朝向”选择；
+  - 目标丢失（死亡/消失/脱锁）→ 保持最后位置 `lastKnownPos` 一段时间（约 10 秒）用于重新搜索，超时回巡逻。
+- 当前目标在玩家身上时，RWR/雷达告警交互见 `docs/15`。
+
+### 4.4 狗斗：尾追与发射条件
+
+FB 的目标是进入目标**后半球**（尾追位置）：
+
+- 定义目标前方方向 `targetDir`：目标速度单位向量（速度很小则目标视线/朝向）；
+- “后半球”判定：`dot(targetDir, normalize(bossPos - targetPos)) < -0.2`，即 FB 位于目标尾部后方约 78.5° 锥体内；
+- 尾追目标点：`tailPoint = targetPos - targetDir * TRAIL_DISTANCE`（初值 60 格）；
+- 不在后半球时：
+  - 远距离：朝目标前置拦截点飞行（`targetPos + targetVel * t_lead`）；
+  - 中近距离：朝 `tailPoint` 或其延长线飞行，优先“切内圈”占据尾部；避免从目标正前方直冲；
+- 进入后半球/合适距离后：
+  - 持续让目标保持在自身前方（发射锥内）；
+  - 根据距离、接近率、过载能力调整油门/减速（避免过冲）。
+
+**发射门限（全部满足）**：
+
+1. 目标在 FB 自身前方 **45° 锥形**内（`dot(bossForward, normalize(targetPos - bossPos)) >= cos45° = 0.7071`）；
+2. 所选导弹的锁定/制导条件成立（雷达弹需空对空雷达锁定；红外弹需导引头热源锁定）；
+3. 距离在所选导弹的 `[minRange, maxRange]` 内；
+4. 火控冷却结束（同一目标/弹种冷却，初值 4 秒）；
+5. 目标可见/LOS 满足（雷达弹需雷达 LOS；红外弹需热源在导引头视场内）。
+
+不满足时进入 `EXTEND_REACQUIRE`（继续咬尾/重新占位），不强行从正前方发射。
+
+**双弹种选择（初值）**：
+
+| 距离/条件 | 优先弹种 |
+|---|---|
+| 距离 > 130 格且有雷达锁定 | 雷达弹（远距离倾向） |
+| 距离 <= 130 格且红外导引头可锁定 | 红外弹 |
+| 无雷达锁定/雷达被 39 规避 | 红外弹（若红外锁定） |
+| 进入最小发射距离（约 15 格） | 不发射，继续/脱离 |
+
+- 红外弹：复用玩家空对空红外弹 `AirToAirMissileProjectile` 的参数（5 秒 +100 m/s 动力段、热追踪、可被热诱弹/39 以外的红外对抗影响按现有热源系统）；**RWR 不产生 MSL**。
+- 雷达弹：新 `A2ARadarMissileProjectile`（详见 docs/15），半主动雷达制导，**RWR 显示 MSL**；目标做 39 规避会脱锁，导弹进入惯性段可被躲开。
+- Boss 发射的导弹需继承 FB 当前速度矢量（不只是玩家）；`ProjectileUtil` 需扩展支持非玩家 `EntityFB` 射手（或把 boss 速度注入弹体初速）。
+
+### 4.5 对地模式（结构先搭，弹种待定）
+
+- 触发：无空中目标，且存在地面目标（玩家或其他地面单位；或指定坐标目标）；
+- 行为：高空盘旋，半径/高度可配置（初值：距离目标 120~180 格、高度 180 格以上）；盘旋期间保持目标在侧/前下方视场内；
+- 当目标进入允许投放窗口（距离/LOS/冷却）→ `GROUND_ATTACK`：
+  - 向下投放/发射对地导弹（弹种、速度、伤害、引信等待后续补充）；
+  - 投放后脱离、重新爬升/盘旋，不俯冲进近；
+- 地面目标丢失或玩家起飞 → 立即评估切换到空战。
+- Phase A 不做对地攻击，只保留状态槽位。
+
+### 4.6 受击、死亡与测试
+
+- FB 可被玩家枪械/导弹伤害；`attackEntityFrom` 正常结算；死亡爆炸/掉落待后续补充；
+- Phase A：作为“靶机”，不做任何攻击，也不启用雷达/导弹；血量暂定较高（如 300）便于测试，可由代码/配置调整；
+- 受击时可暂时不做 AI 反应（后续可加规避/反击）。
+
+---
+
+## 5. 飞行参数（初值，待实机调参）
+
+FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
+
+| 参数 | 初值 | 说明 |
+|---|---|---|
+| mass | 180 kg | 比玩家背包 120 kg 重 |
+| wingArea | 3.2 m² | 70 m/s 时可拉约 12G |
+| span / chord | 4.2 / 0.8 | |
+| thrustMax | 8000 N | 高速战斗机推力 |
+| cl0 / clAlpha / clMax | 0.08 / 4.5 / 2.2 | 沿用街机气动 |
+| cd0 / kInduced / cyBeta | 0.05 / 0.045 / 3.0 | |
+| inertia roll/pitch/yaw | 25 / 35 / 45 | |
+| 力矩系数 | 沿用玩家配置（clDeltaA .06、clP -1.2、cmAlpha -1.2、cmDeltaE .5、cmQ -20、cnBeta .8、cnDeltaR .08、cnR -4） | |
+| 控制增益 | 沿用玩家配置（kPath 1.5、kRoll 3.0、kRollDamp .2、kAlpha 1.2、kPitchRateDamp .2、kBeta .2、kYawRateDamp .8） | |
+| max roll rate / actuator | 300°/s / 0.10 s | |
+| vMaxTarget | 95 m/s | 满油门平飞渐近速度（可调） |
+| vMinSpeed | 30 m/s | 低于后 AI 必须加油门/脱离 |
+| gLimit | 12.0 | AI 控制上限（新字段） |
+
+- 12G 实际可达性校验：70 m/s 时 q̄≈3001 Pa，CLmax 2.2、S 3.2 → 最大升力≈21.1 kN，180 kg × g ≈1.76 kN → 约 12G；速度更高时可超过 12G，由 `gLimit` 夹住。
+- AI 油门策略：远距接敌/爬升用高油门；盘旋用约 70%；攻击/尾追按能量与接近率调整，保持速度 ≥ vMinSpeed；过冲前收油门/做减速机动。
+- 若 Phase A 实测 12G 不够或过载过大，调整 mass/wingArea/thrust/CLmax 后再固化；G 限制器始终生效。
+
+---
+
+## 6. 与雷达/火控的接口（详见 docs/15）
+
+- FB 拥有自己的 `AirRadarSystem`（服务器）；空战时雷达搜索/锁定目标；
+- 雷达接触状态同时用于：
+  1. 选择目标/进入空战；
+  2. 火控发射门限；
+  3. 雷达弹制导（脱离锁定→惯性）；
+  4. 玩家 RWR 告警（被雷达照射/锁定）；
+  5. 玩家雷达 HUD（如果玩家雷达模块/显示后续启用，也能看到 FB）；
+- 39 规避：目标垂直于雷达视线飞行使雷达脱锁 → 雷达弹失导；RWR 的 RLD/MSL 随之消失（详见 docs/15）。
+- 红外弹不依赖雷达锁定，只依赖热源与导引头（与玩家 A2A 红外弹一致），所以 39 不会让红外弹脱锁（热诱弹按现有热源机制处理）。
+
+---
+
+## 7. 渲染/同步
+
+- 服务端：`EntityFB` 保存 `FlightState`、AI 状态机、目标、雷达、武器冷却；每 tick 更新位置/朝向。
+- 客户端：不运行 FB 物理；通过普通实体同步获得位置/速度/朝向；GeckoLib 只负责模型/动画。
+- 视觉状态同步：
+  - 用 `EntityDataManager` 同步 `wingState`（前掠/后掠）与 `thrustVisual`（0~1，供尾焰）；
+  - 或由客户端读取实体速度/姿态推断；优先数据同步，避免客户端与服务器判断不一致；
+  - 机翼动画切换需带滞回，尾焰动画仅在油门 > 阈值播放。
+- 目标/雷达状态不必发给客户端除非需要 Boss 血条/调试 HUD；Phase A 可只同步位置与视觉状态。
+
+---
+
+## 8. 分阶段实现
+
+### Phase A（本轮优先）
+1. 模型转换/资源放入、GeckoLib 模型与渲染器、`EntityFB` 注册（ID 3029）、基础碰撞箱与渲染尺度；
+2. FB 飞行进程：`AIFlightPilot` + 服务端 `FlightController/FlightPhysics` 驱动；
+3. `PATROL`：高空圆周盘旋/航点 + 高度/地形安全；
+4. 靶机模式：可被玩家攻击、无武器/无雷达攻击；提供 `/summon tgceaddon:fb` 验证；
+5. 日志：AI 状态、速度、G、目标/高度、12G 限制验证；GeckoLib 机翼/尾焰动画初版。
+
+### Phase B
+- 空对空雷达核心（docs/15）：搜索/跟踪/锁定/39 脱锁；玩家雷达 HUD 等待样式资源；
+- RWR 集成：FB 雷达照射/锁定 RWR（RLD/敌跟踪），不发射武器；
+- 雷达目标选择/尾追状态机骨架（可先无武器）。
+
+### Phase C
+- 空战 AI 完整化：尾追占位、发射门限（前方 45° 锥）、弹药选择、冷却、过冲/脱离/重新接敌；
+- 红外弹（复用玩家 AAM IR）与雷达弹（新弹种）+ RWR MSL + 39 规避；
+- 12G 限制与机动测试。
+
+### Phase D
+- 对地模式：高空盘旋、向下投弹/发射（弹种与参数由用户补充）；
+- Boss 血条/死亡/掉落/音效/平衡。
+
+---
+
+## 9. 待用户确认 / 后续补充
+
+1. 雷达 HUD 的具体样式和显示位置（用户提供图/资源后实现）；
+2. 玩家雷达的启用条件：头显模块？单独雷达升级？默认常显？（`docs/15` 有建议）；
+3. 玩家火控是否需要按键锁定/切换目标（还是自动选最近/最热）；玩家何时获得雷达制导 A2A 弹；
+4. FB 对地武器类型、伤害、射程、投放方式；
+5. FB 生成方式（`/summon`、刷怪蛋、Boss 召唤物）、血量、死亡掉落、Boss 血条；
+6. 巡逻锚点/半径/高度、FB 的 V_MAX（初始 95 m/s）与导弹参数初值是否需要按战斗体验调整；
+7. 后续是否要加入其他空战动作（加速/俯冲攻击/规避导弹等）。
