@@ -177,3 +177,9 @@ item.tgceaddon.air_to_air_missile.name=空对空导弹
 
 item.tgceaddon.elytra_jetpack_t1.name=T1 喷气背包
 item.tgceaddon.elytra_jetpack_t2.name=T2 喷气背包
+
+item.tgceaddon.radar_upgrade.name=空对空雷达升级
+item.tgceaddon.radar_upgrade.tip=头显模块升级（任意饰品栏）：300 格 / 120° 空对空雷达页面
+item.tgceaddon.fire_control_upgrade.name=火控升级
+item.tgceaddon.fire_control_upgrade.tip=头显模块升级（任意饰品栏）：目标锁定与提前量准星
+key.tgceaddon.fire_control_lock=火控：锁定/切换目标

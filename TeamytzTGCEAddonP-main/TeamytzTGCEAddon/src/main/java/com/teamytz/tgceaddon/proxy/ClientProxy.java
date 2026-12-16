@@ -118,10 +118,14 @@ public class ClientProxy extends CommonProxy
         // 热成像视角开关（0.96.0）：默认 B，头瞄已占 V
         keyThermalToggle = new net.minecraft.client.settings.KeyBinding(
                 "key.tgceaddon.thermal_toggle", org.lwjgl.input.Keyboard.KEY_B, "key.categories.tgceaddon");
+        // 1.13.0：火控升级锁定/切换目标（默认 X）
+        keyFireControlLock = new net.minecraft.client.settings.KeyBinding(
+                "key.tgceaddon.fire_control_lock", org.lwjgl.input.Keyboard.KEY_X, "key.categories.tgceaddon");
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyHmdToggle);
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyHmdFire);
         // registerEntityRenderers() 在父类中被调用
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyThermalToggle);
+        net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyFireControlLock);
 
         // ===== 全新飞行机制（docs/13 v5 Phase 1）键位 =====
         // F：同一个键空中进入/退出 CUSTOM；C：按住自由观察；Shift：油门增加；Z：油门减小
@@ -146,6 +150,8 @@ public class ClientProxy extends CommonProxy
     public static net.minecraft.client.settings.KeyBinding keyHmdToggle;
     /** 热成像视角开关（0.96.0） */
     public static net.minecraft.client.settings.KeyBinding keyThermalToggle;
+    /** 火控升级锁定/切换目标（默认 X） */
+    public static net.minecraft.client.settings.KeyBinding keyFireControlLock;
     public static net.minecraft.client.settings.KeyBinding keyHmdFire;
     /** 飞行激活/退出（默认 F） */
     public static net.minecraft.client.settings.KeyBinding keyFlightToggle;
@@ -169,6 +175,11 @@ public class ClientProxy extends CommonProxy
         // 热成像视角开关（0.96.0）：纯客户端，不发包
         if (keyThermalToggle != null && keyThermalToggle.isPressed()) {
             com.teamytz.tgceaddon.client.ThermalClientState.toggle();
+        }
+        // 1.13.0：火控升级锁定/切换目标（服务端校验饰品并选择雷达目标）
+        if (keyFireControlLock != null && keyFireControlLock.isPressed()) {
+            com.teamytz.tgceaddon.network.PacketHandler.sendToServer(
+                    new com.teamytz.tgceaddon.network.FireControlLockMessage());
         }
         // 全新飞行机制：F 键空中切换 CUSTOM/OFF
         if (keyFlightToggle != null && keyFlightToggle.isPressed()) {

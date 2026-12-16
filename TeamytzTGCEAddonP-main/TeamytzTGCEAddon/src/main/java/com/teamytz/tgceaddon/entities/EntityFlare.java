@@ -1,10 +1,14 @@
 package com.teamytz.tgceaddon.entities;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.MoverType;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import com.teamytz.tgceaddon.util.PlayerVelocityTracker;
 
 /**
  * 热诱弹(红外诱饵)
@@ -27,6 +31,30 @@ public class EntityFlare extends Entity {
     public EntityFlare(World worldIn) {
         super(worldIn);
         this.setSize(0.25F, 0.25F);
+    }
+
+    /**
+     * 1.13.0：热诱弹继承发射者当前速度矢量（含玩家自研飞行速度/惯性），
+     * 再加少量向上抛射与随机散布；不再使用旧版“只有 50% 水平速度”的写法。
+     */
+    public static EntityFlare deployFrom(World world, EntityLivingBase shooter, double upOffset, double sideOffset) {
+        EntityFlare flare = new EntityFlare(world);
+        double rightX = -Math.cos(Math.toRadians(shooter.rotationYaw));
+        double rightZ = -Math.sin(Math.toRadians(shooter.rotationYaw));
+        flare.setPosition(shooter.posX + rightX * sideOffset,
+                shooter.posY + 1.0D,
+                shooter.posZ + rightZ * sideOffset);
+        Vec3d vel;
+        if (shooter instanceof EntityPlayer) {
+            vel = PlayerVelocityTracker.getVelocity((EntityPlayer) shooter);
+        } else {
+            vel = new Vec3d(shooter.motionX, shooter.motionY, shooter.motionZ);
+        }
+        flare.motionX = vel.x + (flare.rand.nextDouble() - 0.5D) * 0.08D;
+        flare.motionY = vel.y + upOffset;
+        flare.motionZ = vel.z + (flare.rand.nextDouble() - 0.5D) * 0.08D;
+        world.spawnEntity(flare);
+        return flare;
     }
 
     @Override

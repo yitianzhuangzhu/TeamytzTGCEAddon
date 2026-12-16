@@ -48,6 +48,10 @@ public class PacketHandler
         network.registerMessage(FlightSyncMessage.Handler.class, FlightSyncMessage.class, discriminator++, Side.SERVER);
         // 全新飞行机制：服务端燃料耐久同步（服务端 → 客户端）
         network.registerMessage(FlightFuelMessage.Handler.class, FlightFuelMessage.class, discriminator++, Side.CLIENT);
+        // 1.13.0：空对空雷达接触点同步（服务端 → 客户端）
+        network.registerMessage(RadarContactsMessage.Handler.class, RadarContactsMessage.class, discriminator++, Side.CLIENT);
+        // 1.13.0：火控锁定/切换目标请求（客户端 → 服务端）
+        network.registerMessage(FireControlLockMessage.Handler.class, FireControlLockMessage.class, discriminator++, Side.SERVER);
     }
 
     public static void sendToServer(IMessage message)

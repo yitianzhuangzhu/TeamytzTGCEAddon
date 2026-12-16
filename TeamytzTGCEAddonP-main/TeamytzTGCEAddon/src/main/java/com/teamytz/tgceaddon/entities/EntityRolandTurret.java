@@ -85,7 +85,8 @@ public class EntityRolandTurret extends EntityCreature implements ITurretEntity 
     /** 导弹结算后的装填冷却(tick) */
     public static final int MISSILE_COOLDOWN = 30;
     /** 罗兰导弹参数:初速 3.0 格/tick(快于玩家武器 2.5)、TTL 800(40 秒,射程远超玩家) */
-    public static final float MISSILE_SPEED = 3.0F;
+    /** 1.13.0：3.0 → 5.0 格/tick（100 m/s），追得上 T3 80 m/s 玩家 */
+    public static final float MISSILE_SPEED = 5.0F;
     public static final int MISSILE_TTL = 800;
     /** 前置量瞄准最大预测时长(tick):目标速度×提前量,导弹飞行时间的一半,封顶 20 tick */
     private static final double MAX_LEAD_TICKS = 20.0D;

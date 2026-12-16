@@ -177,3 +177,9 @@ item.tgceaddon.air_to_air_missile.name=Air-to-Air Missile
 
 item.tgceaddon.elytra_jetpack_t1.name=T1 Jetpack
 item.tgceaddon.elytra_jetpack_t2.name=T2 Jetpack
+
+item.tgceaddon.radar_upgrade.name=Air-to-Air Radar Upgrade
+item.tgceaddon.radar_upgrade.tip=Head Display upgrade (any bauble slot): 300-block / 120-degree air radar page
+item.tgceaddon.fire_control_upgrade.name=Fire Control Upgrade
+item.tgceaddon.fire_control_upgrade.tip=Head Display upgrade (any bauble slot): target lock and lead reticle
+key.tgceaddon.fire_control_lock=Fire Control: Lock / cycle target

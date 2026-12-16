@@ -36,6 +36,14 @@ public final class HeadDisplayAccessories {
         return has(player, ModItems.flightAssistUpgrade);
     }
 
+    public static boolean hasRadarUpgrade(EntityPlayer player) {
+        return has(player, ModItems.radarUpgrade);
+    }
+
+    public static boolean hasFireControlUpgrade(EntityPlayer player) {
+        return has(player, ModItems.fireControlUpgrade);
+    }
+
     /** 热成像：头显模块 + 热成像升级 */
     public static boolean canUseThermal(EntityPlayer player) {
         return hasHeadDisplay(player) && hasThermalUpgrade(player);
@@ -49,6 +57,16 @@ public final class HeadDisplayAccessories {
     /** 飞行辅助：头显模块 + 飞行辅助升级（具体功能下一轮制作，先留判定接口） */
     public static boolean canUseFlightAssist(EntityPlayer player) {
         return hasHeadDisplay(player) && hasFlightAssistUpgrade(player);
+    }
+
+    /** 雷达升级：只提供 300 格/120° 探测机制与雷达页显示 */
+    public static boolean canUseRadar(EntityPlayer player) {
+        return hasHeadDisplay(player) && hasRadarUpgrade(player);
+    }
+
+    /** 火控升级：提供目标锁定、提前量准星；可与雷达升级独立佩戴 */
+    public static boolean canUseFireControl(EntityPlayer player) {
+        return hasHeadDisplay(player) && hasFireControlUpgrade(player);
     }
 
     /** RWR：仍需 RWR 天线 + 头显模块（由 RadarWarningProvider 组合判断） */

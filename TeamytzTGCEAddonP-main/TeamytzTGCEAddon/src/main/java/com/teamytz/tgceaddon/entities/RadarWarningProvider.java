@@ -199,6 +199,11 @@ public class RadarWarningProvider {
                 boolean radarGuided = cls.startsWith("RolandMissile");
                 boolean irGuided = cls.startsWith("IRMissile") || cls.contains("HeatSeek");
                 if (radarGuided && !irGuided) {
+                    // 1.13.0：39/脱锁后失导的雷达弹不再持续报 MSL
+                    if (e instanceof com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile
+                            && !((com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile) e).isGuided()) {
+                        continue;
+                    }
                     Vec3d toPlayer = ppos.subtract(new Vec3d(e.posX, e.posY, e.posZ));
                     Vec3d vel = new Vec3d(e.motionX, e.motionY, e.motionZ);
                     // 0.55.2：**只显示正在逼近的导弹**。已掠过/正在远离的导弹不再报"敌导弹"，

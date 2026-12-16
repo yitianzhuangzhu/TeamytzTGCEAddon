@@ -41,13 +41,8 @@ public class ItemFlareLauncher extends Item {
         if (!consumeFlare(player)) {
             return new ActionResult<>(EnumActionResult.FAIL, held);
         }
-        EntityFlare flare = new EntityFlare(world);
-        flare.setPosition(player.posX, player.posY + 1.0D, player.posZ);
-        // 小幅上冲 + 继承玩家部分速度(空中移动时诱饵不会瞬间掉队)+ 轻微随机漂移
-        flare.motionY = 0.3D;
-        flare.motionX = player.motionX * 0.5D + (player.getRNG().nextDouble() - 0.5D) * 0.1D;
-        flare.motionZ = player.motionZ * 0.5D + (player.getRNG().nextDouble() - 0.5D) * 0.1D;
-        world.spawnEntity(flare);
+        // 1.13.0：热诱弹继承发射者完整速度矢量（玩家飞行/走动惯性），再加小幅上冲与随机散布
+        EntityFlare.deployFrom(world, player, 0.15D, 0.0D);
         player.getCooldownTracker().setCooldown(this, COOLDOWN);
         return new ActionResult<>(EnumActionResult.SUCCESS, held);
     }

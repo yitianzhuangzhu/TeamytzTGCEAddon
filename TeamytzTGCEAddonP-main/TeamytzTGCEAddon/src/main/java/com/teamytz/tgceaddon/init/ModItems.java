@@ -5,6 +5,8 @@ import com.teamytz.tgceaddon.item.ItemBlueprint;
 import com.teamytz.tgceaddon.item.ItemCannonShell;
 import com.teamytz.tgceaddon.item.ItemAirToAirMissile;
 import com.teamytz.tgceaddon.flight.FlightProfile;
+import com.teamytz.tgceaddon.item.ItemRadarUpgrade;
+import com.teamytz.tgceaddon.item.ItemFireControlUpgrade;
 import com.teamytz.tgceaddon.item.ItemElytraJetpack;
 import com.teamytz.tgceaddon.item.ItemFallShield;
 import com.teamytz.tgceaddon.item.ItemFlare;
@@ -118,6 +120,9 @@ public class ModItems
     public static Item thermalUpgrade;
     public static Item turretControlUpgrade;
     public static Item flightAssistUpgrade;
+    // 1.13.0：空对空雷达升级 / 火控升级（均为头显模块 TRINKET 升级，互不相同）
+    public static Item radarUpgrade;
+    public static Item fireControlUpgrade;
     // 无畏机甲召唤器（v2 重建）
     public static Item dreadnoughtPartner;
 
@@ -206,6 +211,8 @@ public class ModItems
         thermalUpgrade = registerItem(new com.teamytz.tgceaddon.item.ItemThermalUpgrade("thermal_imager"));
         turretControlUpgrade = registerItem(new com.teamytz.tgceaddon.item.ItemTurretControlUpgrade("turret_control_upgrade"));
         flightAssistUpgrade = registerItem(new com.teamytz.tgceaddon.item.ItemFlightAssistUpgrade("flight_assist_upgrade"));
+        radarUpgrade = registerItem(new ItemRadarUpgrade("radar_upgrade"));
+        fireControlUpgrade = registerItem(new ItemFireControlUpgrade("fire_control_upgrade"));
     }
 
     @SubscribeEvent
@@ -325,6 +332,16 @@ public class ModItems
             {
                 ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(TGCEAddon.MODID + ":flight_assist_upgrade", "inventory"));
+            }
+            else if (item instanceof ItemRadarUpgrade)
+            {
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":radar_upgrade", "inventory"));
+            }
+            else if (item instanceof ItemFireControlUpgrade)
+            {
+                ModelLoader.setCustomModelResourceLocation(item, 0,
+                    new ModelResourceLocation(TGCEAddon.MODID + ":fire_control_upgrade", "inventory"));
             }
             else if (item instanceof ItemIRLauncher)
             {
