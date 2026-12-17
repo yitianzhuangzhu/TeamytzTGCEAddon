@@ -92,6 +92,8 @@ public class ClientProxy extends CommonProxy
         try {
             int fxBefore = techguns.client.particle.TGFX.FXList.size();
             techguns.client.particle.TGFX.loadFXListFile("/assets/tgceaddon/particles/tracer.txt");
+            // 1.14.9：热诱弹白烟粒子配置也必须显式加载（Techguns 只自动加载 techguns 自己目录）
+            techguns.client.particle.TGFX.loadFXListFile("/assets/tgceaddon/particles/flare_smoke.txt");
             int fxAfter = techguns.client.particle.TGFX.FXList.size();
             StringBuilder mine = new StringBuilder();
             for (String k : techguns.client.particle.TGFX.FXList.keySet()) {
@@ -102,7 +104,8 @@ public class ClientProxy extends CommonProxy
             com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
                     "[曳光] FX 解析：前 {} 条 / 后 {} 条（新增 {}）；本mod=[{}]；可用={}",
                     fxBefore, fxAfter, (fxAfter - fxBefore), mine.toString().trim(),
-                    techguns.client.particle.TGFX.FXList.containsKey("tgce_tracer"));
+                    techguns.client.particle.TGFX.FXList.containsKey("tgce_tracer")
+                            + "，flare=" + techguns.client.particle.TGFX.FXList.containsKey("tgce_flare_smoke"));
         } catch (Throwable t) {
             com.teamytz.tgceaddon.TGCEAddon.getLogger().error("[曳光] FX 配置加载失败", t);
         }
@@ -253,8 +256,11 @@ public class ClientProxy extends CommonProxy
         RenderingRegistry.registerEntityRenderingHandler(BMPTGuidedMissileProjectile.class, RenderRocketProjectile::new);
         // 注册动态光源实体渲染器(不渲染任何东西,只作为 OptiFine 动态光源载体)
         RenderingRegistry.registerEntityRenderingHandler(EntityMuzzleLight.class, RenderMuzzleLight::new);
-        // 热诱弹不注册渲染器:它的外观完全由原版岩浆大粒子(EnumParticleTypes.LAVA)构成,
-        // 见 EntityFlare.spawnLavaParticle —— 注册了反而会多画一层实体模型。
+        // 1.14.9：热诱弹实体本体不渲染（只显示 TGCE_FLARE_SMOKE 白烟粒子系统）。
+        // 注册空渲染器，避免部分环境对无渲染器实体画白色方块。
+        RenderingRegistry.registerEntityRenderingHandler(
+                com.teamytz.tgceaddon.entities.EntityFlare.class,
+                com.teamytz.tgceaddon.client.render.entities.RenderFlareInvisible::new);
 
         // ===== 0.21.0 新炮塔渲染器 =====
         // 通用渲染器 RenderBaseTurret:传入模型 + 贴图 + 模型上移像素数。

@@ -126,6 +126,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private boolean alertMode = false;
     /** 玩家火控锁定 FB 时，FB 先朝被锁定方向转向/搜索（自己的雷达/视觉探测到后才成为正式目标）。 */
     private EntityPlayer searchPlayer;
+    /** 当前火控锁定 FB 的玩家（仅用于强制立即朝该方向转向；不直接授予攻击权限）。 */
+    private EntityPlayer fireControlLocker;
 
     public EntityFB(World worldIn) {
         super(worldIn);
@@ -383,6 +385,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         // 1.14.8：玩家火控锁定 FB 时，FB 只知道“后方/该方向有玩家”，先转身/搜索；
         // 不用锁定信息直接开火，必须由 FB 自己的雷达或视觉（警戒时 180 格）重新探测到才锁为目标。
         EntityPlayer locker = findPlayerRadarLocker();
+        fireControlLocker = locker;
         if (locker != null) {
             alertMode = true;
             if (radarTarget == locker) {
@@ -807,6 +810,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         flightInput.gLimit = FBAIPilot.G_LIMIT;
         EntityLivingBase pilotTarget = radarTarget != null ? radarTarget : searchPlayer;
         pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, pilotTarget, radarLocked, alertMode);
+        applyFireControlSteer();
         updateTerrainAvoidance();
 
         FlightController.update(flightState, PROFILE, flightInput, 0.05D);
@@ -914,6 +918,26 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             flightState.aimDir = new Vec3d(aim.x, Math.max(aim.y, climb), aim.z).normalize();
             flightState.throttle = 1.0D;
         }
+    }
+
+    /**
+     * 1.14.9：被火控锁定时，立即把机头指向锁定者方向（不依赖纯追踪的提前量计算），
+     * 保证“被锁定就立刻回头转向”。这只是转向指令，开火仍需要 FB 自己的雷达/视觉建立目标。
+     */
+    private void applyFireControlSteer() {
+        if (this.world == null || this.world.isRemote
+                || fireControlLocker == null || fireControlLocker.isDead) {
+            return;
+        }
+        Vec3d to = new Vec3d(
+                fireControlLocker.posX - this.posX,
+                fireControlLocker.posY + fireControlLocker.height * 0.5D - (this.posY + 1.5D),
+                fireControlLocker.posZ - this.posZ);
+        if (to.lengthVector() < 1.0E-4D) {
+            return;
+        }
+        flightState.aimDir = to.normalize();
+        flightState.throttle = 1.0D;
     }
 
     // ==================== 存档 ====================

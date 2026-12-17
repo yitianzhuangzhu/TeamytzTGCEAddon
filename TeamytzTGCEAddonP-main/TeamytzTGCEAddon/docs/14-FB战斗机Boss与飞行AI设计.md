@@ -548,3 +548,16 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   - 警戒状态写入 NBT `FBAlert`；搜索玩家不直接获得攻击权限。
 - **二阶段（100<health≤200）导弹**：一次发射 **2 枚**（左右各偏 15°），弹种仍按原雷达/红外选择逻辑；
   一阶段单发；三阶段 4 枚红外弹 ±25° 不变。
+
+
+### 11.18 1.14.9 火控锁定立即转向 + 热诱弹白烟配置修复
+- **火控锁定立即转向**：此前火控锁定依赖 FBAIPilot 纯追踪前置点，实际会出现继续直飞后才转向的问题。
+  1.14.9 新增 `EntityFB.fireControlLocker`：每 tick 在 updateRadar 记录当前锁定者；
+  `applyFireControlSteer()` 在飞行员 tick 后直接把 `flightState.aimDir` 指向锁定者位置并把油门拉到 100%，
+  锁定当 tick 即开始转向（朝后方玩家则立刻回头）；开火仍要求自身雷达/视觉重新探测到目标。
+- **热诱弹白烟未显示修复**：Techguns 的 `TGFX.loadFXList()` 只会加载 `assets/techguns/particles/`，
+  本模组此前只在 ClientProxy.preInit 里加载了 `tracer.txt`，**没有加载 `flare_smoke.txt`**，
+  因此 `tgce_flare_smoke` 根本不在 FXList 中（createFXOnEntity 找不到系统），所以看不到白色烟粒子。
+  1.14.9 在 preInit 中补上 `TGFX.loadFXListFile("/assets/tgceaddon/particles/flare_smoke.txt")`，
+  启动日志会显示 `tgce_flare_smoke` 已注册（本模组 FX 数量增加）。
+- 另注册 `RenderFlareInvisible` 空实体渲染器（热诱弹本体不可见），避免无渲染器实体在部分环境下显示为白色方块。
