@@ -431,3 +431,11 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   500 格内 FB 每 20 tick 最多抛一对 `EntityFlare.deployFrom`（继承 FB 速度）。
 - **RWR**：`RadarWarningProvider` 新增 FB 雷达 RLD/tracking、识别 A2A 雷达弹 MSL；39 脱锁后失导的雷达弹不再报 MSL。
 - 未做：对地模式（GROUND_ORBIT/GROUND_ATTACK）、Boss 血条/掉落/音效、FB 专用雷达弹进一步调参；Boss 完整参数方案仍待用户提供。
+
+
+### 11.10 1.14.1 前半球可攻击 + RWR 显示“？”
+- **前半球攻击**：FB 发射锥由 45° 半角改为**前半球（±90°）**：`LAUNCH_CONE_COS = 0`；
+  目标在 45° 以内用 IR（需 IR 导引头视场内），45°~前半球用雷达弹（需雷达锁）。
+  AI 在目标处于前半球时直接压向目标前置点（不再只在后半球攻击）；雷达探测保持 120°/500 不变。
+- **RWR 信号显示**：`RwrElement` 接触点文字由 `RLD`/`MSL` 统一改为 `？`；
+  上方“敌跟踪/敌导弹”提示框保持不变。

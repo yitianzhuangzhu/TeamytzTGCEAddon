@@ -78,7 +78,9 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     /** FB 机载雷达：120° 锥体（半角 60°）/ 500 格（用户 spec） */
     public static final double RADAR_RANGE = 500.0D;
     private static final double RADAR_CONE_COS = Math.cos(Math.toRadians(60.0D));
-    private static final double LAUNCH_CONE_COS = Math.cos(Math.toRadians(45.0D));
+    /** 1.14.1：前半球（180°）内均可发起攻击；不再限制在 45° 锥内。 */
+    private static final double LAUNCH_CONE_COS = 0.0D;
+    private static final double IR_SEEKER_COS = Math.cos(Math.toRadians(45.0D));
     private static final int RADAR_LOCK_TICKS = 20;
     private static final int ATTACK_COOLDOWN_TICKS = 80;
     private static final int FLARE_COOLDOWN_TICKS = 20;
@@ -390,8 +392,13 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             return; // 目标不在前方 45° 发射锥内
         }
         boolean radarLock = radarLocked;
-        boolean useRadar = radarLock && dist > RADAR_PREFER_RANGE;
+        double boresightDot = forward.dotProduct(dir);
+        // 目标在 45° 以外的前半球时，IR 导引头视场看不到 → 用雷达弹（需雷达锁）
+        boolean useRadar = radarLock && (dist > RADAR_PREFER_RANGE || boresightDot < IR_SEEKER_COS);
         if (!useRadar) {
+            if (boresightDot < IR_SEEKER_COS) {
+                return; // 等雷达锁定后用雷达弹，不在 IR 视场外乱射 IR
+            }
             if (dist > IR_MAX_LAUNCH_RANGE) {
                 return;
             }

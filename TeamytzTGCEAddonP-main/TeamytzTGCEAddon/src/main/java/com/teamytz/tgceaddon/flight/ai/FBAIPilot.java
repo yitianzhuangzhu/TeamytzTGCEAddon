@@ -183,6 +183,9 @@ public final class FBAIPilot {
         Vec3d fromTargetToBoss = bossPos.subtract(targetPos);
         boolean behindTarget = fromTargetToBoss.lengthVector() > 1.0E-4D
                 && targetDir.dotProduct(fromTargetToBoss.normalize()) < -0.20D;
+        // 1.14.1：目标在 FB 前半球时，直接朝目标/前置点压过去，允许迎头/前半球攻击
+        boolean targetInFrontHemisphere = dist > 1.0E-4D
+                && state.forward.dotProduct(toTarget.scale(1.0D / dist)) >= 0.0D;
 
         Vec3d aim;
         double throttle;
@@ -195,6 +198,12 @@ public final class FBAIPilot {
             extendTicks = 40;
             aim = state.forward;
             throttle = 1.0D;
+        } else if (targetInFrontHemisphere) {
+            double speed = Math.max(20.0D, state.velocity.lengthVector());
+            double leadTicks = FlightMath.clamp(dist / speed * 20.0D, 0.0D, 20.0D);
+            Vec3d leadPoint = targetPos.add(targetVel.scale(leadTicks));
+            aim = leadPoint.subtract(bossPos);
+            throttle = 0.85D;
         } else if (!behindTarget) {
             // 目标后方的尾追点：targetPos - targetDir * 60
             Vec3d trailPoint = targetPos.subtract(targetDir.scale(60.0D));

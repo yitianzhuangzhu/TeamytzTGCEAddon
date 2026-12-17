@@ -15,7 +15,7 @@ import net.minecraft.client.renderer.GlStateManager;
  * <ul>
  *   <li>圆心 = 玩家自己，圆的上方 = 玩家正前方</li>
  *   <li>目标离玩家越远，标记越靠近圆周（500 格 = 圆周）</li>
- *   <li>雷达 → 标 {@code RLD}；导弹 → 标 {@code MSL}，并在圈上方闪"敌导弹"框</li>
+ *   <li>1.14.1：接触点统一标 {@code ?}（不再显示 RLD/MSL 分类）；圈上方仍显示敌跟踪/敌导弹状态框</li>
  * </ul>
  *
  * <p>角度用服务端下发的**世界方位**（atan2(dx,dz)），每帧减去玩家朝向，
@@ -96,9 +96,9 @@ public class RwrElement implements HudElement {
 
             // 0.51.1：导弹标记也用同一个绿色，不再红/橙闪
             int color = GREEN;
-            // 0.53.1：不再画十字/方块标记 —— 直接以 RLD / MSL **文字**标位置（文字居中于该点）
+            // 1.14.1：接触点统一显示“？”（用户要求隐藏 RLD/MSL 分类显示）
             GlStateManager.enableTexture2D();
-            String label = missile ? "MSL" : "RLD";
+            String label = "？";
             font.drawStringWithShadow(label,
                     (float) (mx - font.getStringWidth(label) / 2.0F), (float) (my - 4), color);
             GlStateManager.disableTexture2D();
