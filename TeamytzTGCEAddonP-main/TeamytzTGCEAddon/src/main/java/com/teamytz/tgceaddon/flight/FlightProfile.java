@@ -157,8 +157,8 @@ public final class FlightProfile {
 
     /**
      * FB 战斗机 Boss 初始飞行参数（docs/14 §5；用户要求参数暂不改，后续完整方案再调）。
-     * mass 180 / wingArea 3.2 / clMax 2.2 / thrust 8000 / V_MAX 95 / V_MIN 30；
-     * 约 70 m/s 可拉出 12G，实际过载由 AI FlightInput.gLimit=12 限制。
+     * mass 180 / wingArea 3.2 / clMax 2.2 / thrust 8000 / V_MAX 60 / V_MIN 30；
+     * 实际过载由 AI FlightInput.gLimit=12 限制（1.13.5 用户要求最大速度 95→60，便于玩家攻击）。
      */
     public static final FlightProfile PLAYER_FB1 = new FlightProfile(
             "fb_fighter",
@@ -178,6 +178,6 @@ public final class FlightProfile {
             1.2D, 0.2D,               // kAlpha, kPitchRateDamp
             0.2D, 0.8D,               // kBeta, kYawRateDamp
             300.0D, 0.10D,            // max roll rate deg/s, actuator full time s
-            95.0D, 30.0D              // vMaxTarget, vMinSpeed
+            60.0D, 30.0D              // vMaxTarget, vMinSpeed（1.13.5：最大值 60）
     );
 }

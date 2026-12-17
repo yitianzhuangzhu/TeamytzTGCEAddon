@@ -377,3 +377,9 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
 - **Techguns 僵尸矿工崩溃兜底**：`MixinEntityAIAttackTGMeleeGuard` 在
   `techguns.entities.ai.EntityAIAttackTGMelee.func_75246_d` 入口检测 attackTarget 为 null 时取消本次 AI tick，
   修复 `crash-2026-12-17_19.43.55-server.txt` 中 ZombieMiner 的 Ticking entity NPE（Techguns 自身 AI 缺陷）。
+
+
+### 11.6 1.13.5 FB 最大速度调整为 60
+- `FlightProfile.PLAYER_FB1` 的 `vMaxTarget`：95 → **60 m/s**（用户要求，便于玩家攻击；V_MIN 仍 30）。
+- 满油门平飞最大 60 m/s；AI 70% 油门盘旋约 46~60 m/s（纯物理仿真 3000 tick：盘旋实际半径约 171，最大 G 约 6.9，gLimit 12 仍作为上限）。
+- 注意：若在 60 m/s 平飞，机翼在 clMax 2.2 下最大升力约 8.8G，达不到 12G；12G 上限保留，实际可用过载取决于当时速度（俯冲/加速时更高）。

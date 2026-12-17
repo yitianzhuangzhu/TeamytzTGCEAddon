@@ -10,11 +10,14 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import techguns.api.damagesystem.DamageType;
 import techguns.entities.projectiles.EnumBulletFirePos;
+import techguns.entities.projectiles.GenericProjectile;
 import techguns.entities.projectiles.GuidedMissileProjectile;
 import techguns.entities.projectiles.RocketProjectile;
 import techguns.items.guns.GenericGun;
 import techguns.items.guns.IProjectileFactory;
 import techguns.util.MathUtil;
+
+import java.lang.reflect.Field;
 
 /**
  * 红外热追踪导弹(自主导引头)
@@ -40,6 +43,11 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
     /** 导弹视场:弹体前方 30° 锥体(半角 15°) */
     public static final double FOV_HALF_ANGLE = 15.0;
     public static final double FOV_COS = Math.cos(Math.toRadians(FOV_HALF_ANGLE));
+
+    // 1.13.5：读取其它导弹的 shooter（GenericProjectile 的 protected 字段，反射一次缓存），
+    // 用于排除“自己刚发射的其它导弹”抢走导引头。
+    private static Field projectileShooterField;
+    private static boolean projectileShooterFieldFailed;
 
     /** 拦截距离(格):锁定目标为导弹且接近到该距离内 → 摧毁目标并自爆 */
     public static final double INTERCEPT_DISTANCE = 3.0D;
@@ -251,7 +259,8 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
         Vec3d heading = new Vec3d(this.motionX, this.motionY, this.motionZ).normalize();
         EntityPlayer shooterPlayer = (this.shooter instanceof EntityPlayer) ? (EntityPlayer) this.shooter : null;
         HeatSourceManager.HeatTarget target = HeatSourceManager.findHottestInCone(this.world,
-                this.posX, this.posY, this.posZ, heading, FOV_COS, SEEKER_MAX_RANGE, this, shooterPlayer, false);
+                this.posX, this.posY, this.posZ, heading, getFovCos(), SEEKER_MAX_RANGE, this, shooterPlayer, false,
+                this::isSecondaryEntityTargetAllowed);
         if (target == null) {
             return null;
         }
@@ -321,7 +330,8 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
     private void seekNewTarget(Vec3d heading) {
         EntityPlayer shooterPlayer = (this.shooter instanceof EntityPlayer) ? (EntityPlayer) this.shooter : null;
         HeatSourceManager.HeatTarget target = HeatSourceManager.findHottestInCone(this.world,
-                this.posX, this.posY, this.posZ, heading, FOV_COS, SEEKER_MAX_RANGE, this, shooterPlayer, false);
+                this.posX, this.posY, this.posZ, heading, getFovCos(), SEEKER_MAX_RANGE, this, shooterPlayer, false,
+                this::isSecondaryEntityTargetAllowed);
 
         if (target == null) {
             if (TGCEAddon.DEBUG_IR && this.ticksExisted % 20 == 0) {
@@ -338,7 +348,7 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
     /** 判断点是否在弹体前方视场锥体内 */
     private boolean isInFov(Vec3d heading, double x, double y, double z) {
         Vec3d to = new Vec3d(x - this.posX, y - this.posY, z - this.posZ).normalize();
-        return heading.dotProduct(to) >= FOV_COS;
+        return heading.dotProduct(to) >= getFovCos();
     }
 
     /** 子类可覆盖：每 tick 最大转向角（弧度）。AAM 子类增强过载时覆盖。 */
@@ -346,9 +356,46 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
         return MAX_TURN_ANGLE;
     }
 
+    /** 子类可覆盖：导引头视场余弦；AAM 使用更宽视场来容纳比例制导的提前量。 */
+    protected double getFovCos() {
+        return FOV_COS;
+    }
+
     /** 子类可覆盖为 true：对实体目标采用比例制导（瞄准交汇点/前置点）。 */
     protected boolean useProportionalGuidance() {
         return false;
+    }
+
+    /**
+     * 1.13.5：二级索敌/诱骗切换时是否允许把该实体当作新目标。
+     * 默认排除“同一射手发射的其它导弹”，避免刚发射的导弹群互相吸引；
+     * 敌方导弹仍可被拦截（保留原有弹药拦截能力）。
+     */
+    protected boolean isSecondaryEntityTargetAllowed(Entity e) {
+        if (e instanceof RocketProjectile) {
+            EntityLivingBase otherShooter = getProjectileShooter((RocketProjectile) e);
+            if (otherShooter != null && otherShooter == this.shooter) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static EntityLivingBase getProjectileShooter(RocketProjectile projectile) {
+        if (projectileShooterFieldFailed) {
+            return null;
+        }
+        try {
+            if (projectileShooterField == null) {
+                projectileShooterField = GenericProjectile.class.getDeclaredField("shooter");
+                projectileShooterField.setAccessible(true);
+            }
+            Object value = projectileShooterField.get(projectile);
+            return value instanceof EntityLivingBase ? (EntityLivingBase) value : null;
+        } catch (Throwable t) {
+            projectileShooterFieldFailed = true;
+            return null;
+        }
     }
 
     /**

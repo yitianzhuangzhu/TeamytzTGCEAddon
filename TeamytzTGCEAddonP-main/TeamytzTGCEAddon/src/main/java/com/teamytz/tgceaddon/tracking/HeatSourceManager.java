@@ -262,6 +262,17 @@ public class HeatSourceManager {
     public static HeatTarget findHottestInCone(World world, double obsX, double obsY, double obsZ,
             Vec3d coneDir, double cosLimit, double maxRange, Entity ignoreEntity, EntityPlayer excludeShooter,
             boolean requireLOS) {
+        return findHottestInCone(world, obsX, obsY, obsZ, coneDir, cosLimit, maxRange,
+                ignoreEntity, excludeShooter, requireLOS, null);
+    }
+
+    /**
+     * 1.13.5：带实体过滤器的锥体扫描（热追踪导弹用于排除自己刚发射的其它导弹等）。
+     * entityFilter 为 null 时不过滤；只过滤实体目标，方块热源仍照常参与。
+     */
+    public static HeatTarget findHottestInCone(World world, double obsX, double obsY, double obsZ,
+            Vec3d coneDir, double cosLimit, double maxRange, Entity ignoreEntity, EntityPlayer excludeShooter,
+            boolean requireLOS, java.util.function.Predicate<Entity> entityFilter) {
         HeatTarget best = null;
 
         // 1. 所有实体（统一走温度体系，1.03.2）
@@ -271,6 +282,9 @@ public class HeatSourceManager {
         //    烈焰人/岩浆怪等高温生物。
         for (Entity e : world.loadedEntityList) {
             if (e == ignoreEntity || e == excludeShooter || e.isDead) {
+                continue;
+            }
+            if (entityFilter != null && !entityFilter.test(e)) {
                 continue;
             }
             double temp = com.teamytz.tgceaddon.util.TemperatureSystem.entity(e);
