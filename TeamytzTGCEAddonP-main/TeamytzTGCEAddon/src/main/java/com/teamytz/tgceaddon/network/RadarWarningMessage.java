@@ -18,6 +18,8 @@ public class RadarWarningMessage implements IMessage {
     public static final byte TYPE_MISSILE = 1;
     /** 1.14.2：FB 战斗机机载雷达（RWR 上用“？”显示，仍参与 tracking/敌跟踪） */
     public static final byte TYPE_FB_RADAR = 2;
+    /** 1.14.3：非罗兰的普通炮塔雷达模块（RWR 上显示“AI”） */
+    public static final byte TYPE_AI_RADAR = 3;
 
     public float[] bearing = new float[0];      // 世界方位（弧度，atan2(dx,dz)）
     public float[] distance = new float[0];     // 距玩家距离（格）

@@ -46,6 +46,10 @@ public final class ForceRenderHandler {
             if (e instanceof RocketProjectile) {
                 e.ignoreFrustumCheck = true;
             }
+            // 1.14.3：强制渲染热诱弹
+            if (e instanceof com.teamytz.tgceaddon.entities.EntityFlare) {
+                e.ignoreFrustumCheck = true;
+            }
         }
     }
 }

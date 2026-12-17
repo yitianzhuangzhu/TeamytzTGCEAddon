@@ -241,7 +241,7 @@ public class ModEntities
             "flare",
             3013,  // ID
             TGCEAddon.MODID,  // mod ID 字符串
-            128,  // tracking range
+            512,  // tracking range（1.14.3：强制渲染热诱弹，扩大实体同步距离）
             1,  // update frequency
             true  // sends velocity updates(客户端同步下落运动)
         );

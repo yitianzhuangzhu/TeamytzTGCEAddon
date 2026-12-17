@@ -451,3 +451,19 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   只要目标在雷达/可见范围内，`FBAIPilot` 始终朝目标前置点追逐，**尽可能保持机头指向玩家**；
   对头对冲（head-on）时同样会直接指向并发射（前半球发射锥、雷达/IR 条件满足即可）。
 - 移除了过近时转向脱离的提前改平分支（原 `extendTicks`）；低空保护保留。
+
+
+### 11.12 1.14.3 RWR 细分显示 + FB 视觉/玩家锁定索敌 + 热诱弹白烟
+- **RWR 标签**：
+  - 罗兰炮塔雷达 → `RLD`（`TYPE_RADAR`）
+  - 其它炮塔的雷达模块 → `AI`（新增 `TYPE_AI_RADAR = 3`）
+  - FB 机载雷达 → `？`（`TYPE_FB_RADAR = 2`）
+  - 雷达制导导弹 → `MSL`
+- **FB 视觉索敌**：`VISUAL_RANGE = 120` 格，任意方向、无方块遮挡的玩家（不要求空中）都可成为目标；视觉本身不触发 RWR。
+- **玩家雷达锁定反制**：`PlayerRadarProvider.isLockedOn(player, fb)` 公开查询；玩家火控锁定 FB 时，FB
+  立即获知该玩家位置并设为目标（即使不在 FB 雷达/视觉范围内）；失去锁定后按常规丢失 80 tick 逻辑处理。
+- **热诱弹强制渲染**：`EntityFlare` 设置 ignoreFrustumCheck + 渲染距离恒 true，`ForceRenderHandler` 每 tick 强制标 true；
+  实体 tracking range 128 → 512，保证远处也收到实体以渲染附着粒子。
+- **热诱弹特效重做**：去掉原版岩浆粒子/普通灰烟；新增 `TGCE_FLARE_SMOKE`（`particles/flare_smoke.txt` +
+  `textures/fx/flare_smoke.png`，3x3 白色烟雾帧），客户端用 `TracerHelper.attach` 一次性附着到热诱弹实体，
+  形成白色烟迹；每 2 tick 生成一颗 FIREWORKS_SPARK 作为烟迹前端白色亮星。

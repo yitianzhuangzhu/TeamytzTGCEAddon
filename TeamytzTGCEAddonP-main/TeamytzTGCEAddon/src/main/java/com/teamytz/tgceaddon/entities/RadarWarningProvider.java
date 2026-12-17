@@ -193,7 +193,7 @@ public class RadarWarningProvider {
                 if (radarActive && powered && redstoneOk
                         && dist <= Math.min(radarRange, MAX_RANGE)
                         && turretEntity.canEntityBeSeen(player)) {
-                    type = RadarWarningMessage.TYPE_RADAR;
+                    type = RadarWarningMessage.TYPE_AI_RADAR;
                     // 已被该炮塔锁定 → "敌跟踪"（EntityLiving 才有 getAttackTarget）
                     trackingFlag = turretEntity instanceof net.minecraft.entity.EntityLiving
                             && ((net.minecraft.entity.EntityLiving) turretEntity).getAttackTarget() == player;

@@ -12,6 +12,7 @@ import com.teamytz.tgceaddon.flight.ai.FBAIPilot;
 import com.teamytz.tgceaddon.entities.projectiles.A2ARadarMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.AirToAirMissileProjectile;
 import com.teamytz.tgceaddon.flight.FlightManager;
+import com.teamytz.tgceaddon.radar.PlayerRadarProvider;
 import com.teamytz.tgceaddon.util.AirborneTargetUtil;
 import com.teamytz.tgceaddon.util.PlayerVelocityTracker;
 import net.minecraft.entity.Entity;
@@ -77,6 +78,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     // ==================== 1.14.0：FB 空战雷达/导弹 ====================
     /** FB 机载雷达：120° 锥体（半角 60°）/ 500 格（用户 spec） */
     public static final double RADAR_RANGE = 500.0D;
+    /** 1.14.3：视觉索敌半径（格） */
+    private static final double VISUAL_RANGE = 120.0D;
     private static final double RADAR_CONE_COS = Math.cos(Math.toRadians(60.0D));
     /** 1.14.1：前半球（180°）内均可发起攻击；不再限制在 45° 锥内。 */
     private static final double LAUNCH_CONE_COS = 0.0D;
@@ -256,6 +259,48 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         return hit == null;
     }
 
+    /**
+     * 1.14.3：视觉索敌 —— 120 格内、无方块遮挡的玩家（不要求在空中）。
+     * 视觉只在 FB 脑内用于获取目标，不会触发玩家 RWR。
+     */
+    private boolean canSeePlayerVisually(EntityPlayer player) {
+        if (this.world == null || player == null || player.isDead) {
+            return false;
+        }
+        Vec3d eye = new Vec3d(this.posX, this.posY + this.getEyeHeight(), this.posZ);
+        Vec3d center = new Vec3d(player.posX, player.posY + player.height * 0.5D, player.posZ);
+        Vec3d delta = center.subtract(eye);
+        double dist = delta.lengthVector();
+        if (dist < 1.0D || dist > VISUAL_RANGE) {
+            return false;
+        }
+        RayTraceResult hit = this.world.rayTraceBlocks(eye, center, true, false, false);
+        return hit == null;
+    }
+
+    private EntityPlayer findPlayerRadarLocker() {
+        if (this.world == null) {
+            return null;
+        }
+        for (EntityPlayer p : new ArrayList<>(this.world.playerEntities)) {
+            if (p != null && !p.isDead && PlayerRadarProvider.isLockedOn(p, this)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    private boolean isTargetStillValid(EntityLivingBase target) {
+        if (target == null || target.isDead) {
+            return false;
+        }
+        // 玩家目标允许从视觉/火控锁定/雷达获取；非玩家仍只接受空中目标
+        if (target instanceof EntityPlayer) {
+            return true;
+        }
+        return isAirTarget(target);
+    }
+
     private boolean isNotching(EntityLivingBase target) {
         Vec3d targetVel;
         if (target instanceof EntityPlayer) {
@@ -286,11 +331,11 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     }
 
     /**
-     * 每 tick 更新雷达目标/锁定：
-     * - 只扫描空中目标（当前为玩家；后续可扩展其它飞行实体）；
-     * - 连续在锥体内/视线内 20 tick 完成锁定；
-     * - 目标持续 39/notch（速度方向接近垂直于视线 ±15°）20 tick → 脱锁；
-     * - 目标离开雷达 80 tick 后放弃目标。
+     * 每 tick 更新目标/锁定：
+     * - 1.14.3：玩家火控锁定 FB → 立即把该玩家设为目标（直接知道其位置）；
+     * - 雷达：120°/500 格、空中玩家、20 tick 锁定、39/notch 20 tick 脱锁；
+     * - 视觉：120 格内、无遮挡的玩家（全方位）也可成为目标；
+     * - 目标离开所有传感器 80 tick 后放弃。
      */
     private void updateRadar() {
         if (attackCooldown > 0) {
@@ -299,18 +344,39 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         if (flareCooldown > 0) {
             flareCooldown--;
         }
-        if (radarTarget != null && (!isAirTarget(radarTarget) || radarLostTicks > 80)) {
+        // 玩家火控锁定 FB：直接把锁定者设为目标（无需雷达/视觉范围）
+        EntityPlayer locker = findPlayerRadarLocker();
+        if (locker != null && radarTarget != locker) {
+            radarTarget = locker;
+            radarLocked = false;
+            radarLockTicks = 0;
+            radarNotchTicks = 0;
+            radarLostTicks = 0;
+            if (TGCEAddon.DEBUG_IR) {
+                TGCEAddon.getLogger().info("[FB] 玩家雷达锁定了 FB → 直接获知 {} 位置", locker.getName());
+            }
+        }
+        if (radarTarget != null && (!isTargetStillValid(radarTarget) || radarLostTicks > 80)) {
             clearRadarTarget();
         }
         if (radarTarget == null) {
             EntityLivingBase best = null;
             double bestDist = Double.MAX_VALUE;
+            int bestPriority = -1;
             for (EntityPlayer p : new ArrayList<>(this.world.playerEntities)) {
-                if (!isAirTarget(p) || !canRadarSee(p)) {
+                if (p == null || p.isDead) {
                     continue;
                 }
+                boolean lockedByPlayer = PlayerRadarProvider.isLockedOn(p, this);
+                boolean radarSees = canRadarSee(p);
+                boolean visualSees = canSeePlayerVisually(p);
+                if (!lockedByPlayer && !radarSees && !visualSees) {
+                    continue;
+                }
+                int priority = lockedByPlayer ? 3 : (radarSees ? 2 : 1);
                 double d = p.getDistance(this.posX, this.posY, this.posZ);
-                if (d < bestDist) {
+                if (priority > bestPriority || (priority == bestPriority && d < bestDist)) {
+                    bestPriority = priority;
                     bestDist = d;
                     best = p;
                 }
@@ -330,29 +396,40 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         if (radarTarget == null) {
             return;
         }
-        if (!canRadarSee(radarTarget)) {
+        boolean radarSees = canRadarSee(radarTarget);
+        boolean visualSees = radarTarget instanceof EntityPlayer
+                && canSeePlayerVisually((EntityPlayer) radarTarget);
+        boolean lockedByPlayer = radarTarget instanceof EntityPlayer
+                && PlayerRadarProvider.isLockedOn((EntityPlayer) radarTarget, this);
+        if (radarSees) {
+            radarLostTicks = 0;
+            if (isNotching(radarTarget)) {
+                radarNotchTicks++;
+                if (radarLockTicks > 0) {
+                    radarLockTicks--;
+                }
+                if (radarNotchTicks >= 20) {
+                    radarLocked = false;
+                }
+            } else {
+                radarNotchTicks = 0;
+                if (radarLockTicks < RADAR_LOCK_TICKS) {
+                    radarLockTicks++;
+                }
+                if (radarLockTicks >= RADAR_LOCK_TICKS) {
+                    radarLocked = true;
+                }
+            }
+        } else if (visualSees || lockedByPlayer) {
+            // 视觉/玩家火控提供位置，但没有自己的雷达锁定
+            radarLostTicks = 0;
+            radarLocked = false;
+            radarLockTicks = 0;
+            radarNotchTicks = 0;
+        } else {
             radarLostTicks++;
             radarLocked = false;
             radarLockTicks = 0;
-            return;
-        }
-        radarLostTicks = 0;
-        if (isNotching(radarTarget)) {
-            radarNotchTicks++;
-            if (radarLockTicks > 0) {
-                radarLockTicks--;
-            }
-            if (radarNotchTicks >= 20) {
-                radarLocked = false;
-            }
-        } else {
-            radarNotchTicks = 0;
-            if (radarLockTicks < RADAR_LOCK_TICKS) {
-                radarLockTicks++;
-            }
-            if (radarLockTicks >= RADAR_LOCK_TICKS) {
-                radarLocked = true;
-            }
         }
     }
 
@@ -368,10 +445,10 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         return radarLocked && radarTarget == target;
     }
 
-    /** 过载：目标在自身前方 45° 锥内才发射；远距离优先雷达弹，中近距红外弹。 */
+    /** 过载：目标在自身前半球内才发射；远距离优先雷达弹，中近距红外弹。 */
     private void tryLaunchMissile() {
         if (this.world == null || this.world.isRemote || attackCooldown > 0
-                || radarTarget == null || !isAirTarget(radarTarget)) {
+                || radarTarget == null || radarTarget.isDead) {
             return;
         }
         Vec3d forward = flightState.forward;

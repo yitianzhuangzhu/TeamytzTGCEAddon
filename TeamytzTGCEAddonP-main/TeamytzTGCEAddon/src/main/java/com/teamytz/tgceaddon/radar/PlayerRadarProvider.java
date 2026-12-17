@@ -259,4 +259,13 @@ public final class PlayerRadarProvider {
         }
         scanAndSend(player);
     }
+
+    /** 1.14.3：查询玩家当前火控锁定的目标（供 FB 在被玩家雷达锁定时获知玩家位置）。 */
+    public static boolean isLockedOn(EntityPlayer player, Entity target) {
+        if (player == null || target == null) {
+            return false;
+        }
+        Integer id = LOCKS.get(player);
+        return id != null && id.intValue() == target.getEntityId();
+    }
 }
