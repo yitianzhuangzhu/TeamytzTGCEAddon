@@ -10,8 +10,9 @@ import software.bernie.geckolib3.model.AnimatedGeoModel;
 /**
  * FB 战斗机 Boss GeckoLib 模型（Phase A）。
  *
- * <p>资源：geo/fb1.geo.json（由 models/entity/boss/fb1/final_boss.bbmodel 转换，
- * 已把 0.75 渲染缩放与底面/前后居中烘进坐标）、animations/fb1.animation.json、
+ * <p>资源：geo/fb1.geo.json（Blockbench 直接导出的原始 Bedrock 几何，保持原始 cube size，
+ * 以便 GeckoLib 的 box UV 按原始尺寸计算贴图面；0.75 缩放/贴脚底/居中在 FB1Renderer 里做）、
+ * animations/fb1.animation.json、
  * textures/entity/fb1/texturefinalboss.png。</p>
  *
  * <p>1.13.3：取消机翼前后掠动画（机翼保持 geo 默认姿态）；不依赖动画控制器，

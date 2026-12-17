@@ -394,3 +394,17 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
 - 1.13.7 已按 Blockbench 官方 `compileCube/compileGroup` 的转换规则重新生成
   `geo/fb1.geo.json`（仍烘入 0.75 缩放、底面贴脚底、水平居中），并保留 56 骨骼 / 432 cube。
   这应同时修复贴图错位与部分部件错位（此前是 X 未镜像 + 旋转轴未取反导致的）。
+
+
+### 11.8 1.13.8 FB 贴图错位的真正原因与修正
+- 1.13.7 之前把 **0.75 渲染缩放烘进了 geo 的 cube `size`**。Bedrock/GeckoLib 的 box UV 会用
+  cube 的 `size` 推导每个面的 UV 矩形（见 GeckoLib `GeoCube.createFromPojoCube`），cube 尺寸被缩小
+  后每个面的 UV 区域随之缩小 → 贴图整体错位；同时部件位置虽有缩放但仍可能与预期不符。
+- 1.13.8 改为：
+  - `geo/fb1.geo.json` 直接使用 **Blockbench 5.2.4 导出的原始 Bedrock 几何**（与官方 `Codecs.bedrock.compile()`
+    输出逐字段一致；仅把 identifier 改为 `geometry.fb1`），**不修改任何 cube size / UV / 旋转 / pivot**；
+  - `FB1Renderer.applyRotations` 在姿态旋转后追加 `scale(0.75)` + `translate(0,-1.625,+1.65625)`，
+    完成缩放、底面贴脚底、水平居中；
+  - 机翼仍保持模型默认静态姿态，尾焰组仍由 FB1Model 控制显示。
+- 校验方式：用本地 Blockbench 5.2.4 打开 `final_boss.bbmodel`，调用 `Codecs.bedrock.compile()` 导出，
+  与我们的 geo（1.13.7 版本）逐骨骼/立方体比对，几何/旋转/UV/inflate 差异为 0；差异只在烘焙缩放。

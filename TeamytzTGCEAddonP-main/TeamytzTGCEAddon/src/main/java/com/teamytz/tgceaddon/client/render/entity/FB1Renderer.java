@@ -47,6 +47,12 @@ public class FB1Renderer extends GeoEntityRenderer<EntityFB> {
         float pitch = entity.prevRotationPitch + (entity.rotationPitch - entity.prevRotationPitch) * partialTicks;
         GlStateManager.rotate(-pitch, 1.0F, 0.0F, 0.0F);
         GlStateManager.rotate(-entity.getVisualBankDeg(), 0.0F, 0.0F, 1.0F);
+        // 1.13.8：geo 使用 Blockbench 原样导出的坐标（不能把 0.75 缩放烘进 cube size！
+        // Bedrock/GeckoLib 的 box UV 会用 cube 的 size 推导每个面的 UV 矩形，缩小 cube size
+        // 会让贴图整体错位）。缩放、贴脚底、前后居中全部改在这里做：
+        // 原模型底面 y=26/16=1.625 格、水平中心 z=-26.5/16=-1.65625 格。
+        GlStateManager.scale(0.75F, 0.75F, 0.75F);
+        GlStateManager.translate(0.0F, -1.625F, 1.65625F);
     }
 
     /**
