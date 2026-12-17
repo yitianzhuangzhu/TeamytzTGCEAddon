@@ -88,8 +88,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     public static final double RADAR_RANGE = 500.0D;
     /** 1.14.3：视觉索敌半径（格） */
     private static final double VISUAL_RANGE = 120.0D;
-    /** 1.14.7：被追击时后方再交战感知半径（格）—— 玩家追到约 200 格时 FB 应回头反击 */
-    private static final double REENGAGE_RANGE = 200.0D;
+    /** 1.14.8：警戒状态视觉范围 180 格（知道玩家存在但尚未击杀/尚未重新发现时） */
+    private static final double ALERT_VISUAL_RANGE = 180.0D;
     private static final double RADAR_CONE_COS = Math.cos(Math.toRadians(60.0D));
     /** 1.14.1：前半球（180°）内均可发起攻击；不再限制在 45° 锥内。 */
     private static final double LAUNCH_CONE_COS = 0.0D;
@@ -119,6 +119,13 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private int pendingFlareBursts = 0;
     private long nextFlareBurstTick = -1L;
     private int cannonCooldown = 0;
+    /**
+     * 1.14.8：警戒状态 —— 只要 FB 已经发现过玩家且未确认击杀，就保持警戒：
+     * 视觉 180 格；无目标时在 100 格高度盘旋索敌。
+     */
+    private boolean alertMode = false;
+    /** 玩家火控锁定 FB 时，FB 先朝被锁定方向转向/搜索（自己的雷达/视觉探测到后才成为正式目标）。 */
+    private EntityPlayer searchPlayer;
 
     public EntityFB(World worldIn) {
         super(worldIn);
@@ -303,27 +310,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         return hit == null;
     }
 
-    /** 玩家是否在 FB 后方（水平后半球）；用于 200 格“被追击再交战”感知。 */
-    private boolean isPlayerBehind(EntityPlayer player) {
-        if (player == null) {
-            return false;
-        }
-        Vec3d hf = new Vec3d(flightState.forward.x, 0.0D, flightState.forward.z);
-        if (hf.lengthVector() < 0.2D) {
-            hf = new Vec3d(flightState.velocity.x, 0.0D, flightState.velocity.z);
-        }
-        if (hf.lengthVector() < 1.0E-4D) {
-            return false;
-        }
-        Vec3d ht = new Vec3d(player.posX - this.posX, 0.0D, player.posZ - this.posZ);
-        if (ht.lengthVector() < 1.0E-4D) {
-            return false;
-        }
-        return hf.normalize().dotProduct(ht.normalize()) < -0.10D;
-    }
-
-    private boolean isRearReengageContact(EntityPlayer player) {
-        return isPlayerBehind(player) && canSeePlayerVisually(player, REENGAGE_RANGE);
+    private double currentVisualRange() {
+        return alertMode ? ALERT_VISUAL_RANGE : VISUAL_RANGE;
     }
 
     private EntityPlayer findPlayerRadarLocker() {
@@ -392,22 +380,57 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         if (cannonCooldown > 0) {
             cannonCooldown--;
         }
-        // 玩家火控锁定 FB：直接把锁定者设为目标（无需雷达/视觉范围）
+        // 1.14.8：玩家火控锁定 FB 时，FB 只知道“后方/该方向有玩家”，先转身/搜索；
+        // 不用锁定信息直接开火，必须由 FB 自己的雷达或视觉（警戒时 180 格）重新探测到才锁为目标。
         EntityPlayer locker = findPlayerRadarLocker();
-        if (locker != null && radarTarget != locker) {
-            radarTarget = locker;
-            radarLocked = false;
-            radarLockTicks = 0;
-            radarNotchTicks = 0;
-            radarLostTicks = 0;
-            if (TGCEAddon.DEBUG_IR) {
-                TGCEAddon.getLogger().info("[FB] 玩家雷达锁定了 FB → 直接获知 {} 位置", locker.getName());
+        if (locker != null) {
+            alertMode = true;
+            if (radarTarget == locker) {
+                searchPlayer = null;
+            } else {
+                if (radarTarget != null) {
+                    clearRadarTarget();
+                }
+                if (searchPlayer != locker) {
+                    searchPlayer = locker;
+                    if (TGCEAddon.DEBUG_IR) {
+                        TGCEAddon.getLogger().info("[FB] 被火控锁定 → 转向搜索锁定者 {}", locker.getName());
+                    }
+                }
             }
+        } else if (searchPlayer != null) {
+            // 火控锁定丢失：停止按锁定方向追踪，若仍未探测到则进入警戒盘旋索敌
+            searchPlayer = null;
+        }
+
+        // 锁定者方向搜索：只有当 FB 自己的雷达/视觉真正看到玩家后，才转为正式目标
+        if (searchPlayer != null && radarTarget == null) {
+            boolean ownSensorsSee = canRadarSee(searchPlayer)
+                    || canSeePlayerVisually(searchPlayer, currentVisualRange());
+            if (ownSensorsSee) {
+                radarTarget = searchPlayer;
+                searchPlayer = null;
+                radarLocked = false;
+                radarLockTicks = 0;
+                radarNotchTicks = 0;
+                radarLostTicks = 0;
+                alertMode = true;
+                if (TGCEAddon.DEBUG_IR) {
+                    TGCEAddon.getLogger().info("[FB] 自身传感器发现玩家 {}", radarTarget.getName());
+                }
+            }
+        }
+
+        // 目标死亡：确认已击杀玩家，退出警戒；目标丢失但仍活着：保持警戒由 FBAIPilot 100 格盘旋索敌
+        if (radarTarget != null && radarTarget.isDead) {
+            alertMode = false;
+            clearRadarTarget();
         }
         if (radarTarget != null && (!isTargetStillValid(radarTarget) || radarLostTicks > 80)) {
             clearRadarTarget();
         }
-        if (radarTarget == null) {
+        // 正在按火控锁定方向搜索时，不抢占其他目标；先让其完成转身/自身传感器确认
+        if (radarTarget == null && searchPlayer == null) {
             EntityLivingBase best = null;
             double bestDist = Double.MAX_VALUE;
             int bestPriority = -1;
@@ -415,14 +438,12 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                 if (p == null || p.isDead) {
                     continue;
                 }
-                boolean lockedByPlayer = PlayerRadarProvider.isLockedOn(p, this);
                 boolean radarSees = canRadarSee(p);
-                boolean visualSees = canSeePlayerVisually(p);
-                boolean rearReengageSees = isRearReengageContact(p);
-                if (!lockedByPlayer && !radarSees && !visualSees && !rearReengageSees) {
+                boolean visualSees = canSeePlayerVisually(p, currentVisualRange());
+                if (!radarSees && !visualSees) {
                     continue;
                 }
-                int priority = lockedByPlayer ? 4 : (radarSees ? 3 : (visualSees ? 2 : 1));
+                int priority = radarSees ? 2 : 1;
                 double d = p.getDistance(this.posX, this.posY, this.posZ);
                 if (priority > bestPriority || (priority == bestPriority && d < bestDist)) {
                     bestPriority = priority;
@@ -436,6 +457,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                 radarLockTicks = 0;
                 radarNotchTicks = 0;
                 radarLostTicks = 0;
+                alertMode = true;
                 if (TGCEAddon.DEBUG_IR) {
                     TGCEAddon.getLogger().info("[FB] 雷达发现目标 {} 距离={} 格",
                             best.getName(), String.format("%.1f", bestDist));
@@ -447,11 +469,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         }
         boolean radarSees = canRadarSee(radarTarget);
         boolean visualSees = radarTarget instanceof EntityPlayer
-                && canSeePlayerVisually((EntityPlayer) radarTarget);
-        boolean rearReengageSees = radarTarget instanceof EntityPlayer
-                && isRearReengageContact((EntityPlayer) radarTarget);
-        boolean lockedByPlayer = radarTarget instanceof EntityPlayer
-                && PlayerRadarProvider.isLockedOn((EntityPlayer) radarTarget, this);
+                && canSeePlayerVisually((EntityPlayer) radarTarget, currentVisualRange());
         if (radarSees) {
             radarLostTicks = 0;
             if (isNotching(radarTarget)) {
@@ -471,8 +489,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                     radarLocked = true;
                 }
             }
-        } else if (visualSees || rearReengageSees || lockedByPlayer) {
-            // 视觉/玩家火控提供位置，但没有自己的雷达锁定
+        } else if (visualSees) {
+            // 自身视觉可见，但没有自己的雷达锁定
             radarLostTicks = 0;
             radarLocked = false;
             radarLockTicks = 0;
@@ -590,7 +608,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         }
         Vec3d dir = toTarget.scale(1.0D / dist);
         if (forward.dotProduct(dir) < LAUNCH_CONE_COS) {
-            return; // 目标不在前方 45° 发射锥内
+            return; // 目标不在前半球发射锥内
         }
         int phase = getCombatPhase();
         boolean salvo = phase >= 3;
@@ -621,28 +639,39 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
 
         Vec3d bossVel = flightState.velocity.scale(1.0D / 20.0D);
         Vec3d[] launchDirs;
-        if (phase >= 3) {
-            // 最后 1/3 血：一次四枚，上下左右各偏 15°
-            Vec3d right = flightState.right;
-            Vec3d up = flightState.up;
-            if (right == null || right.lengthVector() < 1.0E-4D
-                    || up == null || up.lengthVector() < 1.0E-4D) {
-                right = forward.crossProduct(new Vec3d(0.0D, 1.0D, 0.0D));
-                if (right.lengthVector() < 1.0E-4D) {
-                    right = new Vec3d(1.0D, 0.0D, 0.0D);
+        Vec3d launchRight = null;
+        Vec3d launchUp = null;
+        if (phase >= 2) {
+            launchRight = flightState.right;
+            launchUp = flightState.up;
+            if (launchRight == null || launchRight.lengthVector() < 1.0E-4D
+                    || launchUp == null || launchUp.lengthVector() < 1.0E-4D) {
+                launchRight = forward.crossProduct(new Vec3d(0.0D, 1.0D, 0.0D));
+                if (launchRight.lengthVector() < 1.0E-4D) {
+                    launchRight = new Vec3d(1.0D, 0.0D, 0.0D);
                 }
-                right = right.normalize();
-                up = right.crossProduct(forward).normalize();
+                launchRight = launchRight.normalize();
+                launchUp = launchRight.crossProduct(forward).normalize();
             } else {
-                right = right.normalize();
-                up = up.normalize();
+                launchRight = launchRight.normalize();
+                launchUp = launchUp.normalize();
             }
+        }
+        if (phase >= 3) {
+            // 最后 1/3 血：一次四枚红外弹，上下左右各偏 25°
             double a = Math.toRadians(25.0D);
             launchDirs = new Vec3d[] {
-                    FlightMath.rotateAroundAxis(forward, right, a).normalize(),
-                    FlightMath.rotateAroundAxis(forward, right, -a).normalize(),
-                    FlightMath.rotateAroundAxis(forward, up, a).normalize(),
-                    FlightMath.rotateAroundAxis(forward, up, -a).normalize()
+                    FlightMath.rotateAroundAxis(forward, launchRight, a).normalize(),
+                    FlightMath.rotateAroundAxis(forward, launchRight, -a).normalize(),
+                    FlightMath.rotateAroundAxis(forward, launchUp, a).normalize(),
+                    FlightMath.rotateAroundAxis(forward, launchUp, -a).normalize()
+            };
+        } else if (phase == 2) {
+            // 1.14.8：中间 1/3 血：一次两枚，左右各偏 15°
+            double a = Math.toRadians(15.0D);
+            launchDirs = new Vec3d[] {
+                    FlightMath.rotateAroundAxis(forward, launchUp, a).normalize(),
+                    FlightMath.rotateAroundAxis(forward, launchUp, -a).normalize()
             };
         } else {
             launchDirs = new Vec3d[] { forward };
@@ -656,7 +685,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                         this.world, this, radarTarget.getEntityId(), true);
                 missile.setPosition(launchPos.x, launchPos.y, launchPos.z);
                 Vec3d init;
-                if (phase >= 3) {
+                if (phase >= 2) {
                     init = launchDir.scale(salvoSpeed);
                 } else {
                     init = bossVel.add(forward.scale(2.0D));
@@ -675,7 +704,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                         EnumBulletFirePos.CENTER, 4.0F, 0.01D, radarTarget, false);
                 missile.setPosition(launchPos.x, launchPos.y, launchPos.z);
                 Vec3d init;
-                if (phase >= 3) {
+                if (phase >= 2) {
                     init = launchDir.scale(salvoSpeed);
                 } else {
                     init = bossVel;
@@ -776,7 +805,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         flightInput.throttleUp = false;
         flightInput.throttleDown = false;
         flightInput.gLimit = FBAIPilot.G_LIMIT;
-        pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, radarTarget, radarLocked);
+        EntityLivingBase pilotTarget = radarTarget != null ? radarTarget : searchPlayer;
+        pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, pilotTarget, radarLocked, alertMode);
         updateTerrainAvoidance();
 
         FlightController.update(flightState, PROFILE, flightInput, 0.05D);
@@ -909,6 +939,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         }
         pilot.writeToNBT(compound);
         compound.setInteger("FBFlareStock", flareStock);
+        compound.setBoolean("FBAlert", alertMode);
     }
 
     @Override
@@ -918,6 +949,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         if (compound.hasKey("FBFlareStock")) {
             flareStock = Math.max(0, Math.min(FLARE_STOCK_MAX, compound.getInteger("FBFlareStock")));
         }
+        alertMode = compound.getBoolean("FBAlert");
         if (compound.getBoolean("FBFlightInit")) {
             flightInitialized = true;
             flightState.velocity = new Vec3d(compound.getDouble("FBVelX"), compound.getDouble("FBVelY"),

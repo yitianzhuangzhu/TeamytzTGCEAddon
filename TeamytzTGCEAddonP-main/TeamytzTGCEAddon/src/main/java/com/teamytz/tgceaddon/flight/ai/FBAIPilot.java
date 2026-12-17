@@ -38,7 +38,9 @@ public final class FBAIPilot {
 
     public enum Mode {
         PATROL,
-        COMBAT
+        COMBAT,
+        /** 1.14.8：知道玩家存在但未发现/未击杀 → 在 100 格高度盘旋索敌 */
+        ALERT
     }
 
     private Mode mode = Mode.PATROL;
@@ -92,7 +94,7 @@ public final class FBAIPilot {
      * 不直接调用 FlightController/FlightPhysics（由 Host 统一执行）。
      */
     public void tick(EntityFB fb, FlightState state, FlightInput input, FlightProfile profile, double dt,
-                     EntityLivingBase target, boolean radarLocked) {
+                     EntityLivingBase target, boolean radarLocked, boolean alert) {
         if (!initialized) {
             init(fb.posX, fb.posY, fb.posZ);
         }
@@ -101,7 +103,17 @@ public final class FBAIPilot {
             tickCombat(fb, state, input, profile, target, radarLocked, dt);
             return;
         }
-        if (mode != Mode.PATROL) {
+        if (alert) {
+            if (mode != Mode.ALERT) {
+                // 1.14.8：警戒状态 —— 锚定当前位置，在 100 格高度盘旋索敌
+                mode = Mode.ALERT;
+                extendTicks = 0;
+                anchorX = fb.posX;
+                anchorY = fb.posY;
+                anchorZ = fb.posZ;
+                targetAltitude = 100.0D;
+            }
+        } else if (mode != Mode.PATROL) {
             // 1.14.6：从空战脱战/丢失目标后，把盘旋锚点重置到当前位置，
             // 保持原地盘旋，而不是一路飞回出生点/原巡逻圆。
             mode = Mode.PATROL;
