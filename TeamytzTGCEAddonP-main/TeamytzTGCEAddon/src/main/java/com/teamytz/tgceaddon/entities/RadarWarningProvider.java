@@ -154,7 +154,7 @@ public class RadarWarningProvider {
                 com.teamytz.tgceaddon.entities.EntityFB fb =
                         (com.teamytz.tgceaddon.entities.EntityFB) e;
                 if (fb.canRadarSee(player)) {
-                    type = RadarWarningMessage.TYPE_RADAR;
+                    type = RadarWarningMessage.TYPE_FB_RADAR;
                     trackingFlag = fb.isRadarLockedOn(player);
                 }
             }

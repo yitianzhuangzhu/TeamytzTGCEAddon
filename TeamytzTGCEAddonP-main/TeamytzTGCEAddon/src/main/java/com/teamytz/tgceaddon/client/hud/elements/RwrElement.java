@@ -15,7 +15,8 @@ import net.minecraft.client.renderer.GlStateManager;
  * <ul>
  *   <li>圆心 = 玩家自己，圆的上方 = 玩家正前方</li>
  *   <li>目标离玩家越远，标记越靠近圆周（500 格 = 圆周）</li>
- *   <li>1.14.1：接触点统一标 {@code ?}（不再显示 RLD/MSL 分类）；圈上方仍显示敌跟踪/敌导弹状态框</li>
+ *   <li>1.14.2：FB 机载雷达信号标 {@code ？}；导弹仍标 {@code MSL}；其它雷达标 {@code RLD}；
+ *       圈上方仍显示敌跟踪/敌导弹状态框</li>
  * </ul>
  *
  * <p>角度用服务端下发的**世界方位**（atan2(dx,dz)），每帧减去玩家朝向，
@@ -83,7 +84,7 @@ public class RwrElement implements HudElement {
         for (int i = 0; i < count; i++) {
             float worldBearing = RwrClientState.bearing(i);
             float dist = RwrClientState.distance(i);
-            boolean missile = RwrClientState.type(i) == RadarWarningMessage.TYPE_MISSILE;
+            byte contactType = RwrClientState.type(i);
 
             // 相对玩家朝向的角度（0 = 正前方）
             // MC 的 yaw：0=南(+Z)、90=西(-X)，"前方"在世界里的方位角 = -yaw；
@@ -96,9 +97,10 @@ public class RwrElement implements HudElement {
 
             // 0.51.1：导弹标记也用同一个绿色，不再红/橙闪
             int color = GREEN;
-            // 1.14.1：接触点统一显示“？”（用户要求隐藏 RLD/MSL 分类显示）
+            // 1.14.2：FB 雷达信号显示“？”，MSL/RLD 保持原有标签
             GlStateManager.enableTexture2D();
-            String label = "？";
+            String label = contactType == RadarWarningMessage.TYPE_MISSILE ? "MSL"
+                    : (contactType == RadarWarningMessage.TYPE_FB_RADAR ? "？" : "RLD");
             font.drawStringWithShadow(label,
                     (float) (mx - font.getStringWidth(label) / 2.0F), (float) (my - 4), color);
             GlStateManager.disableTexture2D();

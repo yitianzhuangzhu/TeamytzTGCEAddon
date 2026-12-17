@@ -180,43 +180,14 @@ public final class FBAIPilot {
             }
             targetDir = targetDir.normalize();
         }
-        Vec3d fromTargetToBoss = bossPos.subtract(targetPos);
-        boolean behindTarget = fromTargetToBoss.lengthVector() > 1.0E-4D
-                && targetDir.dotProduct(fromTargetToBoss.normalize()) < -0.20D;
-        // 1.14.1：目标在 FB 前半球时，直接朝目标/前置点压过去，允许迎头/前半球攻击
-        boolean targetInFrontHemisphere = dist > 1.0E-4D
-                && state.forward.dotProduct(toTarget.scale(1.0D / dist)) >= 0.0D;
-
-        Vec3d aim;
-        double throttle;
-        if (extendTicks > 0) {
-            // 过近/过冲：保持当前方向脱离，避免与目标撞在一起
-            extendTicks--;
-            aim = state.forward;
-            throttle = 1.0D;
-        } else if (dist < 35.0D) {
-            extendTicks = 40;
-            aim = state.forward;
-            throttle = 1.0D;
-        } else if (targetInFrontHemisphere) {
-            double speed = Math.max(20.0D, state.velocity.lengthVector());
-            double leadTicks = FlightMath.clamp(dist / speed * 20.0D, 0.0D, 20.0D);
-            Vec3d leadPoint = targetPos.add(targetVel.scale(leadTicks));
-            aim = leadPoint.subtract(bossPos);
-            throttle = 0.85D;
-        } else if (!behindTarget) {
-            // 目标后方的尾追点：targetPos - targetDir * 60
-            Vec3d trailPoint = targetPos.subtract(targetDir.scale(60.0D));
-            aim = trailPoint.subtract(bossPos);
-            throttle = 0.85D;
-        } else {
-            // 已在目标后半球：朝前置点/目标引导，让目标进入前方发射锥
-            double speed = Math.max(20.0D, state.velocity.lengthVector());
-            double leadTicks = FlightMath.clamp(dist / speed * 20.0D, 0.0D, 20.0D);
-            Vec3d leadPoint = targetPos.add(targetVel.scale(leadTicks));
-            aim = leadPoint.subtract(bossPos);
-            throttle = 0.85D;
-        }
+        // 1.14.2：攻击逻辑以“尽可能把机头指向玩家”为优先：始终朝目标前置点做追逐，
+        // 不再刻意切到目标后半球，也不再为了抢尾追位置而把机头转离玩家。
+        // 迎头对冲（对头）时同样直接指向目标并开火。
+        double speed = Math.max(20.0D, state.velocity.lengthVector());
+        double leadTicks = FlightMath.clamp(dist / speed * 20.0D, 0.0D, 20.0D);
+        Vec3d leadPoint = targetPos.add(targetVel.scale(leadTicks));
+        Vec3d aim = leadPoint.subtract(bossPos);
+        double throttle = 0.85D;
         if (aim.lengthVector() < 1.0E-4D) {
             aim = state.forward;
         }
