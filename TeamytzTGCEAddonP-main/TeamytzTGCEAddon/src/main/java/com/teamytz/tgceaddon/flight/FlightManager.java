@@ -295,6 +295,7 @@ public final class FlightManager {
         s.gNegDepth = 0.0D;
         s.controlLocked = false;
         s.invertedMode = false;
+        s.loopPull = false;
         s.lastGz = 1.0D;
         s.prevBankDeg = 0.0D;
         s.bankDeg = 0.0D;

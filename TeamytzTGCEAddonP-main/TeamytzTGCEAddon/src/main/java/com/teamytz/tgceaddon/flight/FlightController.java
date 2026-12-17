@@ -97,6 +97,36 @@ public final class FlightController {
         double verticalAngle = totalErr * pitchComp;
         double lateralAngle = totalErr * sideComp;
 
+        // ===== 1.13.7：后半球/后上方大角度改向（朝后机动）=====
+        // 目标在后方（含机体朝天时瞄向后上方）时，采用“持续正 G 拉杆”的升力矢量追踪：
+        // 先把升力矢量滚到目标修正方向 (aim - vhat 分量)，对准后锁住坡度拉正 G 沿大圆转过去；
+        // 转到位（dotVA > 0.9）后再交回普通模式改平。避免越过天顶时基准翻号导致
+        // “朝天时突然改平/推杆”。
+        boolean manualActive = Math.abs(in.manualPitch) > 0.05D || Math.abs(in.manualRoll) > 0.05D;
+        boolean loopPull = s.loopPull;
+        if (locked || manualActive) {
+            loopPull = false;
+        } else {
+            // 只要瞄准方向已超过 90°，或水平面上瞄准方向已明显在机头后方（例如机体朝天时
+            // 瞄向后上方，此时点积可能仍为正），就进入正 G 拉杆改向；一旦进入保持到转到位，
+            // 避免“朝天时突然改平/推杆”。
+            Vec3d vh = new Vec3d(vhat.x, 0.0D, vhat.z);
+            Vec3d ah = new Vec3d(aim.x, 0.0D, aim.z);
+            boolean rearHorizontal = vh.lengthSquared() > 0.01D && ah.lengthSquared() > 0.01D
+                    && vh.dotProduct(ah) < -0.15D * vh.lengthVector() * ah.lengthVector();
+            if (!loopPull && (dotVA < 0.0D || rearHorizontal)) {
+                loopPull = true;
+            }
+            // 转到位（剩余误差约 25° 内）后退出，交回普通模式改平
+            if (loopPull && dotVA > 0.90D) {
+                loopPull = false;
+            }
+        }
+        s.loopPull = loopPull;
+        if (loopPull) {
+            s.invertedMode = false;
+        }
+
         // 倒飞正 G 模式（滞回）：目标俯视超过 60° 且确实需要向下转
         if (locked) {
             s.invertedMode = false;
@@ -126,6 +156,15 @@ public final class FlightController {
         Vec3d aVec = gravityVec.add(upPerp.scale(aVert)).add(rightDir.scale(aSide));
         double aMag = aVec.lengthVector();
         aMag = FlightMath.clamp(aMag, 0.0D, 30.0D * FlightConfig.G0);
+        Vec3d loopLiftDir = null;
+        if (loopPull) {
+            Vec3d turn = aim.subtract(vhat.scale(dotVA));
+            loopLiftDir = turn.lengthVector() > 1.0E-4D ? turn.normalize() : upPerp;
+            double loopAccel = p.kPath * V * satSin(totalErr);
+            if (loopAccel > aMag) {
+                aMag = Math.min(loopAccel, 30.0D * FlightConfig.G0);
+            }
+        }
         // 1.13.2：AI 的过载上限（FB 12G）。玩家 in.gLimit=0，行为完全不变。
         if (in.gLimit > 0.0D) {
             double maxAccel = in.gLimit * FlightConfig.G0;
@@ -167,6 +206,17 @@ public final class FlightController {
         if (s.invertedMode) {
             pullScale = FlightMath.clamp(liftDir.dotProduct(liftCmd), 0.0D, 1.0D);
         }
+        // 后半球正 G 改向：强制正升力，升力矢量指向目标修正方向；转到位后自动回普通模式改平
+        boolean loopRollHold = false;
+        if (loopPull && loopLiftDir != null) {
+            double loopAlign = liftDir.dotProduct(loopLiftDir);
+            liftCmd = loopLiftDir;
+            liftSign = 1.0D;
+            // 先滚到正确升力方向再拉杆；已对准时锁住坡度、保持正 G 沿固定转弯平面转过去，
+            // 避免边滚边拉把轨迹带成螺旋。
+            pullScale = loopAlign > 0.97D ? 1.0D : 0.0D;
+            loopRollHold = loopAlign > 0.97D;
+        }
 
         double manualPitch = locked ? 0.0D : in.manualPitch;
         double manualRoll = locked ? 0.0D : in.manualRoll;
@@ -176,7 +226,9 @@ public final class FlightController {
 
         // ===== 3. 舵面指令 =====
         double aileronCmd;
-        if (Math.abs(manualRoll) > 0.05D) {
+        if (loopRollHold) {
+            aileronCmd = FlightMath.clamp(-p.kRollDamp * s.rollRate, -1.0D, 1.0D);
+        } else if (Math.abs(manualRoll) > 0.05D) {
             aileronCmd = FlightMath.clamp(manualRoll, -1.0D, 1.0D);
         } else if (manualPitchOnly) {
             // 纯手动拉杆做筋斗时不要用世界“上”自动改平：越顶后世界向上投影会翻转，
@@ -210,7 +262,7 @@ public final class FlightController {
         // 同时用侧滑/偏航阻尼做协调。注意 beta 符号：+kBeta*beta 才是顺着气流把机头带回来。
         double beta = V > 1.0E-4D
                 ? Math.asin(FlightMath.clamp(v.dotProduct(s.right) / V, -1.0D, 1.0D)) : 0.0D;
-        double yawRudderErr = manualPitchOnly ? 0.0D : (absYaw <= yawThresholdRad
+        double yawRudderErr = (manualPitchOnly || loopPull) ? 0.0D : (absYaw <= yawThresholdRad
                 ? lateralAngle : Math.signum(lateralAngle) * yawThresholdRad);
         // 直接偏航指令 + 侧滑/偏航率阻尼（低舵权物理下不会振荡；20Hz 下比高增益速率环稳定）
         double yawAimCmd = FlightMath.clamp(FlightConfig.YAW_RUDDER_GAIN * yawRudderErr,

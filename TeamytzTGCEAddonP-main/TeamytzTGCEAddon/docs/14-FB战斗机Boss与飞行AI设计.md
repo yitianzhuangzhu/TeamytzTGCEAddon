@@ -383,3 +383,14 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
 - `FlightProfile.PLAYER_FB1` 的 `vMaxTarget`：95 → **60 m/s**（用户要求，便于玩家攻击；V_MIN 仍 30）。
 - 满油门平飞最大 60 m/s；AI 70% 油门盘旋约 46~60 m/s（纯物理仿真 3000 tick：盘旋实际半径约 171，最大 G 约 6.9，gLimit 12 仍作为上限）。
 - 注意：若在 60 m/s 平飞，机翼在 clMax 2.2 下最大升力约 8.8G，达不到 12G；12G 上限保留，实际可用过载取决于当时速度（俯冲/加速时更高）。
+
+
+### 11.7 1.13.7 FB 模型转换修正（贴图/部件错位）
+- 之前的 geo 直接照搬 Blockbench free 坐标，没有做 Blockbench→Bedrock 的坐标转换：
+  - Bedrock 需要 X 镜像：cube.origin.x = -(from.x + size.x)，bone/cube pivot.x 取反；
+  - cube/bone 旋转：rotation.x/y 取反，z 不变；
+  - `inflate` 需要保留（之前漏掉 9 个 cube 的 inflate）；
+  - 1 个缺少 `uv_offset` 的 cube 使用 [0,0]（与 faces 推导一致）。
+- 1.13.7 已按 Blockbench 官方 `compileCube/compileGroup` 的转换规则重新生成
+  `geo/fb1.geo.json`（仍烘入 0.75 缩放、底面贴脚底、水平居中），并保留 56 骨骼 / 432 cube。
+  这应同时修复贴图错位与部分部件错位（此前是 X 未镜像 + 旋转轴未取反导致的）。

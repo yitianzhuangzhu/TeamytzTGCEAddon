@@ -39,6 +39,12 @@ public final class FlightState {
     public boolean controlLocked;
     /** 目标俯视超过 60° 后进入的倒飞正 G 模式（滞回） */
     public boolean invertedMode;
+    /**
+     * 1.13.7：后半球大角度改向时的正 G 拉杆模式（滞回）。
+     * 目标在后方且不在明显下方时，不提前改平/推杆，先绕升力方向做正 G 转弯，
+     * 转到位后再回到普通模式改平。
+     */
+    public boolean loopPull;
     /** 物理层最近一次算出的法向载荷（G） */
     public double lastGz = 1.0D;
 
@@ -92,6 +98,7 @@ public final class FlightState {
         gNegDepth = 0.0D;
         controlLocked = false;
         invertedMode = false;
+        loopPull = false;
         lastGz = 1.0D;
         prevForward = new Vec3d(0.0D, 0.0D, 1.0D);
         fuelAccum = 0.0D;
