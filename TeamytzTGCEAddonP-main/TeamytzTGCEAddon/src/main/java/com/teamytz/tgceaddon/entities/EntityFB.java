@@ -68,6 +68,9 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         super(worldIn);
         this.setSize(9.0F, 3.2F);
         this.setNoGravity(true);
+        // 1.13.4：强制渲染 —— 不参与视锥剔除、不受实体渲染距离剔除；
+        // 避免优化 mod / 远处视锥把 FB 隐藏导致玩家看不见。
+        this.ignoreFrustumCheck = true;
         this.setCustomNameTag("FB");
         this.setAlwaysRenderNameTag(true);
         this.setHealth(MAX_HEALTH);
@@ -130,6 +133,16 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     @Override
     public EnumHandSide getPrimaryHand() {
         return EnumHandSide.RIGHT;
+    }
+
+    @Override
+    public boolean isInRangeToRenderDist(double distance) {
+        return true;
+    }
+
+    @Override
+    public boolean isInRangeToRender3d(double x, double y, double z) {
+        return true;
     }
 
     @Override

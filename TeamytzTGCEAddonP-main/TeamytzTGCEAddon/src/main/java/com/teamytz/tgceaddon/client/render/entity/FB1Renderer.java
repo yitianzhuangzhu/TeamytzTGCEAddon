@@ -31,6 +31,12 @@ public class FB1Renderer extends GeoEntityRenderer<EntityFB> {
         return this.modelProvider.getTextureLocation(entity);
     }
 
+    /** 1.13.4：强制渲染，不因可见性判断/优化 mod 跳过 */
+    @Override
+    protected boolean isVisible(EntityFB entity) {
+        return true;
+    }
+
     /**
      * GeoEntityRenderer 默认只按实体 yaw 旋转（180-yaw），不会把 rotationPitch/滚转应用到模型；
      * 对飞机需要整个机体跟着飞行姿态俯仰/滚转，否则爬升、盘旋看起来永远平飞。

@@ -9,7 +9,8 @@
     "MixinEntity",
     "MixinChunkCache",
     "MixinEntityLivingBaseFlight",
-    "MixinGenericProjectileVelocity"
+    "MixinGenericProjectileVelocity",
+    "MixinEntityAIAttackTGMeleeGuard"
   ],
   "client": [
     "MixinWorld",

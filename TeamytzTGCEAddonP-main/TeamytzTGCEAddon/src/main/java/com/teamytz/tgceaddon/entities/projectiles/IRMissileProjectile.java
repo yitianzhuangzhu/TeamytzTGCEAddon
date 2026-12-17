@@ -2,6 +2,7 @@ package com.teamytz.tgceaddon.entities.projectiles;
 
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.tracking.HeatSourceManager;
+import com.teamytz.tgceaddon.util.PlayerVelocityTracker;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -227,7 +228,7 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
                         return;
                     }
                 }
-                turnToward(new Vec3d(tx, ty, tz));
+                turnToward(getEntityAimPoint(t));
                 return;
             }
             if (TGCEAddon.DEBUG_IR) {
@@ -340,7 +341,57 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
         return heading.dotProduct(to) >= FOV_COS;
     }
 
-    /** 科技枪制导转向:每 tick 朝目标点最多转 2° */
+    /** 子类可覆盖：每 tick 最大转向角（弧度）。AAM 子类增强过载时覆盖。 */
+    protected double getMaxTurnAngleRad() {
+        return MAX_TURN_ANGLE;
+    }
+
+    /** 子类可覆盖为 true：对实体目标采用比例制导（瞄准交汇点/前置点）。 */
+    protected boolean useProportionalGuidance() {
+        return false;
+    }
+
+    /**
+     * 实体目标瞄准点：默认目标中心；启用比例制导时按目标速度求解未来交汇点。
+     * 目标速度：玩家用 PlayerVelocityTracker（格/tick），其它实体用 motion。
+     */
+    protected Vec3d getEntityAimPoint(Entity target) {
+        Vec3d center = new Vec3d(target.posX, target.posY + target.height * 0.5D, target.posZ);
+        if (!useProportionalGuidance()) {
+            return center;
+        }
+        Vec3d targetVel;
+        if (target instanceof EntityPlayer) {
+            targetVel = PlayerVelocityTracker.getVelocity((EntityPlayer) target);
+        } else {
+            targetVel = new Vec3d(target.motionX, target.motionY, target.motionZ);
+        }
+        if (targetVel.lengthVector() < 1.0E-4D) {
+            return center;
+        }
+        Vec3d selfPos = new Vec3d(this.posX, this.posY, this.posZ);
+        double speed = Math.sqrt(this.motionX * this.motionX + this.motionY * this.motionY
+                + this.motionZ * this.motionZ);
+        if (speed < 0.001D) {
+            return center;
+        }
+        Vec3d rel = center.subtract(selfPos);
+        double time = rel.lengthVector() / speed;
+        for (int i = 0; i < 4; i++) {
+            time = Math.min(time, 300.0D);
+            Vec3d future = center.add(targetVel.scale(time));
+            double next = future.subtract(selfPos).lengthVector() / speed;
+            if (Math.abs(next - time) < 0.01D) {
+                time = next;
+                break;
+            }
+            time = next;
+        }
+        time = Math.min(time, 300.0D);
+        return center.add(targetVel.scale(time));
+    }
+
+    /** 科技枪制导转向:每 tick 朝目标点最多转 getMaxTurnAngleRad()（默认 2°） */
     private void turnToward(Vec3d aim) {
         Vec3d motion = new Vec3d(motionX, motionY, motionZ);
         double speed = motion.lengthVector();
@@ -350,10 +401,11 @@ public class IRMissileProjectile extends GuidedMissileProjectile {
             double dot = MathUtil.clamp(v1.dotProduct(v2), -1.0, 1.0);
             double angle = Math.acos(dot);
             Vec3d axis = v1.crossProduct(v2);
-            if (angle < MAX_TURN_ANGLE) {
+            double maxTurn = this.getMaxTurnAngleRad();
+            if (angle < maxTurn) {
                 motion = v2.scale(speed);
             } else if (axis.lengthVector() > 1.0E-6) {
-                motion = MathUtil.rotateVector(v1, axis.normalize(), MAX_TURN_ANGLE).scale(speed);
+                motion = MathUtil.rotateVector(v1, axis.normalize(), maxTurn).scale(speed);
             } else {
                 motion = v2.scale(speed);
             }

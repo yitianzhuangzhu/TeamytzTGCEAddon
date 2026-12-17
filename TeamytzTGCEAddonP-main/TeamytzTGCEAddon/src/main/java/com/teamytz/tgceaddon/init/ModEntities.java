@@ -445,7 +445,7 @@ public class ModEntities
             "fb",
             3029,
             TGCEAddon.MODID,
-            256,  // tracking range
+            512,  // tracking range（1.13.4：FB 强制渲染，扩大实体同步距离）
             1,    // update frequency
             true  // sends velocity updates
         );

@@ -368,3 +368,12 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
 - **温度**：`TemperatureSystem` 新增 `ENTITY_FB = 800.0D`，`entity instanceof EntityFB` 时返回 800°C（固定值；可被红外热源系统识别）。
 - **性能**：EntityFB 地形保护从每 tick `getTopSolidOrLiquidBlock` 改为每 20 tick 检查一次且只查询已加载区块，避免高速飞行时同步加载区块造成卡顿。
 - 说明：11.1 中“机翼按速度插值”的描述已被本节取消。
+
+
+### 11.5 1.13.4 强制渲染与崩溃兜底
+- **FB 强制渲染**：`EntityFB.ignoreFrustumCheck = true`，覆写 `isInRangeToRenderDist/isInRangeToRender3d` 返回 true；
+  `FB1Renderer.isVisible` 返回 true；`ModEntities` 中 FB tracking range 256 → 512。
+  目的：不因实体视锥剔除、渲染距离剔除或优化 mod 的可见性判断把 FB 隐藏。
+- **Techguns 僵尸矿工崩溃兜底**：`MixinEntityAIAttackTGMeleeGuard` 在
+  `techguns.entities.ai.EntityAIAttackTGMelee.func_75246_d` 入口检测 attackTarget 为 null 时取消本次 AI tick，
+  修复 `crash-2026-12-17_19.43.55-server.txt` 中 ZombieMiner 的 Ticking entity NPE（Techguns 自身 AI 缺陷）。
