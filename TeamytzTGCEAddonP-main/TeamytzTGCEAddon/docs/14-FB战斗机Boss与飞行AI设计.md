@@ -561,3 +561,14 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   1.14.9 在 preInit 中补上 `TGFX.loadFXListFile("/assets/tgceaddon/particles/flare_smoke.txt")`，
   启动日志会显示 `tgce_flare_smoke` 已注册（本模组 FX 数量增加）。
 - 另注册 `RenderFlareInvisible` 空实体渲染器（热诱弹本体不可见），避免无渲染器实体在部分环境下显示为白色方块。
+
+
+### 11.19 1.14.10 FB 锁定后立即转向（loopPull 卡死修复）
+- 进一步查日志与复现：FB 被火控锁定后确实收到了转向指令（`searchPlayer`/`fireControlLocker` 已设置），
+  但 `FlightController` 的 loopPull 正 G 过顶模式在目标位于“后方偏下/偏侧”时，升力矢量滚转对准会卡在
+  0.95 左右（`pullScale=0`），G 接近 0、机头不转，于是表现为继续直飞直到玩家离开范围。
+- 修复：`FlightController.update` 中对 AI（`in.gLimit > 0`，FB=12G）禁用 `loopPull`；
+  AI 改用普通 FBW（坡度转弯 + 倒飞正 G + 负 G 推杆）稳定转向所有后半球目标。
+  - 玩家 `in.gLimit=0`，仍保留原有 loopPull 行为，不受影响。
+- 配合 1.14.9 的 `applyFireControlSteer`（直接朝锁定者压机头）与 1.14.8 的警戒/搜索逻辑，
+  FB 在火控锁定当 tick 即可回头转向；攻击仍需自身雷达/视觉确认。

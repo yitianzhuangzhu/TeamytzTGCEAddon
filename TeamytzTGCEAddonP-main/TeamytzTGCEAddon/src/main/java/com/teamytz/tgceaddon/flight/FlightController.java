@@ -122,6 +122,13 @@ public final class FlightController {
                 loopPull = false;
             }
         }
+        // 1.14.10：AI（gLimit>0）不使用 loopPull。
+        // loopPull 需要先滚到升力方向与目标修正方向夹角 >0.97 才拉杆；当目标是后方偏下/偏侧时，
+        // 升力矢量滚转常停在 0.95 左右，pullScale=0，表现为机头几乎不转/继续直飞（FB 被锁后不回头）。
+        // AI 改用普通 FBW（坡度转弯 + 倒飞正 G + 负 G 推杆）可稳定转向所有后半球目标；玩家仍保留 loopPull。
+        if (in.gLimit > 0.0D) {
+            loopPull = false;
+        }
         s.loopPull = loopPull;
         if (loopPull) {
             s.invertedMode = false;
