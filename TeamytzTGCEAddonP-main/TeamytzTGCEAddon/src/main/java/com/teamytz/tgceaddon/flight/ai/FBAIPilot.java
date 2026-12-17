@@ -101,8 +101,16 @@ public final class FBAIPilot {
             tickCombat(fb, state, input, profile, target, radarLocked, dt);
             return;
         }
-        mode = Mode.PATROL;
-        extendTicks = 0;
+        if (mode != Mode.PATROL) {
+            // 1.14.6：从空战脱战/丢失目标后，把盘旋锚点重置到当前位置，
+            // 保持原地盘旋，而不是一路飞回出生点/原巡逻圆。
+            mode = Mode.PATROL;
+            extendTicks = 0;
+            anchorX = fb.posX;
+            anchorY = fb.posY;
+            anchorZ = fb.posZ;
+            targetAltitude = FlightMath.clamp(fb.posY, MIN_ALTITUDE, MAX_ALTITUDE);
+        }
         // 1.13.2：径向+高度保持的盘旋律（比追航点收敛更快，不会绕到很大的圈）。
         // 径向偏差 → 朝圆内/圆外修正；高度偏差 → 抬头/低头修正；切向始终绕圈。
         double dx = fb.posX - anchorX;

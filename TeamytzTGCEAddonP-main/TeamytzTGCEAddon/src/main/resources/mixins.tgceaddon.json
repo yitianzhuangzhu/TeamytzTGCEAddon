@@ -18,7 +18,8 @@
     "MixinChunkCache",
     "MixinRenderPlayerFlight",
     "MixinEntityFlightLook",
-    "MixinModelPlayerFlight"
+    "MixinModelPlayerFlight",
+    "MixinFrustumForceNearby"
   ],
   "injectors": {
     "defaultRequire": 1

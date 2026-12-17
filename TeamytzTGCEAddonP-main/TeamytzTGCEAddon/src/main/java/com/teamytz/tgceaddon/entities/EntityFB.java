@@ -555,11 +555,22 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         if (forward.dotProduct(dir) < LAUNCH_CONE_COS) {
             return; // 目标不在前方 45° 发射锥内
         }
+        int phase = getCombatPhase();
+        boolean salvo = phase >= 3;
         boolean radarLock = radarLocked;
         double boresightDot = forward.dotProduct(dir);
-        // 目标在 45° 以外的前半球时，IR 导引头视场看不到 → 用雷达弹（需雷达锁）
-        boolean useRadar = radarLock && (dist > RADAR_PREFER_RANGE || boresightDot < IR_SEEKER_COS);
-        if (!useRadar) {
+        // 1.14.6：最后 1/3 血阶段全部改为红外弹（不再使用雷达弹）
+        // 其余阶段：目标在 45° 以外的前半球时 IR 导引头看不到 → 用雷达弹（需雷达锁）
+        boolean useRadar = !salvo && radarLock
+                && (dist > RADAR_PREFER_RANGE || boresightDot < IR_SEEKER_COS);
+        if (salvo) {
+            if (boresightDot < IR_SEEKER_COS) {
+                return;
+            }
+            if (dist > IR_MAX_LAUNCH_RANGE) {
+                return;
+            }
+        } else if (!useRadar) {
             if (boresightDot < IR_SEEKER_COS) {
                 return; // 等雷达锁定后用雷达弹，不在 IR 视场外乱射 IR
             }
@@ -571,7 +582,6 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             }
         }
 
-        int phase = getCombatPhase();
         Vec3d bossVel = flightState.velocity.scale(1.0D / 20.0D);
         Vec3d[] launchDirs;
         if (phase >= 3) {
@@ -590,7 +600,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                 right = right.normalize();
                 up = up.normalize();
             }
-            double a = Math.toRadians(15.0D);
+            double a = Math.toRadians(25.0D);
             launchDirs = new Vec3d[] {
                     FlightMath.rotateAroundAxis(forward, right, a).normalize(),
                     FlightMath.rotateAroundAxis(forward, right, -a).normalize(),

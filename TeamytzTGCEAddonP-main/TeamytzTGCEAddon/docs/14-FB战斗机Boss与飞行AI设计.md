@@ -501,3 +501,18 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
     - 多次快速攻击可叠加 pending 第二轮爆发；
   - 弹射位置侧偏距离 ±2.5 格；沿用继承 FB 速度的 `EntityFlare` 白烟；
   - 库存写入 NBT `FBFlareStock`。
+
+
+### 11.15 1.14.6 高空/机动渲染修复 + 无目标原地盘旋 + 第三阶段四联红外弹
+- **高空/大机动渲染**：
+  - 根因：`RenderGlobal.renderEntities` 先按视锥遍历区块段，再遍历段内实体；玩家/FB 所在区块段在相机滚转、
+    高空（y≥256 实体被 Chunk 归入顶层段 y=240~255）等情况下可能被未滚转/未扩展的视锥剔除，
+    此时实体自身的 `ignoreFrustumCheck` 不会生效。
+  - 修复：`ForceRenderHandler` 记录所有强制渲染实体（玩家/FB/导弹/热诱弹）；新增客户端 Mixin
+    `MixinFrustumForceNearby` 注入 `Frustum.isBoundingBoxInFrustum` / `isBoxInFrustum`，
+    对靠近这些实体的渲染盒直接返回 true（实体 y 夹到 255 再做相交，覆盖 y≥256 的顶层区块段）。
+    不对飞行高度设硬上限。
+- **FB 无目标时原地盘旋**：`FBAIPilot` 从 COMBAT 回到 PATROL 时，把盘旋锚点重置为当前坐标与当前高度，
+  保持原地盘旋而不是飞回出生点；初始 PATROL 仍用出生点。
+- **第三阶段导弹**：phase3（≤1/3 血）四联导弹**全部为红外弹**（不再使用雷达弹，无需雷达锁定）；
+  方向相对机头偏上/下/左/右 **25°**（由 15° 提高）；仍要求目标在 45° 导引头视场内且 IR 发射距离内。
