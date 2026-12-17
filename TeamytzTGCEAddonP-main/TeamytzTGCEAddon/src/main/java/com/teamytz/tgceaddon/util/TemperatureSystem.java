@@ -136,6 +136,8 @@ public final class TemperatureSystem {
     public static final double ENTITY_DREADNOUGHT = 180.0D;
     /** 科技枪武装直升机（涡轴发动机排气段） */
     public static final double ENTITY_HELICOPTER = 500.0D;
+    /** FB 战斗机 Boss（1.13.3 用户指定：整机 800°C，红外导弹可追踪） */
+    public static final double ENTITY_FB = 800.0D;
     /** 玩家佩戴喷气背包滑翔中（无动力，仅背包外壳散热）：37 + 5 */
     public static final double PLAYER_JETPACK_GLIDE_BONUS = 5.0D;
     /** 玩家动力加速中（尾焰包裹，整机被高温气流包住）：37 + 763 ≈ 800 */
@@ -344,6 +346,9 @@ public final class TemperatureSystem {
         } else if (isTechgunsHelicopter(entity)) {
             // 0.95.1：科技枪武装直升机（涡轴发动机排气）
             base = ENTITY_HELICOPTER;
+        } else if (entity instanceof com.teamytz.tgceaddon.entities.EntityFB) {
+            // 1.13.3：FB 战斗机（用户指定 800°C）
+            base = ENTITY_FB;
         } else if (entity instanceof EntityBlaze) {
             base = ENTITY_BLAZE;
         } else if (entity instanceof EntityMagmaCube) {

@@ -5,7 +5,12 @@ import com.teamytz.tgceaddon.entities.EntityFB;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.Vec3d;
 import software.bernie.geckolib3.renderers.geo.GeoEntityRenderer;
+import techguns.client.ClientProxy;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * FB 战斗机 Boss 渲染器（Phase A）。
@@ -17,6 +22,9 @@ public class FB1Renderer extends GeoEntityRenderer<EntityFB> {
         super(renderManager, new FB1Model());
         this.shadowSize = 1.5F;
     }
+
+    /** 每个 FB 上一次生成喷气粒子的世界 tick（限制为每游戏 tick 一对，避免按渲染帧狂刷粒子） */
+    private final Map<Integer, Long> lastFxTick = new HashMap<>();
 
     @Override
     public ResourceLocation getTextureLocation(EntityFB entity) {
@@ -33,5 +41,41 @@ public class FB1Renderer extends GeoEntityRenderer<EntityFB> {
         float pitch = entity.prevRotationPitch + (entity.rotationPitch - entity.prevRotationPitch) * partialTicks;
         GlStateManager.rotate(-pitch, 1.0F, 0.0F, 0.0F);
         GlStateManager.rotate(-entity.getVisualBankDeg(), 0.0F, 0.0F, 1.0F);
+    }
+
+    /**
+     * 1.13.3：和玩家喷气背包相同的 FlamethrowerTrailFlames 喷气粒子。
+     * 位于机体尾部左右两个喷口（模型局部 x=±0.8、y≈1.0、z≈+5.6 格；模型已烘入 0.75 缩放）。
+     * 每个游戏 tick 最多生成一对；跟随机体 yaw/pitch。
+     */
+    @Override
+    public void doRender(EntityFB entity, double x, double y, double z, float entityYaw, float partialTicks) {
+        super.doRender(entity, x, y, z, entityYaw, partialTicks);
+        try {
+            if (entity == null || entity.world == null || !entity.world.isRemote || entity.isDead
+                    || entity.getVisualThrottle() <= 0.05F) {
+                return;
+            }
+            long now = entity.world.getTotalWorldTime();
+            Long last = this.lastFxTick.get(entity.getEntityId());
+            if (last != null && last.longValue() == now) {
+                return;
+            }
+            this.lastFxTick.put(entity.getEntityId(), now);
+
+            Vec3d look = entity.getLook(partialTicks);
+            double yawRad = Math.toRadians(entity.rotationYaw);
+            Vec3d right = new Vec3d(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
+            Vec3d base = new Vec3d(entity.posX, entity.posY + 1.05D, entity.posZ)
+                    .add(look.scale(-5.6D));
+            Vec3d leftNozzle = base.add(right.scale(-0.8D));
+            Vec3d rightNozzle = base.add(right.scale(0.8D));
+            ClientProxy.get().createFX("FlamethrowerTrailFlames", entity.world,
+                    leftNozzle.x, leftNozzle.y, leftNozzle.z, 0.0D, -0.025D, 0.0D);
+            ClientProxy.get().createFX("FlamethrowerTrailFlames", entity.world,
+                    rightNozzle.x, rightNozzle.y, rightNozzle.z, 0.0D, -0.025D, 0.0D);
+        } catch (Throwable ignored) {
+            // 粒子失败不能影响渲染；静默
+        }
     }
 }

@@ -60,6 +60,9 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private boolean flightInitialized = false;
     /** 上一次打印调试日志的 tick */
     private long lastDebugTick = -100L;
+    /** 1.13.3：地面高度查询节流（原每 tick 调 getTopSolidOrLiquidBlock，可能触发同步区块加载/拖慢服务端） */
+    private long lastGroundCheckTick = -100L;
+    private int cachedGroundY = 0;
 
     public EntityFB(World worldIn) {
         super(worldIn);
@@ -185,11 +188,18 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         double ny = this.posY + displacement.y;
         double nz = this.posZ + displacement.z;
 
-        // 地形保护：不允许穿入地表以下（Phase A 靶机仍然能被玩家看到/打到）
-        int groundY = this.world.getTopSolidOrLiquidBlock(
-                new BlockPos((int) Math.floor(nx), 0, (int) Math.floor(nz))).getY();
-        if (ny < groundY + 6.0D) {
-            ny = groundY + 6.0D;
+        // 地形保护：不允许穿入地表以下（Phase A 靶机仍然能被玩家看到/打到）。
+        // 1.13.3：每 20 tick 才采样一次地面高度，并且只查询已加载区块，避免每 tick
+        // getTopSolidOrLiquidBlock 触发同步区块加载导致服务端/客户端卡顿。
+        if (this.ticksExisted - lastGroundCheckTick >= 20L) {
+            lastGroundCheckTick = this.ticksExisted;
+            BlockPos groundPos = new BlockPos((int) Math.floor(nx), 0, (int) Math.floor(nz));
+            if (this.world.isBlockLoaded(groundPos)) {
+                cachedGroundY = this.world.getTopSolidOrLiquidBlock(groundPos).getY();
+            }
+        }
+        if (ny < cachedGroundY + 6.0D) {
+            ny = cachedGroundY + 6.0D;
             if (flightState.velocity.y < 8.0D) {
                 flightState.velocity = new Vec3d(flightState.velocity.x, 8.0D, flightState.velocity.z);
             }

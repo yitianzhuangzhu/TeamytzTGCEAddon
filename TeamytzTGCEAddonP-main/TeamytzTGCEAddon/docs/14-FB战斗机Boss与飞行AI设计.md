@@ -360,3 +360,11 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
 - 日志（`TGCEAddon.DEBUG_IR` 开启时每 100 tick 一条）：
   `[FB] state=PATROL speed=... m/s throttle=... alt=... targetAlt=... G=... pos=(...)`
 - 待实机验证：模型是否正常渲染/朝向、机翼后掠与尾焰、盘旋是否稳定、能不能被枪/导弹伤害、是否进入其他系统（雷达/罗兰）的空中目标判定。
+
+
+### 11.4 1.13.3 调整
+- **取消机翼前后掠**：FB1Model 不再按速度插值 wl/wr 旋转，机翼保持 geo 默认姿态（用户要求当前不做前后掠）。
+- **喷气粒子**：FB1Renderer 在机体尾部左右喷口每游戏 tick 生成一对 `FlamethrowerTrailFlames`（与玩家喷气背包同一 FX / 参数），位置取模型局部 x=±0.8、y≈1.05、z≈+5.6 格并跟随 yaw/pitch；不再按渲染帧无限制生成。
+- **温度**：`TemperatureSystem` 新增 `ENTITY_FB = 800.0D`，`entity instanceof EntityFB` 时返回 800°C（固定值；可被红外热源系统识别）。
+- **性能**：EntityFB 地形保护从每 tick `getTopSolidOrLiquidBlock` 改为每 20 tick 检查一次且只查询已加载区块，避免高速飞行时同步加载区块造成卡顿。
+- 说明：11.1 中“机翼按速度插值”的描述已被本节取消。
