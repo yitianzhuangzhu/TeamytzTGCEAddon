@@ -485,3 +485,19 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   FBAIPilot 回到 PATROL 高空盘旋（锚点不变）。
 - **热诱弹粒子微调**：移除 FIREWORKS_SPARK 烟花亮星；TGCE_FLARE_SMOKE 白烟数量 ParticleCount 1→3~4，
   尺寸 0.45~0.75，继续使用 3x3 白色烟雾贴图与强制渲染/跟踪 512。
+
+
+### 11.14 1.14.5 三个喷气背包换燃料罐 + FB 热诱弹库存设计
+- **喷气背包燃料罐（T1/T2/T3 共用 ItemElytraJetpack + ServerFlightHandler）**：
+  - 采用 TG 原版喷气背包设计：燃料耗尽时自动消耗背包中的满 `FUEL_TANK`，把当前背包耐久清零，并返还 `FUEL_TANK_EMPTY`；
+  - 1.14.5 起不再限制必须在 CUSTOM_GLIDE 才能换罐：地面/停机（OFF）、CUSTOM_POWERED、CUSTOM_GLIDE、
+    JETPACK_ASCENT 任意阶段耗尽都会立即换罐；有足够燃料罐时飞行中不会因耗尽而断油；
+  - 燃料罐不足时仍走原逻辑（客户端检测到耗尽后进入滑翔/停飞）。
+- **FB 热诱弹设计**：
+  - 库存 `FLARE_STOCK_MAX = 20`，每次玩家发射红外弹被 FB 探测到时（500 格内）启动一轮反制：
+    - 立即从机体左右两侧各弹 1 发；
+    - 10 tick（0.5 秒）后左右各再弹 1 发；两次弹射都在 1 秒内完成；
+    - 每次攻击共 4 发（每侧 2 发），5 次红外攻击 = 20 发耗尽；
+    - 多次快速攻击可叠加 pending 第二轮爆发；
+  - 弹射位置侧偏距离 ±2.5 格；沿用继承 FB 速度的 `EntityFlare` 白烟；
+  - 库存写入 NBT `FBFlareStock`。

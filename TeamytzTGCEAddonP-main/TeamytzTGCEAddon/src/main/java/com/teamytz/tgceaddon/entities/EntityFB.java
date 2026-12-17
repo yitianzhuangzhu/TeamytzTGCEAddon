@@ -89,7 +89,9 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private static final double IR_SEEKER_COS = Math.cos(Math.toRadians(45.0D));
     private static final int RADAR_LOCK_TICKS = 20;
     private static final int ATTACK_COOLDOWN_TICKS = 80;
-    private static final int FLARE_COOLDOWN_TICKS = 20;
+    /** 1.14.5：总热诱弹库存 20；每次被红外攻击：两轮、每轮左右各 1 发（共 4 发） */
+    public static final int FLARE_STOCK_MAX = 20;
+    private static final int FLARE_BURST_INTERVAL_TICKS = 10;
     private static final double IR_MAX_LAUNCH_RANGE = 220.0D;
     private static final double RADAR_PREFER_RANGE = 130.0D;
     private static final double MIN_LAUNCH_RANGE = 25.0D;
@@ -106,7 +108,9 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private int radarNotchTicks = 0;
     private int radarLostTicks = 0;
     private int attackCooldown = 0;
-    private int flareCooldown = 0;
+    private int flareStock = FLARE_STOCK_MAX;
+    private int pendingFlareBursts = 0;
+    private long nextFlareBurstTick = -1L;
     private int cannonCooldown = 0;
 
     public EntityFB(World worldIn) {
@@ -165,6 +169,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     public void onLivingUpdate() {
         super.onLivingUpdate();
         if (!this.world.isRemote && !this.isDead) {
+            updateFlareResponse();
             updateFBFlight();
         }
     }
@@ -349,9 +354,6 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private void updateRadar() {
         if (attackCooldown > 0) {
             attackCooldown--;
-        }
-        if (flareCooldown > 0) {
-            flareCooldown--;
         }
         if (cannonCooldown > 0) {
             cannonCooldown--;
@@ -658,22 +660,61 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             if (obj instanceof EntityFB) {
                 EntityFB fb = (EntityFB) obj;
                 if (!fb.isDead && fb.getDistance(player) <= RADAR_RANGE) {
-                    fb.tryDeployFlares();
+                    fb.triggerFlareResponse();
                 }
             }
         }
     }
 
-    private void tryDeployFlares() {
-        if (this.world == null || this.world.isRemote || flareCooldown > 0) {
+    /**
+     * 1.14.5：被红外攻击时启动一轮反制：
+     * 立即左右各弹 1 发；10 tick（0.5 秒）后再左右各弹 1 发。
+     * 即每次攻击共 4 发（每侧 2 发），两次弹射都在 1 秒内完成。
+     */
+    public void triggerFlareResponse() {
+        if (this.world == null || this.world.isRemote || this.isDead || flareStock < 2) {
             return;
         }
-        flareCooldown = FLARE_COOLDOWN_TICKS;
-        EntityFlare.deployFrom(this.world, this, 0.15D, 1.2D);
-        EntityFlare.deployFrom(this.world, this, 0.15D, -1.2D);
-        if (TGCEAddon.DEBUG_IR) {
-            TGCEAddon.getLogger().info("[FB] 探测到玩家红外弹发射 → 抛射热诱弹");
+        // 第一轮：左右各一发
+        spawnFlarePair();
+        // 第二轮：0.5 秒后左右各一发（若还有足够库存）
+        if (flareStock >= 2) {
+            pendingFlareBursts++;
+            if (pendingFlareBursts == 1) {
+                nextFlareBurstTick = this.world.getTotalWorldTime() + FLARE_BURST_INTERVAL_TICKS;
+            }
         }
+        if (TGCEAddon.DEBUG_IR) {
+            TGCEAddon.getLogger().info("[FB] 探测到玩家红外弹 → 热诱弹轮次启动，剩余库存={}", flareStock);
+        }
+    }
+
+    private void spawnFlarePair() {
+        if (this.flareStock < 2) {
+            return;
+        }
+        this.flareStock -= 2;
+        EntityFlare.deployFrom(this.world, this, 0.15D, 2.5D);
+        EntityFlare.deployFrom(this.world, this, 0.15D, -2.5D);
+    }
+
+    /** 处理第二轮热诱弹（0.5 秒后）；多轮攻击可叠加在同一个第二轮时刻。 */
+    private void updateFlareResponse() {
+        if (this.world == null || this.world.isRemote) {
+            return;
+        }
+        if (pendingFlareBursts > 0 && this.world.getTotalWorldTime() >= nextFlareBurstTick) {
+            int pairs = Math.min(pendingFlareBursts, this.flareStock / 2);
+            for (int i = 0; i < pairs; i++) {
+                spawnFlarePair();
+            }
+            pendingFlareBursts = 0;
+            nextFlareBurstTick = -1L;
+        }
+    }
+
+    public int getFlareStock() {
+        return flareStock;
     }
 
     private void updateFBFlight() {
@@ -765,12 +806,16 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             compound.setDouble("FBThrottle", flightState.throttle);
         }
         pilot.writeToNBT(compound);
+        compound.setInteger("FBFlareStock", flareStock);
     }
 
     @Override
     public void readEntityFromNBT(NBTTagCompound compound) {
         super.readEntityFromNBT(compound);
         pilot.readFromNBT(compound);
+        if (compound.hasKey("FBFlareStock")) {
+            flareStock = Math.max(0, Math.min(FLARE_STOCK_MAX, compound.getInteger("FBFlareStock")));
+        }
         if (compound.getBoolean("FBFlightInit")) {
             flightInitialized = true;
             flightState.velocity = new Vec3d(compound.getDouble("FBVelX"), compound.getDouble("FBVelY"),

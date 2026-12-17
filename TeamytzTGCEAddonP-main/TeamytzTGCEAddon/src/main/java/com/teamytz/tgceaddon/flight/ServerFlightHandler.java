@@ -45,12 +45,16 @@ public final class ServerFlightHandler {
                 s.throttle = 0.0D;
             }
         }
+        ItemStack back = FlightManager.getBackpack(player);
+        // 1.14.5：TG 原版喷气背包设计 —— 只要燃料耗尽且有 FUEL_TANK，
+        // 无论当前处于地面/停机/动力/滑翔/普通上升，立即更换燃料罐（消耗满罐、返还空罐）。
+        if (!back.isEmpty()) {
+            tryAutoReloadFuel(player, s, back);
+        }
         if (s.phase == FlightPhase.OFF && !s.gliding) {
-            maybeSendFuel(player, s, -1);
+            maybeSendFuel(player, s, back.isEmpty() ? -1 : back.getItemDamage());
             return;
         }
-
-        ItemStack back = FlightManager.getBackpack(player);
         if (back.isEmpty()) {
             s.phase = FlightPhase.OFF;
             s.gliding = false;
@@ -78,22 +82,27 @@ public final class ServerFlightHandler {
                     back.damageItem(1, player);
                 }
             }
-            // 动力飞行中不自动装填：燃油耗尽必须先进入滑翔（docs/13 v5）；
-            // 进入滑翔后允许燃料罐自动装填/外部补充，客户端检测到燃料恢复会自动重新点火。
-            if (back.getItemDamage() >= back.getMaxDamage()
-                    && (s.phase == FlightPhase.OFF || s.phase == FlightPhase.JETPACK_ASCENT
-                    || s.phase == FlightPhase.CUSTOM_GLIDE)) {
-                ItemElytraJetpack.tryReloadFuel(back, player);
-                if (back.getItemDamage() < back.getMaxDamage()) {
-                    s.fuelAccum = 0.0D;
-                }
-            }
+            // 耗尽即换罐（包括 CUSTOM_POWERED 动力段；不再强制先滑翔）。
+            tryAutoReloadFuel(player, s, back);
         }
         int after = back.getItemDamage();
         maybeSendFuel(player, s, after);
         if (FlightConfig.DEBUG_LOG && after != before && after % 250 == 0) {
             TGCEAddon.getLogger().info("[Flight] 燃料 {} -> {} phase={} throttle={}",
                     before, after, s.phase, String.format("%.2f", s.throttle));
+        }
+    }
+
+    /** 1.14.5：燃料耗尽时自动消耗背包里的满 FUEL_TANK、返还空罐（三个背包共用）。 */
+    private static void tryAutoReloadFuel(EntityPlayer player, FlightState s, ItemStack back) {
+        if (player == null || player.isCreative() || back == null || back.isEmpty()) {
+            return;
+        }
+        if (back.getItemDamage() >= back.getMaxDamage()) {
+            ItemElytraJetpack.tryReloadFuel(back, player);
+            if (back.getItemDamage() < back.getMaxDamage()) {
+                s.fuelAccum = 0.0D;
+            }
         }
     }
 
