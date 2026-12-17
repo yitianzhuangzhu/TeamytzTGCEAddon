@@ -69,6 +69,7 @@ public final class HudManager {
         register(new com.teamytz.tgceaddon.client.hud.elements.FlightAssistHudElement()); // 1.06.0 飞行辅助 HUD
         register(new com.teamytz.tgceaddon.client.hud.elements.AirRadarHudElement()); // 1.13.0 空对空雷达/火控 HUD
         register(new com.teamytz.tgceaddon.client.hud.elements.HitMarkerElement()); // 1.13.9 弹药命中“击中”
+        register(new com.teamytz.tgceaddon.client.hud.elements.FBBossBarElement()); // 1.14.4 FB Boss 血条
     }
 
     @SubscribeEvent

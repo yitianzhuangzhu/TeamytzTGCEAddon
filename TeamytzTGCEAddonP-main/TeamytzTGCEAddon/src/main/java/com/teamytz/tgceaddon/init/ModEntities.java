@@ -23,6 +23,7 @@ import com.teamytz.tgceaddon.entities.projectiles.AirToAirMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.ModeBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.A2ARadarMissileProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.FBCannonBulletProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectileNuke;
 import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.TurretOverloadLaserBeamProjectile;
@@ -464,5 +465,18 @@ public class ModEntities
             true
         );
         TGCEAddon.getLogger().info("a2a_radar_missile_projectile 实体注册完成");
+
+        // 1.14.4：FB 机炮子弹（中/后 1/3 血量阶段使用）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "fb_cannon_bullet"),
+            FBCannonBulletProjectile.class,
+            "fb_cannon_bullet",
+            3031,
+            TGCEAddon.MODID,
+            128,
+            1,
+            true
+        );
+        TGCEAddon.getLogger().info("fb_cannon_bullet 实体注册完成");
     }
 }

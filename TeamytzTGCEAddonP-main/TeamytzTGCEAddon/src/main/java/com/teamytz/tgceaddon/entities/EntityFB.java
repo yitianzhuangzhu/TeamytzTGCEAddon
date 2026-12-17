@@ -11,6 +11,7 @@ import com.teamytz.tgceaddon.flight.FlightState;
 import com.teamytz.tgceaddon.flight.ai.FBAIPilot;
 import com.teamytz.tgceaddon.entities.projectiles.A2ARadarMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.AirToAirMissileProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.FBCannonBulletProjectile;
 import com.teamytz.tgceaddon.flight.FlightManager;
 import com.teamytz.tgceaddon.radar.PlayerRadarProvider;
 import com.teamytz.tgceaddon.util.AirborneTargetUtil;
@@ -18,6 +19,7 @@ import com.teamytz.tgceaddon.util.PlayerVelocityTracker;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.SoundEvents;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
@@ -26,6 +28,7 @@ import net.minecraft.network.datasync.EntityDataManager;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.SoundCategory;
 import net.minecraft.util.EnumHandSide;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.ItemStack;
@@ -91,6 +94,11 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private static final double RADAR_PREFER_RANGE = 130.0D;
     private static final double MIN_LAUNCH_RANGE = 25.0D;
     private static final double TAIL_TRAIL_DISTANCE = 60.0D;
+    /** 1.14.4：机炮（中/后 1/3 血量阶段使用） */
+    private static final double CANNON_RANGE = 180.0D;
+    private static final double CANNON_CONE_COS = Math.cos(Math.toRadians(12.0D));
+    private static final int CANNON_COOLDOWN_TICKS = 4;
+    private static final float CANNON_DAMAGE = 2.0F;
 
     private EntityLivingBase radarTarget;
     private boolean radarLocked = false;
@@ -99,6 +107,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private int radarLostTicks = 0;
     private int attackCooldown = 0;
     private int flareCooldown = 0;
+    private int cannonCooldown = 0;
 
     public EntityFB(World worldIn) {
         super(worldIn);
@@ -344,6 +353,9 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         if (flareCooldown > 0) {
             flareCooldown--;
         }
+        if (cannonCooldown > 0) {
+            cannonCooldown--;
+        }
         // 玩家火控锁定 FB：直接把锁定者设为目标（无需雷达/视觉范围）
         EntityPlayer locker = findPlayerRadarLocker();
         if (locker != null && radarTarget != locker) {
@@ -445,6 +457,79 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         return radarLocked && radarTarget == target;
     }
 
+    /**
+     * 1.14.4：血量阶段（按当前生命/最大生命）：
+     * 1 = 前 1/3（>2/3 血），2 = 中间 1/3，3 = 后 1/3（≤1/3 血）。
+     */
+    public int getCombatPhase() {
+        float max = this.getMaxHealth();
+        float ratio = max > 0.0F ? this.getHealth() / max : 1.0F;
+        if (ratio > 2.0F / 3.0F) {
+            return 1;
+        }
+        if (ratio > 1.0F / 3.0F) {
+            return 2;
+        }
+        return 3;
+    }
+
+    private Vec3d getTargetVelocity(EntityLivingBase target) {
+        if (target instanceof EntityPlayer) {
+            return PlayerVelocityTracker.getVelocity((EntityPlayer) target);
+        }
+        return new Vec3d(target.motionX, target.motionY, target.motionZ);
+    }
+
+    /**
+     * 1.14.4：中/后 1/3 血阶段尝试用机炮攻击。
+     * 目标在 180 格且机头前方 12° 内时，按目标速度提前量发射 Techguns 子弹（带粗曳光）。
+     */
+    private void tryFireCannon() {
+        if (this.world == null || this.world.isRemote || cannonCooldown > 0
+                || getCombatPhase() < 2 || radarTarget == null || radarTarget.isDead) {
+            return;
+        }
+        Vec3d forward = flightState.forward;
+        if (forward == null || forward.lengthVector() < 1.0E-4D) {
+            return;
+        }
+        forward = forward.normalize();
+        Vec3d targetPos = new Vec3d(radarTarget.posX,
+                radarTarget.posY + radarTarget.height * 0.5D, radarTarget.posZ);
+        Vec3d bossPos = new Vec3d(this.posX, this.posY + 1.5D, this.posZ);
+        Vec3d toTarget = targetPos.subtract(bossPos);
+        double dist = toTarget.lengthVector();
+        if (dist < 4.0D || dist > CANNON_RANGE) {
+            return;
+        }
+        Vec3d dirToTarget = toTarget.scale(1.0D / dist);
+        if (forward.dotProduct(dirToTarget) < CANNON_CONE_COS) {
+            return;
+        }
+        Vec3d targetVel = getTargetVelocity(radarTarget);
+        double bulletSpeed = 8.0D; // Techguns GenericProjectile 速度单位（格/tick）
+        double leadTicks = Math.min(10.0D, dist / bulletSpeed);
+        Vec3d aimPoint = targetPos.add(targetVel.scale(leadTicks));
+        Vec3d aimDir = aimPoint.subtract(bossPos);
+        if (aimDir.lengthVector() < 1.0E-4D) {
+            return;
+        }
+        aimDir = aimDir.normalize();
+        if (forward.dotProduct(aimDir) < CANNON_CONE_COS) {
+            return;
+        }
+        Vec3d muzzle = bossPos.add(forward.scale(3.0D));
+        FBCannonBulletProjectile bullet = new FBCannonBulletProjectile(
+                this.world, this, muzzle.x, muzzle.y, muzzle.z,
+                aimDir.x, aimDir.y, aimDir.z,
+                CANNON_DAMAGE, (float) bulletSpeed, 30, 0.6F, 80, 160, 1.0F, 0.2F,
+                false, EnumBulletFirePos.CENTER);
+        this.world.spawnEntity(bullet);
+        cannonCooldown = CANNON_COOLDOWN_TICKS;
+        this.world.playSound(null, this.posX, this.posY, this.posZ,
+                SoundEvents.ENTITY_ARROW_SHOOT, SoundCategory.HOSTILE, 0.7F, 1.8F);
+    }
+
     /** 过载：目标在自身前半球内才发射；远距离优先雷达弹，中近距红外弹。 */
     private void tryLaunchMissile() {
         if (this.world == null || this.world.isRemote || attackCooldown > 0
@@ -484,41 +569,82 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             }
         }
 
-        Vec3d launchPos = bossPos.add(forward.scale(3.0D));
+        int phase = getCombatPhase();
         Vec3d bossVel = flightState.velocity.scale(1.0D / 20.0D);
-        if (useRadar) {
-            A2ARadarMissileProjectile missile = new A2ARadarMissileProjectile(
-                    this.world, this, radarTarget.getEntityId(), true);
-            missile.setPosition(launchPos.x, launchPos.y, launchPos.z);
-            Vec3d init = bossVel.add(forward.scale(2.0D));
-            if (init.lengthVector() < 0.05D) {
-                init = forward.scale(0.05D);
+        Vec3d[] launchDirs;
+        if (phase >= 3) {
+            // 最后 1/3 血：一次四枚，上下左右各偏 15°
+            Vec3d right = flightState.right;
+            Vec3d up = flightState.up;
+            if (right == null || right.lengthVector() < 1.0E-4D
+                    || up == null || up.lengthVector() < 1.0E-4D) {
+                right = forward.crossProduct(new Vec3d(0.0D, 1.0D, 0.0D));
+                if (right.lengthVector() < 1.0E-4D) {
+                    right = new Vec3d(1.0D, 0.0D, 0.0D);
+                }
+                right = right.normalize();
+                up = right.crossProduct(forward).normalize();
+            } else {
+                right = right.normalize();
+                up = up.normalize();
             }
-            missile.motionX = init.x;
-            missile.motionY = init.y;
-            missile.motionZ = init.z;
-            this.world.spawnEntity(missile);
-            if (TGCEAddon.DEBUG_IR) {
-                TGCEAddon.getLogger().info("[FB] 发射雷达弹 -> {} 距离={} 格 (雷达锁定)",
-                        radarTarget.getName(), String.format("%.1f", dist));
-            }
+            double a = Math.toRadians(15.0D);
+            launchDirs = new Vec3d[] {
+                    FlightMath.rotateAroundAxis(forward, right, a).normalize(),
+                    FlightMath.rotateAroundAxis(forward, right, -a).normalize(),
+                    FlightMath.rotateAroundAxis(forward, up, a).normalize(),
+                    FlightMath.rotateAroundAxis(forward, up, -a).normalize()
+            };
         } else {
-            AirToAirMissileProjectile missile = new AirToAirMissileProjectile(
-                    this.world, this, 60.0F, 1.5F, 300, 0.05F, 2, 4, 50, 0.25F, false,
-                    EnumBulletFirePos.CENTER, 4.0F, 0.01D, radarTarget, false);
-            missile.setPosition(launchPos.x, launchPos.y, launchPos.z);
-            Vec3d init = bossVel;
-            if (init.lengthVector() < 0.05D) {
-                init = forward.scale(0.05D);
+            launchDirs = new Vec3d[] { forward };
+        }
+        double salvoSpeed = Math.max(5.0D, bossVel.lengthVector() + 2.0D);
+        int launched = 0;
+        for (Vec3d launchDir : launchDirs) {
+            Vec3d launchPos = bossPos.add(launchDir.scale(3.0D));
+            if (useRadar) {
+                A2ARadarMissileProjectile missile = new A2ARadarMissileProjectile(
+                        this.world, this, radarTarget.getEntityId(), true);
+                missile.setPosition(launchPos.x, launchPos.y, launchPos.z);
+                Vec3d init;
+                if (phase >= 3) {
+                    init = launchDir.scale(salvoSpeed);
+                } else {
+                    init = bossVel.add(forward.scale(2.0D));
+                    if (init.lengthVector() < 0.05D) {
+                        init = forward.scale(0.05D);
+                    }
+                }
+                missile.motionX = init.x;
+                missile.motionY = init.y;
+                missile.motionZ = init.z;
+                this.world.spawnEntity(missile);
+                launched++;
+            } else {
+                AirToAirMissileProjectile missile = new AirToAirMissileProjectile(
+                        this.world, this, 60.0F, 1.5F, 300, 0.05F, 2, 4, 50, 0.25F, false,
+                        EnumBulletFirePos.CENTER, 4.0F, 0.01D, radarTarget, false);
+                missile.setPosition(launchPos.x, launchPos.y, launchPos.z);
+                Vec3d init;
+                if (phase >= 3) {
+                    init = launchDir.scale(salvoSpeed);
+                } else {
+                    init = bossVel;
+                    if (init.lengthVector() < 0.05D) {
+                        init = forward.scale(0.05D);
+                    }
+                }
+                missile.motionX = init.x;
+                missile.motionY = init.y;
+                missile.motionZ = init.z;
+                this.world.spawnEntity(missile);
+                launched++;
             }
-            missile.motionX = init.x;
-            missile.motionY = init.y;
-            missile.motionZ = init.z;
-            this.world.spawnEntity(missile);
-            if (TGCEAddon.DEBUG_IR) {
-                TGCEAddon.getLogger().info("[FB] 发射红外弹 -> {} 距离={} 格",
-                        radarTarget.getName(), String.format("%.1f", dist));
-            }
+        }
+        if (TGCEAddon.DEBUG_IR) {
+            TGCEAddon.getLogger().info("[FB] 发射{}枚{} -> {} 距离={} 格",
+                    launched, useRadar ? "雷达弹" : "红外弹", radarTarget.getName(),
+                    String.format("%.1f", dist));
         }
         attackCooldown = ATTACK_COOLDOWN_TICKS;
     }
@@ -604,6 +730,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         this.dataManager.set(DATA_VISUAL_BANK, (float) FlightMath.bankDegrees(flightState));
 
         tryLaunchMissile();
+        tryFireCannon();
 
         if (TGCEAddon.DEBUG_IR && this.ticksExisted - lastDebugTick >= 100L) {
             lastDebugTick = this.ticksExisted;

@@ -5,7 +5,6 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.MoverType;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import com.teamytz.tgceaddon.TGCEAddon;
@@ -18,8 +17,8 @@ import com.teamytz.tgceaddon.util.PlayerVelocityTracker;
  *   红外导弹会优先追踪它，从而被"骗走"脱离玩家
  * - 存在 5 秒(100 tick)后消失
  * - 生成时小幅上冲,随后缓慢下落;落地后停驻直到寿命结束
- * - 1.14.3：白烟尾迹（附着 TGCE_FLARE_SMOKE 粒子系统，白色烟雾贴图）+ 白色亮星头。
- *   不再使用岩浆粒子。
+ * - 1.14.4：白烟尾迹（附着 TGCE_FLARE_SMOKE 粒子系统，白色烟雾贴图，数量加密）。
+ *   不再使用岩浆粒子和烟花亮星粒子。
  */
 public class EntityFlare extends Entity {
 
@@ -111,7 +110,7 @@ public class EntityFlare extends Entity {
             this.motionY = 0.0D;
         }
 
-        // 1.14.3：客户端外观 = 白色烟雾拖尾（TGCE_FLARE_SMOKE）+ 白色亮星头
+        // 1.14.4：客户端外观 = 白色烟雾拖尾（TGCE_FLARE_SMOKE，无烟花亮星/岩浆粒子）
         if (this.world.isRemote) {
             if (!this.smokeFxAttached) {
                 this.smokeFxAttached = true;
@@ -120,11 +119,6 @@ public class EntityFlare extends Entity {
                 } catch (Throwable t) {
                     TGCEAddon.getLogger().error("[热诱弹] 白烟粒子附着失败", t);
                 }
-            }
-            // 白色亮星头（对应参考图里烟迹前端的亮点）
-            if (this.ticksExisted % 2 == 0) {
-                this.world.spawnParticle(EnumParticleTypes.FIREWORKS_SPARK,
-                        this.posX, this.posY + 0.08D, this.posZ, 0.0D, 0.0D, 0.0D);
             }
         }
     }

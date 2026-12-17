@@ -467,3 +467,21 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
 - **热诱弹特效重做**：去掉原版岩浆粒子/普通灰烟；新增 `TGCE_FLARE_SMOKE`（`particles/flare_smoke.txt` +
   `textures/fx/flare_smoke.png`，3x3 白色烟雾帧），客户端用 `TracerHelper.attach` 一次性附着到热诱弹实体，
   形成白色烟迹；每 2 tick 生成一颗 FIREWORKS_SPARK 作为烟迹前端白色亮星。
+
+
+### 11.13 1.14.4 FB Boss 血条 + 三阶段行为 + 机炮 + 四联导弹
+- **Boss 血条**：新增 HUD `FBBossBarElement`（顶部中央，最近一只 FB 的名称与血条）；
+  血量 >2/3 绿、1/3~2/3 黄、≤1/3 红。
+- **行为阶段**（`EntityFB.getCombatPhase()`，MAX_HEALTH=300）：
+  - **phase 1（>200）**：保持现有空战 AI（雷达 120°/500 + 视觉 120 格内发现玩家 → 指向攻击；无目标则盘旋）；
+  - **phase 2（100<health≤200）**：进入近距离格斗，始终朝玩家前置点纯追踪；启用机炮；
+  - **phase 3（≤100）**：同样近距离格斗 + 机炮；导弹改为**一次四枚**，方向相对机头分别偏上/下/左/右 15°。
+- **机炮**：新增 `FBCannonBulletProjectile`（继承 Techguns `AdvancedBulletProjectile`，实体 ID 3031，
+  渲染 `RenderAdvancedBulletProjectile`，客户端挂粗曳光）；phase2/3 在 180 格、机头前方 12° 内按 4 tick 间隔
+  发射（带目标速度提前量，伤害 2.0/发）。
+- **四联导弹**：phase3 每次发射 4 枚（雷达弹或红外弹按原选择逻辑），初始方向 = 机头旋转上/下/左/右 ±15°；
+  cooldown 仍 80 tick。
+- **全局逻辑**：得知玩家存在（雷达/视觉/玩家雷达锁定）后持续纯追踪攻击；目标丢失 80 tick 后清空目标，
+  FBAIPilot 回到 PATROL 高空盘旋（锚点不变）。
+- **热诱弹粒子微调**：移除 FIREWORKS_SPARK 烟花亮星；TGCE_FLARE_SMOKE 白烟数量 ParticleCount 1→3~4，
+  尺寸 0.45~0.75，继续使用 3x3 白色烟雾贴图与强制渲染/跟踪 512。
