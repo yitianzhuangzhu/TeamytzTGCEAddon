@@ -123,6 +123,9 @@ public class ClientFlightHandler {
             return;
         }
         FlightState state = FlightManager.getOrCreateClientState(player);
+        // 1.13.6：第三人称下视角越顶必须在相机渲染前归一化（不再只限 CUSTOM 阶段）；
+        // 否则原版第三人称相机 cos(pitch) 变负，会把相机放到玩家前方，玩家和前方导弹被裁剪掉。
+        normalizeThirdPersonLook(player, state);
         if (event.phase == TickEvent.Phase.END) {
             tickEnd(player, state);
             return;
@@ -170,20 +173,8 @@ public class ClientFlightHandler {
     }
 
     private void tickEnd(EntityPlayer player, FlightState state) {
-        // 1.10.2：第一人称允许 pitch 越过 ±90；切到第三人称后原版相机公式只接受 [-90,90]。
-        // 若此时视角还在越过天顶的状态，立即归一化成等价方向（保持视线不变），避免
-        // 第三人称相机跑到玩家前方导致玩家/前方导弹被剔除而不渲染。
-        Minecraft mcForView = Minecraft.getMinecraft();
-        if (state.phase.isCustomFlight() && mcForView.gameSettings.thirdPersonView != 0
-                && (player.rotationPitch < -90.0F || player.rotationPitch > 90.0F)) {
-            FlightManager.normalizeLookToVanilla(player);
-            float[] f = normalizeYawPitch(state.frozenYaw, state.frozenPitch);
-            state.frozenYaw = f[0];
-            state.frozenPitch = f[1];
-            float[] r = normalizeYawPitch(state.returnStartYaw, state.returnStartPitch);
-            state.returnStartYaw = r[0];
-            state.returnStartPitch = r[1];
-        }
+        // 1.10.2 / 1.13.6：第一人称允许 pitch 越过 ±90；第三人称下归一化成原版等价视角。
+        normalizeThirdPersonLook(player, state);
         // 1.06.2：自定义物理在 PlayerTickEvent.START 移动了玩家，随后 Entity.onEntityUpdate 会把
         // prevPos 设成移动后的 pos，导致相机/实体渲染没有 tick 间位置插值 → 画面抖动。
         // 这里恢复为本 tick 移动前的位置，渲染即可用 prevPos→pos + partialTicks 平滑插值。
@@ -454,6 +445,30 @@ public class ClientFlightHandler {
 
     private static boolean isDown(KeyBinding key) {
         return key != null && key.isKeyDown();
+    }
+
+    /**
+     * 1.13.6：只要处于第三人称且 rotationPitch 超出 [-90,90]，就把玩家视角（及其 freeLook
+     * 的 frozen/returnStart 角度）归一化成等价方向。不再限定必须处于 CUSTOM 阶段 ——
+     * 从第一人称越顶状态退出飞行后切第三人称也必须立即修正。
+     */
+    private static void normalizeThirdPersonLook(EntityPlayer player, FlightState state) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc == null || mc.gameSettings == null || mc.gameSettings.thirdPersonView == 0) {
+            return;
+        }
+        if (player == null || (player.rotationPitch >= -90.0F && player.rotationPitch <= 90.0F)) {
+            return;
+        }
+        FlightManager.normalizeLookToVanilla(player);
+        if (state != null) {
+            float[] f = normalizeYawPitch(state.frozenYaw, state.frozenPitch);
+            state.frozenYaw = f[0];
+            state.frozenPitch = f[1];
+            float[] r = normalizeYawPitch(state.returnStartYaw, state.returnStartPitch);
+            state.returnStartYaw = r[0];
+            state.returnStartPitch = r[1];
+        }
     }
 
     /** 把可能越过 ±90 的 yaw/pitch 归一化成原版等价表示（保持视线方向不变）。 */
