@@ -126,6 +126,14 @@ public final class FlightController {
         Vec3d aVec = gravityVec.add(upPerp.scale(aVert)).add(rightDir.scale(aSide));
         double aMag = aVec.lengthVector();
         aMag = FlightMath.clamp(aMag, 0.0D, 30.0D * FlightConfig.G0);
+        // 1.13.2：AI 的过载上限（FB 12G）。玩家 in.gLimit=0，行为完全不变。
+        if (in.gLimit > 0.0D) {
+            double maxAccel = in.gLimit * FlightConfig.G0;
+            if (aMag > maxAccel && aMag > 1.0E-6D) {
+                aVec = aVec.scale(maxAccel / aMag);
+                aMag = maxAccel;
+            }
+        }
 
         // 升力目标方向 + 升力符号：
         //  - 正常模式：需要向下加速（aVec 在 upPerp 上为负）→ 反转升力方向，用负 G 推杆（不滚 180°）；

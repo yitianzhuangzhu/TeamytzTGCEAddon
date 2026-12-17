@@ -3,6 +3,7 @@ package com.teamytz.tgceaddon.init;
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.entities.EntityBMPTTurret;
 import com.teamytz.tgceaddon.entities.EntityFlare;
+import com.teamytz.tgceaddon.entities.EntityFB;
 import com.teamytz.tgceaddon.entities.EntityLaserTurret;
 import com.teamytz.tgceaddon.entities.EntityLaserTurretMark1;
 import com.teamytz.tgceaddon.entities.EntityLightningTurret;
@@ -436,5 +437,18 @@ public class ModEntities
         );
 
         TGCEAddon.getLogger().info("m1_bullet 实体注册完成");
-}
+
+        // 1.13.2：FB 战斗机 Boss（Phase A 靶机/飞行 AI 验证；docs/14）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "fb"),
+            EntityFB.class,
+            "fb",
+            3029,
+            TGCEAddon.MODID,
+            256,  // tracking range
+            1,    // update frequency
+            true  // sends velocity updates
+        );
+        TGCEAddon.getLogger().info("fb 实体注册完成");
+    }
 }

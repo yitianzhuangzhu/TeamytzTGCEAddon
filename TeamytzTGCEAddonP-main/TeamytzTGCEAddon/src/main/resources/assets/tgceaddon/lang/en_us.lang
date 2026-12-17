@@ -1,4 +1,4 @@
-﻿item.tgceaddon.test_pistol.name=Test Pistol
+item.tgceaddon.test_pistol.name=Test Pistol
 item.tgceaddon.chainsword.name=Chainsword
 item.tgceaddon.bolter.name=Bolter
 item.tgceaddon.pure_mandate.name=Pure Mandate
@@ -183,3 +183,4 @@ item.tgceaddon.radar_upgrade.tip=Head Display upgrade (any bauble slot): 300-blo
 item.tgceaddon.fire_control_upgrade.name=Fire Control Upgrade
 item.tgceaddon.fire_control_upgrade.tip=Head Display upgrade (any bauble slot): target lock and lead reticle
 key.tgceaddon.fire_control_lock=Fire Control: Lock / cycle target
+entity.tgceaddon.fb.name=FB

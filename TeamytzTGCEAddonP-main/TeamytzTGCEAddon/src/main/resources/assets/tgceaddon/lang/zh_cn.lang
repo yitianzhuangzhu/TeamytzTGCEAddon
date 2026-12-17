@@ -1,4 +1,4 @@
-﻿item.tgceaddon.test_pistol.name=测试手枪
+item.tgceaddon.test_pistol.name=测试手枪
 item.tgceaddon.chainsword.name=链锯剑
 item.tgceaddon.bolter.name=爆弹枪
 item.tgceaddon.pure_mandate.name=纯洁印记
@@ -183,3 +183,4 @@ item.tgceaddon.radar_upgrade.tip=头显模块升级（任意饰品栏）：300 �
 item.tgceaddon.fire_control_upgrade.name=火控升级
 item.tgceaddon.fire_control_upgrade.tip=头显模块升级（任意饰品栏）：目标锁定与提前量准星
 key.tgceaddon.fire_control_lock=火控：锁定/切换目标
+entity.tgceaddon.fb.name=FB 战斗机

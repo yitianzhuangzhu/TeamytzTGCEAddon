@@ -311,3 +311,52 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   实现完整速度矢量继承（玩家用 `PlayerVelocityTracker`，其它实体用 motion），FB 接入时直接调用；
   具体触发距离、双发数量、冷却、是否仅对锁定它的红外弹生效待完整方案确定。
 - 玩家 1.13.0 已实装独立的雷达/火控升级与 39 规避记录；详见 `docs/15` §9。
+
+
+---
+
+## 11 1.13.2 Phase A 实装记录（当前已落地）
+
+> 本次只做 Phase A：模型接入 + 服务端飞行 AI 靶机；**仍未做武器、雷达锁定、自动热诱弹、对地攻击**。
+
+### 11.1 模型/资源
+- 源文件保留在 `models/entity/boss/fb1/`（未提交原始 bbmodel）；转换产物：
+  - `assets/tgceaddon/geo/fb1.geo.json`（56 骨骼 / 432 立方体；`mainbody` 为根；`wl`/`wr`/`fx`/`group*` 等骨骼名保留）
+  - `assets/tgceaddon/animations/fb1.animation.json`
+  - `assets/tgceaddon/textures/entity/fb1/texturefinalboss.png`
+- 转换时已把 **0.75 渲染缩放** 烘进 geo 坐标（GeckoLib 3.0.31 的 `GeoEntityRenderer` 没有可用 preRenderCallback），并把模型底面贴到实体脚底、前后居中；`visible_bounds_*` 同步。
+- `client/models/FB1Model.java`：`AnimatedGeoModel<EntityFB>`；Phase A 不注册动画控制器，在 `setLivingAnimations` 里：
+  - `wl`/`wr` 按速度 45~65 m/s 在机翼前掠 52.5° / 后掠 -22.5° 间插值；
+  - `group`/`group2`/`group3`/`group4` 按油门 + 2 tick 相位闪烁（尾焰）。
+  - `fb1.animation.json` 的 `animation.fx_flame` / `wing_*` 仍随模型加载，后续可改用 GeckoLib 控制器播放。
+- `client/render/entity/FB1Renderer.java`：
+  - `GeoEntityRenderer<EntityFB>`，shadowSize 1.5；
+  - 重写 `applyRotations`：在父类 yaw 之后叠加 `-rotationPitch` 与 `-bank`（GeoEntityRenderer 默认不会把实体俯仰/滚转应用到模型，否则飞机永远平飞）。
+- 实体注册：`ModEntities` 注册 `tgceaddon:fb`，实体 ID **3029**，tracking 256 / update 1 / 速度同步 true；客户端 `ClientProxy` 注册 FB1Renderer；语言 `entity.tgceaddon.fb.name`。
+- 实体尺寸：`setSize(9.0F, 3.2F)`；血量 300（靶机）。
+
+### 11.2 飞行 AI / 实体（`EntityFB` + `flight/ai/FBAIPilot`）
+- `EntityFB extends EntityLivingBase implements IAnimatable`：
+  - 服务端权威；`onLivingUpdate` 里跑 `FBAIPilot.tick` → `FlightController.update` → `FlightPhysics.step(dt=0.05, substeps=4)`；
+  - 覆写 `travel` 为空（禁用原版走路/重力/摩擦），位置由物理结果 `setPosition` 写回；
+  - `rotationYaw/rotationPitch` 由 `FlightMath.yawPitchRoll(flightState)` 写回；motion = 速度/20；
+  - 地形保护：`world.getTopSolidOrLiquidBlock + 6` 作为最低高度；低空由 AI 强制抬头；
+  - 挂机/存档：NBT 保存 `FlightState` 速度/机体基/油门 + pilot 锚点/目标高度/盘旋角；
+  - 数据同步：`DATA_VISUAL_SPEED`、`DATA_VISUAL_THROTTLE`、`DATA_VISUAL_BANK` 供客户端模型/渲染器；
+  - 无重力、无 AI 攻击、可被 `attackEntityFrom` 伤害（靶机）。
+- `flight/ai/FBAIPilot`（Phase A 只有 `Mode.PATROL`）：
+  - 以出生位置为锚点，盘旋半径 140；目标高度 = `clamp(出生高度 + 120, 120, 220)`；
+  - 径向+高度保持：切向 + 径向修正 `clamp((140-r)/140*2.5, ±0.9)` + 高度修正 `clamp((targetAlt-y)/80, ±0.8)`（`orbitDir=+1`）；
+  - 油门 70%（低于目标高度 40 格时 85%；低于 75 格时 100%）；起飞初速 60 m/s；
+  - `FlightInput.gLimit = 12.0`（`FlightInput` 新增 gLimit；`FlightController` 对自动法向加速度需求按 `gLimit*G0` 夹取；玩家默认 0，行为不变）。
+- 飞行参数：`FlightProfile.PLAYER_FB1`（docs §5 初值：mass180/wingArea3.2/clMax2.2/thrust8000/V_MAX95/V_MIN30）。
+- 单机 headless 纯物理验证（FBAIPilot 同款径向+高度控制律）：
+  - 从 y=64/100/180/240 出生，3000 tick 后高度分别约 172.6/208.6/208.6/208.6（目标 184/220/220/220）；
+  - 盘旋实际半径约 183 格（目标 140，控制器存在稳态外偏）；速度约 61~83 m/s；maxG 约 9.1（12G 限制未触发）。
+  - 以上为纯物理仿真，**未在客户端实机确认模型朝向/大小/动画**；实机如模型前后/朝向不对，优先检查 FB1Renderer 的 `applyRotations` 与 geo 朝向。
+
+### 11.3 生成与验证
+- `/summon tgceaddon:fb`（建议在空中/summon 后自动起飞）；刚生成时会在当前位置以 60 m/s 前进并爬向盘旋高度。
+- 日志（`TGCEAddon.DEBUG_IR` 开启时每 100 tick 一条）：
+  `[FB] state=PATROL speed=... m/s throttle=... alt=... targetAlt=... G=... pos=(...)`
+- 待实机验证：模型是否正常渲染/朝向、机翼后掠与尾焰、盘旋是否稳定、能不能被枪/导弹伤害、是否进入其他系统（雷达/罗兰）的空中目标判定。

@@ -154,4 +154,30 @@ public final class FlightProfile {
     public static final FlightProfile PLAYER_JETPACK_T3 =
             makePlayerJetpack("player_jetpack", 80.0D, 20.0D);
     public static final FlightProfile PLAYER_JETPACK = PLAYER_JETPACK_T3;
+
+    /**
+     * FB 战斗机 Boss 初始飞行参数（docs/14 §5；用户要求参数暂不改，后续完整方案再调）。
+     * mass 180 / wingArea 3.2 / clMax 2.2 / thrust 8000 / V_MAX 95 / V_MIN 30；
+     * 约 70 m/s 可拉出 12G，实际过载由 AI FlightInput.gLimit=12 限制。
+     */
+    public static final FlightProfile PLAYER_FB1 = new FlightProfile(
+            "fb_fighter",
+            180.0D,   // mass kg
+            3.2D,     // wingArea m²
+            4.2D,     // span
+            0.8D,     // chord
+            8000.0D,  // thrustMax N
+            1.225D,   // rho
+            0.08D, 4.5D, 2.2D,        // cl0, clAlpha, clMax
+            0.05D, 0.045D, 3.0D,      // cd0, kInduced, cyBeta
+            25.0D, 35.0D, 45.0D,      // inertia roll/pitch/yaw
+            0.06D, -1.2D,             // clDeltaA, clP
+            0.0D, -1.2D, 0.5D, -20.0D,// cm0, cmAlpha, cmDeltaE, cmQ
+            0.8D, 0.08D, -4.0D,       // cnBeta, cnDeltaR, cnR
+            1.5D, 3.0D, 0.2D,         // kPath, kRoll, kRollDamp
+            1.2D, 0.2D,               // kAlpha, kPitchRateDamp
+            0.2D, 0.8D,               // kBeta, kYawRateDamp
+            300.0D, 0.10D,            // max roll rate deg/s, actuator full time s
+            95.0D, 30.0D              // vMaxTarget, vMinSpeed
+    );
 }

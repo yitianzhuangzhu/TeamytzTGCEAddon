@@ -294,6 +294,10 @@ public class ClientProxy extends CommonProxy
         RenderingRegistry.registerEntityRenderingHandler(
                 com.teamytz.tgceaddon.entities.partner.EntityDreadnoughtPartner.class,
                 com.teamytz.tgceaddon.client.render.entity.DreadnoughtRenderer::new);
+        // 1.13.2：FB 战斗机 Boss（GeckoLib 模型，Phase A 靶机）
+        RenderingRegistry.registerEntityRenderingHandler(
+                com.teamytz.tgceaddon.entities.EntityFB.class,
+                com.teamytz.tgceaddon.client.render.entity.FB1Renderer::new);
 
         TGCEAddon.getLogger().info("实体渲染器注册完成");
     }

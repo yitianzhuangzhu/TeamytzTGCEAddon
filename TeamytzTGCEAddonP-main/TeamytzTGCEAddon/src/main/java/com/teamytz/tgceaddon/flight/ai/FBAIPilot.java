@@ -1,0 +1,167 @@
+package com.teamytz.tgceaddon.flight.ai;
+
+import com.teamytz.tgceaddon.entities.EntityFB;
+import com.teamytz.tgceaddon.flight.FlightInput;
+import com.teamytz.tgceaddon.flight.FlightMath;
+import com.teamytz.tgceaddon.flight.FlightPhase;
+import com.teamytz.tgceaddon.flight.FlightProfile;
+import com.teamytz.tgceaddon.flight.FlightState;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.math.Vec3d;
+
+/**
+ * FB 战斗机 AI 飞行员（Phase A：只实现 PATROL 高空盘旋靶机）。
+ *
+ * <p>Phase A 只产出飞行指令（aimDir/throttle/gLimit），把飞行交给现有 FBW
+ * {@code FlightController} + {@code FlightPhysics}；武器/雷达/狗斗状态机在后续 Phase 接入。
+ * 这类不依赖客户端，由服务端 EntityFB 每 tick 调用。</p>
+ */
+public final class FBAIPilot {
+
+    /** 盘旋半径（格） */
+    public static final double ORBIT_RADIUS = 140.0D;
+    /** 径向修正增益/上限：r 偏离 ORBIT_RADIUS 时把机头往圆内/圆外带 */
+    private static final double RADIAL_GAIN = 2.5D;
+    private static final double MAX_RADIAL_CORR = 0.9D;
+    private static final double ALTITUDE_GAIN = 1.0D / 80.0D;
+    private static final double MAX_VERTICAL_CMD = 0.8D;
+    /** 盘旋目标高度相对出生点的抬升（格）及安全范围 */
+    private static final double ORBIT_ALTITUDE_RAISE = 120.0D;
+    private static final double MIN_ALTITUDE = 120.0D;
+    private static final double MAX_ALTITUDE = 220.0D;
+    private static final double PATROL_THROTTLE = 0.70D;
+    /** FB 过载上限：12G（用户需求） */
+    public static final double G_LIMIT = 12.0D;
+
+    public enum Mode {
+        PATROL
+    }
+
+    private Mode mode = Mode.PATROL;
+    private boolean initialized = false;
+    private double anchorX;
+    private double anchorY;
+    private double anchorZ;
+    private double targetAltitude = 160.0D;
+    private double orbitAngle = 0.0D;
+    private double orbitDir = 1.0D;
+
+    public boolean isInitialized() {
+        return initialized;
+    }
+
+    public Mode getMode() {
+        return mode;
+    }
+
+    public double getAnchorX() {
+        return anchorX;
+    }
+
+    public double getAnchorY() {
+        return anchorY;
+    }
+
+    public double getAnchorZ() {
+        return anchorZ;
+    }
+
+    public double getTargetAltitude() {
+        return targetAltitude;
+    }
+
+    /** 首次服务端 tick 以当前位置建立盘旋锚点与目标高度。 */
+    public void init(double x, double y, double z) {
+        this.anchorX = x;
+        this.anchorY = y;
+        this.anchorZ = z;
+        this.targetAltitude = FlightMath.clamp(y + ORBIT_ALTITUDE_RAISE, MIN_ALTITUDE, MAX_ALTITUDE);
+        this.orbitAngle = 0.0D;
+        this.orbitDir = 1.0D;
+        this.initialized = true;
+    }
+
+    /**
+     * 每 tick 生成飞行指令；只修改 state.throttle/aimDir/phase 与 input 的瞄准/过载字段，
+     * 不直接调用 FlightController/FlightPhysics（由 Host 统一执行）。
+     */
+    public void tick(EntityFB fb, FlightState state, FlightInput input, FlightProfile profile, double dt) {
+        if (!initialized) {
+            init(fb.posX, fb.posY, fb.posZ);
+        }
+        // 1.13.2：径向+高度保持的盘旋律（比追航点收敛更快，不会绕到很大的圈）。
+        // 径向偏差 → 朝圆内/圆外修正；高度偏差 → 抬头/低头修正；切向始终绕圈。
+        double dx = fb.posX - anchorX;
+        double dz = fb.posZ - anchorZ;
+        double r = Math.sqrt(dx * dx + dz * dz);
+        if (r > 1.0D) {
+            orbitAngle = Math.atan2(dz, dx);
+        } else {
+            // 靠近圆心：用当前机头水平方向充当径向，避免 atan2(0,0) 跳变
+            orbitAngle = Math.atan2(state.forward.z, state.forward.x);
+        }
+        Vec3d radial = new Vec3d(Math.cos(orbitAngle), 0.0D, Math.sin(orbitAngle));
+        // 逆时针（x→z 角增大）切向；orbitDir 为 ±1
+        Vec3d tangent = new Vec3d(-radial.z * orbitDir, 0.0D, radial.x * orbitDir);
+        double radialCorr = FlightMath.clamp(
+                (ORBIT_RADIUS - r) / ORBIT_RADIUS * RADIAL_GAIN, -MAX_RADIAL_CORR, MAX_RADIAL_CORR);
+        double vertical = FlightMath.clamp(
+                (targetAltitude - fb.posY) * ALTITUDE_GAIN, -MAX_VERTICAL_CMD, MAX_VERTICAL_CMD);
+        Vec3d aim = new Vec3d(
+                tangent.x + radial.x * radialCorr,
+                vertical,
+                tangent.z + radial.z * radialCorr);
+        if (aim.lengthVector() < 1.0E-4D) {
+            aim = state.forward;
+        }
+        aim = aim.normalize();
+        // 低空保护：出生在低处时先强制抬升，别让靶机直接钻进地形
+        if (fb.posY < 75.0D) {
+            aim = aim.addVector(0.0D, 1.0D, 0.0D).normalize();
+        }
+
+        input.manualPitch = 0.0D;
+        input.manualRoll = 0.0D;
+        input.throttleUp = false;
+        input.throttleDown = false;
+        input.gLimit = G_LIMIT;
+        state.aimDir = aim;
+        state.phase = FlightPhase.CUSTOM_POWERED;
+
+        double throttle = PATROL_THROTTLE;
+        if (fb.posY < targetAltitude - 40.0D) {
+            throttle = 0.85D;
+        }
+        if (fb.posY < 75.0D) {
+            throttle = 1.0D;
+        }
+        state.throttle = FlightMath.clamp(throttle, 0.0D, 1.0D);
+    }
+
+    public void writeToNBT(NBTTagCompound compound) {
+        compound.setBoolean("FBAnchorInit", initialized);
+        compound.setDouble("FBAnchorX", anchorX);
+        compound.setDouble("FBAnchorY", anchorY);
+        compound.setDouble("FBAnchorZ", anchorZ);
+        compound.setDouble("FBTargetAltitude", targetAltitude);
+        compound.setDouble("FBOrbitAngle", orbitAngle);
+        compound.setDouble("FBOrbitDir", orbitDir);
+        compound.setInteger("FBAIMode", mode.ordinal());
+    }
+
+    public void readFromNBT(NBTTagCompound compound) {
+        if (!compound.hasKey("FBAnchorInit")) {
+            return;
+        }
+        initialized = compound.getBoolean("FBAnchorInit");
+        anchorX = compound.getDouble("FBAnchorX");
+        anchorY = compound.getDouble("FBAnchorY");
+        anchorZ = compound.getDouble("FBAnchorZ");
+        targetAltitude = compound.getDouble("FBTargetAltitude");
+        orbitAngle = compound.getDouble("FBOrbitAngle");
+        orbitDir = compound.getDouble("FBOrbitDir");
+        int ord = compound.getInteger("FBAIMode");
+        Mode[] modes = Mode.values();
+        mode = ord >= 0 && ord < modes.length ? modes[ord] : Mode.PATROL;
+    }
+}
