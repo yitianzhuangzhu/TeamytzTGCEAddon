@@ -149,6 +149,16 @@ public class RadarWarningProvider {
             boolean incoming = false;
             boolean trackingFlag = false;
 
+            // ===== 1.14.0：FB 战斗机机载雷达（120° / 500 格）=====
+            if (e instanceof com.teamytz.tgceaddon.entities.EntityFB) {
+                com.teamytz.tgceaddon.entities.EntityFB fb =
+                        (com.teamytz.tgceaddon.entities.EntityFB) e;
+                if (fb.canRadarSee(player)) {
+                    type = RadarWarningMessage.TYPE_RADAR;
+                    trackingFlag = fb.isRadarLockedOn(player);
+                }
+            }
+
             // ===== 0.55.0：带**波束扫描雷达**的炮塔（罗兰）→ 直接读它的雷达照射/航迹 =====
             if (e instanceof EntityRolandTurret) {
                 EntityRolandTurret roland = (EntityRolandTurret) e;
@@ -196,7 +206,8 @@ public class RadarWarningProvider {
             //   红外热追踪导弹（IRMissileProjectile 等）→ 不触发（以后由红外感应模块负责）
             if (type < 0) {
                 String cls = e.getClass().getSimpleName();
-                boolean radarGuided = cls.startsWith("RolandMissile");
+                boolean radarGuided = e instanceof com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile
+                        || cls.startsWith("RolandMissile");
                 boolean irGuided = cls.startsWith("IRMissile") || cls.contains("HeatSeek");
                 if (radarGuided && !irGuided) {
                     // 1.13.0：39/脱锁后失导的雷达弹不再持续报 MSL
@@ -224,7 +235,10 @@ public class RadarWarningProvider {
             // 这里按"基座坐标 + 类型"归并，避免一圈信号其实来自同一部雷达。
             String key;
             int sourceId;
-            if (e instanceof ITurretEntity) {
+            if (e instanceof com.teamytz.tgceaddon.entities.EntityFB) {
+                key = "F:" + e.getEntityId();
+                sourceId = e.getEntityId();
+            } else if (e instanceof ITurretEntity) {
                 com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster master =                        ((ITurretEntity) e).getMasterTile();
                 key = "T:" + (master != null ? master.getPos().toString() : ("E" + e.getEntityId()));
                 // 炮塔信号源用基座坐标哈希，保证同一部雷达跨扫描 ID 稳定

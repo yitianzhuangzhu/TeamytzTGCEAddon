@@ -6,6 +6,9 @@ import com.teamytz.tgceaddon.flight.FlightMath;
 import com.teamytz.tgceaddon.flight.FlightPhase;
 import com.teamytz.tgceaddon.flight.FlightProfile;
 import com.teamytz.tgceaddon.flight.FlightState;
+import com.teamytz.tgceaddon.util.PlayerVelocityTracker;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.math.Vec3d;
 
@@ -34,7 +37,8 @@ public final class FBAIPilot {
     public static final double G_LIMIT = 12.0D;
 
     public enum Mode {
-        PATROL
+        PATROL,
+        COMBAT
     }
 
     private Mode mode = Mode.PATROL;
@@ -45,6 +49,8 @@ public final class FBAIPilot {
     private double targetAltitude = 160.0D;
     private double orbitAngle = 0.0D;
     private double orbitDir = 1.0D;
+    /** 过近/过冲后暂时脱离的 tick 数 */
+    private int extendTicks = 0;
 
     public boolean isInitialized() {
         return initialized;
@@ -85,10 +91,18 @@ public final class FBAIPilot {
      * 每 tick 生成飞行指令；只修改 state.throttle/aimDir/phase 与 input 的瞄准/过载字段，
      * 不直接调用 FlightController/FlightPhysics（由 Host 统一执行）。
      */
-    public void tick(EntityFB fb, FlightState state, FlightInput input, FlightProfile profile, double dt) {
+    public void tick(EntityFB fb, FlightState state, FlightInput input, FlightProfile profile, double dt,
+                     EntityLivingBase target, boolean radarLocked) {
         if (!initialized) {
             init(fb.posX, fb.posY, fb.posZ);
         }
+        if (target != null && !target.isDead) {
+            mode = Mode.COMBAT;
+            tickCombat(fb, state, input, profile, target, radarLocked, dt);
+            return;
+        }
+        mode = Mode.PATROL;
+        extendTicks = 0;
         // 1.13.2：径向+高度保持的盘旋律（比追航点收敛更快，不会绕到很大的圈）。
         // 径向偏差 → 朝圆内/圆外修正；高度偏差 → 抬头/低头修正；切向始终绕圈。
         double dx = fb.posX - anchorX;
@@ -138,6 +152,83 @@ public final class FBAIPilot {
         state.throttle = FlightMath.clamp(throttle, 0.0D, 1.0D);
     }
 
+    /**
+     * 1.14.0：空战尾追飞行。
+     * - 不在目标后半球时，瞄准目标后方 trailPoint（尝试切入尾追位置）；
+     * - 已在后半球时，瞄准目标前置点，让目标保持在机头前方以进入 45° 发射锥；
+     * - 过近时先直线脱离（extendTicks）。
+     */
+    private void tickCombat(EntityFB fb, FlightState state, FlightInput input, FlightProfile profile,
+                            EntityLivingBase target, boolean radarLocked, double dt) {
+        Vec3d bossPos = new Vec3d(fb.posX, fb.posY, fb.posZ);
+        Vec3d targetPos = new Vec3d(target.posX, target.posY + target.height * 0.5D, target.posZ);
+        Vec3d targetVel;
+        if (target instanceof EntityPlayer) {
+            targetVel = PlayerVelocityTracker.getVelocity((EntityPlayer) target);
+        } else {
+            targetVel = new Vec3d(target.motionX, target.motionY, target.motionZ);
+        }
+        Vec3d toTarget = targetPos.subtract(bossPos);
+        double dist = toTarget.lengthVector();
+        Vec3d targetDir;
+        if (targetVel.lengthVector() > 0.2D) {
+            targetDir = targetVel.normalize();
+        } else {
+            targetDir = target.getLookVec();
+            if (targetDir.lengthVector() < 1.0E-4D) {
+                targetDir = new Vec3d(0.0D, 0.0D, 1.0D);
+            }
+            targetDir = targetDir.normalize();
+        }
+        Vec3d fromTargetToBoss = bossPos.subtract(targetPos);
+        boolean behindTarget = fromTargetToBoss.lengthVector() > 1.0E-4D
+                && targetDir.dotProduct(fromTargetToBoss.normalize()) < -0.20D;
+
+        Vec3d aim;
+        double throttle;
+        if (extendTicks > 0) {
+            // 过近/过冲：保持当前方向脱离，避免与目标撞在一起
+            extendTicks--;
+            aim = state.forward;
+            throttle = 1.0D;
+        } else if (dist < 35.0D) {
+            extendTicks = 40;
+            aim = state.forward;
+            throttle = 1.0D;
+        } else if (!behindTarget) {
+            // 目标后方的尾追点：targetPos - targetDir * 60
+            Vec3d trailPoint = targetPos.subtract(targetDir.scale(60.0D));
+            aim = trailPoint.subtract(bossPos);
+            throttle = 0.85D;
+        } else {
+            // 已在目标后半球：朝前置点/目标引导，让目标进入前方发射锥
+            double speed = Math.max(20.0D, state.velocity.lengthVector());
+            double leadTicks = FlightMath.clamp(dist / speed * 20.0D, 0.0D, 20.0D);
+            Vec3d leadPoint = targetPos.add(targetVel.scale(leadTicks));
+            aim = leadPoint.subtract(bossPos);
+            throttle = 0.85D;
+        }
+        if (aim.lengthVector() < 1.0E-4D) {
+            aim = state.forward;
+        }
+        aim = aim.normalize();
+        if (fb.posY < 90.0D) {
+            aim = aim.addVector(0.0D, 0.8D, 0.0D).normalize();
+        }
+        if (fb.posY < 75.0D) {
+            throttle = 1.0D;
+        }
+
+        input.manualPitch = 0.0D;
+        input.manualRoll = 0.0D;
+        input.throttleUp = false;
+        input.throttleDown = false;
+        input.gLimit = G_LIMIT;
+        state.aimDir = aim;
+        state.phase = FlightPhase.CUSTOM_POWERED;
+        state.throttle = FlightMath.clamp(throttle, 0.0D, 1.0D);
+    }
+
     public void writeToNBT(NBTTagCompound compound) {
         compound.setBoolean("FBAnchorInit", initialized);
         compound.setDouble("FBAnchorX", anchorX);
@@ -147,6 +238,7 @@ public final class FBAIPilot {
         compound.setDouble("FBOrbitAngle", orbitAngle);
         compound.setDouble("FBOrbitDir", orbitDir);
         compound.setInteger("FBAIMode", mode.ordinal());
+        compound.setInteger("FBExtendTicks", extendTicks);
     }
 
     public void readFromNBT(NBTTagCompound compound) {
@@ -163,5 +255,6 @@ public final class FBAIPilot {
         int ord = compound.getInteger("FBAIMode");
         Mode[] modes = Mode.values();
         mode = ord >= 0 && ord < modes.length ? modes[ord] : Mode.PATROL;
+        extendTicks = compound.getInteger("FBExtendTicks");
     }
 }

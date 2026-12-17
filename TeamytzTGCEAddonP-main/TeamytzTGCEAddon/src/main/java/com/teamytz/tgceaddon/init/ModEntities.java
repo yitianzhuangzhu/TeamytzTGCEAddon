@@ -22,6 +22,7 @@ import com.teamytz.tgceaddon.entities.projectiles.IRMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.AirToAirMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.ModeBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.A2ARadarMissileProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.RolandMissileProjectileNuke;
 import com.teamytz.tgceaddon.entities.projectiles.TurretLaserBeamProjectile;
 import com.teamytz.tgceaddon.entities.projectiles.TurretOverloadLaserBeamProjectile;
@@ -450,5 +451,18 @@ public class ModEntities
             true  // sends velocity updates
         );
         TGCEAddon.getLogger().info("fb 实体注册完成");
+
+        // 1.14.0：FB 空对空雷达弹（半主动雷达制导，RWR MSL/39 失导）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "a2a_radar_missile_projectile"),
+            A2ARadarMissileProjectile.class,
+            "a2a_radar_missile_projectile",
+            3030,
+            TGCEAddon.MODID,
+            256,
+            1,
+            true
+        );
+        TGCEAddon.getLogger().info("a2a_radar_missile_projectile 实体注册完成");
     }
 }

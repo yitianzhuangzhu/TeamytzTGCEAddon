@@ -188,6 +188,8 @@ public class ItemIRLauncher extends ItemLockOnWeapon {
         }
         missile.setPosition(player.posX, player.posY + player.getEyeHeight() - 0.1, player.posZ);
         player.world.spawnEntity(missile);
+        // 1.14.0：附近 FB 探测到玩家发射红外弹 → 自动抛射热诱弹（继承 FB 速度）
+        com.teamytz.tgceaddon.entities.EntityFB.onPlayerInfraredLaunch(player);
         // 发射音效
         player.world.playSound(null, player.posX, player.posY, player.posZ,
                 TGSounds.GUIDEDMISSILE_FIRE, SoundCategory.PLAYERS, 3.0F, 1.0F);

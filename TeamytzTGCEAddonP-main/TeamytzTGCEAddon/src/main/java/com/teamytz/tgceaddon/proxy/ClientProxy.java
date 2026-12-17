@@ -237,6 +237,10 @@ public class ClientProxy extends CommonProxy
         RenderingRegistry.registerEntityRenderingHandler(EntityRolandTurret.class, RenderRolandTurret::new);
         // 注册罗兰指令线导弹渲染器(复用科技枪火箭渲染)
         RenderingRegistry.registerEntityRenderingHandler(RolandMissileProjectile.class, RenderRocketProjectile::new);
+        // 1.14.0：FB 空对空雷达弹
+        RenderingRegistry.registerEntityRenderingHandler(
+                com.teamytz.tgceaddon.entities.projectiles.A2ARadarMissileProjectile.class,
+                RenderRocketProjectile::new);
         // 注册罗兰核导弹渲染器(科技枪核火箭贴图)
         RenderingRegistry.registerEntityRenderingHandler(RolandMissileProjectileNuke.class, RenderRolandNukeMissile::new);
         // 注册玩家指令线核导弹渲染器(科技枪核火箭贴图)

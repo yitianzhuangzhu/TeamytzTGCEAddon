@@ -9,13 +9,21 @@ import com.teamytz.tgceaddon.flight.FlightPhysics;
 import com.teamytz.tgceaddon.flight.FlightProfile;
 import com.teamytz.tgceaddon.flight.FlightState;
 import com.teamytz.tgceaddon.flight.ai.FBAIPilot;
+import com.teamytz.tgceaddon.entities.projectiles.A2ARadarMissileProjectile;
+import com.teamytz.tgceaddon.entities.projectiles.AirToAirMissileProjectile;
+import com.teamytz.tgceaddon.flight.FlightManager;
+import com.teamytz.tgceaddon.util.AirborneTargetUtil;
+import com.teamytz.tgceaddon.util.PlayerVelocityTracker;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.EnumHandSide;
 import net.minecraft.inventory.EntityEquipmentSlot;
@@ -24,7 +32,9 @@ import net.minecraft.world.World;
 import software.bernie.geckolib3.core.IAnimatable;
 import software.bernie.geckolib3.core.manager.AnimationData;
 import software.bernie.geckolib3.core.manager.AnimationFactory;
+import techguns.entities.projectiles.EnumBulletFirePos;
 
+import java.util.ArrayList;
 import java.util.Collections;
 
 /**
@@ -63,6 +73,27 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     /** 1.13.3：地面高度查询节流（原每 tick 调 getTopSolidOrLiquidBlock，可能触发同步区块加载/拖慢服务端） */
     private long lastGroundCheckTick = -100L;
     private int cachedGroundY = 0;
+
+    // ==================== 1.14.0：FB 空战雷达/导弹 ====================
+    /** FB 机载雷达：120° 锥体（半角 60°）/ 500 格（用户 spec） */
+    public static final double RADAR_RANGE = 500.0D;
+    private static final double RADAR_CONE_COS = Math.cos(Math.toRadians(60.0D));
+    private static final double LAUNCH_CONE_COS = Math.cos(Math.toRadians(45.0D));
+    private static final int RADAR_LOCK_TICKS = 20;
+    private static final int ATTACK_COOLDOWN_TICKS = 80;
+    private static final int FLARE_COOLDOWN_TICKS = 20;
+    private static final double IR_MAX_LAUNCH_RANGE = 220.0D;
+    private static final double RADAR_PREFER_RANGE = 130.0D;
+    private static final double MIN_LAUNCH_RANGE = 25.0D;
+    private static final double TAIL_TRAIL_DISTANCE = 60.0D;
+
+    private EntityLivingBase radarTarget;
+    private boolean radarLocked = false;
+    private int radarLockTicks = 0;
+    private int radarNotchTicks = 0;
+    private int radarLostTicks = 0;
+    private int attackCooldown = 0;
+    private int flareCooldown = 0;
 
     public EntityFB(World worldIn) {
         super(worldIn);
@@ -181,18 +212,273 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         flightInitialized = true;
     }
 
+    // ==================== 1.14.0：空对空雷达 / 武器 ====================
+
+    private static boolean isAirTarget(EntityLivingBase target) {
+        if (target == null || target.isDead || target instanceof EntityFB) {
+            return false;
+        }
+        if (target instanceof EntityPlayer) {
+            return AirborneTargetUtil.isAirborne(target) || FlightManager.isCustomFlying(target);
+        }
+        return AirborneTargetUtil.isAirborne(target);
+    }
+
+    /** 目标是否在 FB 的 120°/500 格雷达锥体内且视线未被方块/液体遮挡。 */
+    public boolean canRadarSee(Entity target) {
+        if (this.world == null || target == null || target == this || target.isDead) {
+            return false;
+        }
+        if (target instanceof EntityLivingBase && !isAirTarget((EntityLivingBase) target)) {
+            return false;
+        }
+        Vec3d forward = flightState.forward;
+        if (forward == null || forward.lengthVector() < 1.0E-4D) {
+            forward = this.getLook(1.0F);
+        }
+        if (forward == null || forward.lengthVector() < 1.0E-4D) {
+            return false;
+        }
+        forward = forward.normalize();
+        Vec3d eye = new Vec3d(this.posX, this.posY + this.getEyeHeight(), this.posZ);
+        Vec3d center = new Vec3d(target.posX, target.posY + target.height * 0.5D, target.posZ);
+        Vec3d delta = center.subtract(eye);
+        double dist = delta.lengthVector();
+        if (dist < 1.0D || dist > RADAR_RANGE) {
+            return false;
+        }
+        if (forward.dotProduct(delta.scale(1.0D / dist)) < RADAR_CONE_COS) {
+            return false;
+        }
+        RayTraceResult hit = this.world.rayTraceBlocks(eye, center, true, false, false);
+        return hit == null;
+    }
+
+    private boolean isNotching(EntityLivingBase target) {
+        Vec3d targetVel;
+        if (target instanceof EntityPlayer) {
+            targetVel = PlayerVelocityTracker.getVelocity((EntityPlayer) target);
+        } else {
+            targetVel = new Vec3d(target.motionX, target.motionY, target.motionZ);
+        }
+        double speed = targetVel.lengthVector();
+        if (speed < 0.75D) {
+            return false;
+        }
+        Vec3d los = new Vec3d(target.posX - this.posX,
+                target.posY + target.height * 0.5D - (this.posY + this.getEyeHeight()),
+                target.posZ - this.posZ);
+        if (los.lengthVector() < 1.0E-3D) {
+            return false;
+        }
+        los = los.normalize();
+        return Math.abs(targetVel.dotProduct(los)) / speed < Math.sin(Math.toRadians(15.0D));
+    }
+
+    private void clearRadarTarget() {
+        radarTarget = null;
+        radarLocked = false;
+        radarLockTicks = 0;
+        radarNotchTicks = 0;
+        radarLostTicks = 0;
+    }
+
+    /**
+     * 每 tick 更新雷达目标/锁定：
+     * - 只扫描空中目标（当前为玩家；后续可扩展其它飞行实体）；
+     * - 连续在锥体内/视线内 20 tick 完成锁定；
+     * - 目标持续 39/notch（速度方向接近垂直于视线 ±15°）20 tick → 脱锁；
+     * - 目标离开雷达 80 tick 后放弃目标。
+     */
+    private void updateRadar() {
+        if (attackCooldown > 0) {
+            attackCooldown--;
+        }
+        if (flareCooldown > 0) {
+            flareCooldown--;
+        }
+        if (radarTarget != null && (!isAirTarget(radarTarget) || radarLostTicks > 80)) {
+            clearRadarTarget();
+        }
+        if (radarTarget == null) {
+            EntityLivingBase best = null;
+            double bestDist = Double.MAX_VALUE;
+            for (EntityPlayer p : new ArrayList<>(this.world.playerEntities)) {
+                if (!isAirTarget(p) || !canRadarSee(p)) {
+                    continue;
+                }
+                double d = p.getDistance(this.posX, this.posY, this.posZ);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = p;
+                }
+            }
+            if (best != null) {
+                radarTarget = best;
+                radarLocked = false;
+                radarLockTicks = 0;
+                radarNotchTicks = 0;
+                radarLostTicks = 0;
+                if (TGCEAddon.DEBUG_IR) {
+                    TGCEAddon.getLogger().info("[FB] 雷达发现目标 {} 距离={} 格",
+                            best.getName(), String.format("%.1f", bestDist));
+                }
+            }
+        }
+        if (radarTarget == null) {
+            return;
+        }
+        if (!canRadarSee(radarTarget)) {
+            radarLostTicks++;
+            radarLocked = false;
+            radarLockTicks = 0;
+            return;
+        }
+        radarLostTicks = 0;
+        if (isNotching(radarTarget)) {
+            radarNotchTicks++;
+            if (radarLockTicks > 0) {
+                radarLockTicks--;
+            }
+            if (radarNotchTicks >= 20) {
+                radarLocked = false;
+            }
+        } else {
+            radarNotchTicks = 0;
+            if (radarLockTicks < RADAR_LOCK_TICKS) {
+                radarLockTicks++;
+            }
+            if (radarLockTicks >= RADAR_LOCK_TICKS) {
+                radarLocked = true;
+            }
+        }
+    }
+
+    public EntityLivingBase getRadarTarget() {
+        return radarTarget;
+    }
+
+    public boolean isRadarLocked() {
+        return radarLocked;
+    }
+
+    public boolean isRadarLockedOn(Entity target) {
+        return radarLocked && radarTarget == target;
+    }
+
+    /** 过载：目标在自身前方 45° 锥内才发射；远距离优先雷达弹，中近距红外弹。 */
+    private void tryLaunchMissile() {
+        if (this.world == null || this.world.isRemote || attackCooldown > 0
+                || radarTarget == null || !isAirTarget(radarTarget)) {
+            return;
+        }
+        Vec3d forward = flightState.forward;
+        if (forward == null || forward.lengthVector() < 1.0E-4D) {
+            return;
+        }
+        forward = forward.normalize();
+        Vec3d targetPos = new Vec3d(radarTarget.posX,
+                radarTarget.posY + radarTarget.height * 0.5D, radarTarget.posZ);
+        Vec3d bossPos = new Vec3d(this.posX, this.posY + 1.5D, this.posZ);
+        Vec3d toTarget = targetPos.subtract(bossPos);
+        double dist = toTarget.lengthVector();
+        if (dist < MIN_LAUNCH_RANGE || dist > RADAR_RANGE) {
+            return;
+        }
+        Vec3d dir = toTarget.scale(1.0D / dist);
+        if (forward.dotProduct(dir) < LAUNCH_CONE_COS) {
+            return; // 目标不在前方 45° 发射锥内
+        }
+        boolean radarLock = radarLocked;
+        boolean useRadar = radarLock && dist > RADAR_PREFER_RANGE;
+        if (!useRadar) {
+            if (dist > IR_MAX_LAUNCH_RANGE) {
+                return;
+            }
+            if (dist > RADAR_PREFER_RANGE && !radarLock) {
+                return; // 远距没有雷达锁 → 等锁定后再发射雷达弹，不用 IR 远射
+            }
+        }
+
+        Vec3d launchPos = bossPos.add(forward.scale(3.0D));
+        Vec3d bossVel = flightState.velocity.scale(1.0D / 20.0D);
+        if (useRadar) {
+            A2ARadarMissileProjectile missile = new A2ARadarMissileProjectile(
+                    this.world, this, radarTarget.getEntityId(), true);
+            missile.setPosition(launchPos.x, launchPos.y, launchPos.z);
+            Vec3d init = bossVel.add(forward.scale(2.0D));
+            if (init.lengthVector() < 0.05D) {
+                init = forward.scale(0.05D);
+            }
+            missile.motionX = init.x;
+            missile.motionY = init.y;
+            missile.motionZ = init.z;
+            this.world.spawnEntity(missile);
+            if (TGCEAddon.DEBUG_IR) {
+                TGCEAddon.getLogger().info("[FB] 发射雷达弹 -> {} 距离={} 格 (雷达锁定)",
+                        radarTarget.getName(), String.format("%.1f", dist));
+            }
+        } else {
+            AirToAirMissileProjectile missile = new AirToAirMissileProjectile(
+                    this.world, this, 60.0F, 1.5F, 300, 0.05F, 2, 4, 50, 0.25F, false,
+                    EnumBulletFirePos.CENTER, 4.0F, 0.01D, radarTarget, false);
+            missile.setPosition(launchPos.x, launchPos.y, launchPos.z);
+            Vec3d init = bossVel;
+            if (init.lengthVector() < 0.05D) {
+                init = forward.scale(0.05D);
+            }
+            missile.motionX = init.x;
+            missile.motionY = init.y;
+            missile.motionZ = init.z;
+            this.world.spawnEntity(missile);
+            if (TGCEAddon.DEBUG_IR) {
+                TGCEAddon.getLogger().info("[FB] 发射红外弹 -> {} 距离={} 格",
+                        radarTarget.getName(), String.format("%.1f", dist));
+            }
+        }
+        attackCooldown = ATTACK_COOLDOWN_TICKS;
+    }
+
+    /** 玩家发射红外弹时，附近 FB 自动抛射热诱弹（继承 FB 当前速度矢量）。 */
+    public static void onPlayerInfraredLaunch(EntityPlayer player) {
+        if (player == null || player.world == null || player.world.isRemote) {
+            return;
+        }
+        for (Entity obj : new ArrayList<>(player.world.loadedEntityList)) {
+            if (obj instanceof EntityFB) {
+                EntityFB fb = (EntityFB) obj;
+                if (!fb.isDead && fb.getDistance(player) <= RADAR_RANGE) {
+                    fb.tryDeployFlares();
+                }
+            }
+        }
+    }
+
+    private void tryDeployFlares() {
+        if (this.world == null || this.world.isRemote || flareCooldown > 0) {
+            return;
+        }
+        flareCooldown = FLARE_COOLDOWN_TICKS;
+        EntityFlare.deployFrom(this.world, this, 0.15D, 1.2D);
+        EntityFlare.deployFrom(this.world, this, 0.15D, -1.2D);
+        if (TGCEAddon.DEBUG_IR) {
+            TGCEAddon.getLogger().info("[FB] 探测到玩家红外弹发射 → 抛射热诱弹");
+        }
+    }
+
     private void updateFBFlight() {
         ensureFlightInitialized();
         if (!pilot.isInitialized()) {
             pilot.init(this.posX, this.posY, this.posZ);
         }
+        updateRadar();
 
         flightInput.manualPitch = 0.0D;
         flightInput.manualRoll = 0.0D;
         flightInput.throttleUp = false;
         flightInput.throttleDown = false;
         flightInput.gLimit = FBAIPilot.G_LIMIT;
-        pilot.tick(this, flightState, flightInput, PROFILE, 0.05D);
+        pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, radarTarget, radarLocked);
 
         FlightController.update(flightState, PROFILE, flightInput, 0.05D);
         Vec3d displacement = FlightPhysics.step(flightState, PROFILE, 0.05D, 4);
@@ -233,12 +519,15 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         this.dataManager.set(DATA_VISUAL_THROTTLE, (float) flightState.throttle);
         this.dataManager.set(DATA_VISUAL_BANK, (float) FlightMath.bankDegrees(flightState));
 
+        tryLaunchMissile();
+
         if (TGCEAddon.DEBUG_IR && this.ticksExisted - lastDebugTick >= 100L) {
             lastDebugTick = this.ticksExisted;
-            TGCEAddon.getLogger().info("[FB] state=PATROL speed={} m/s throttle={} alt={} targetAlt={} G={} pos=({},{},{})",
-                    String.format("%.1f", speed), String.format("%.2f", flightState.throttle),
+            TGCEAddon.getLogger().info("[FB] state={} speed={} m/s throttle={} alt={} targetAlt={} G={} target={} locked={} pos=({},{},{})",
+                    pilot.getMode(), String.format("%.1f", speed), String.format("%.2f", flightState.throttle),
                     String.format("%.1f", this.posY), String.format("%.1f", pilot.getTargetAltitude()),
                     String.format("%.2f", flightState.lastGz),
+                    radarTarget != null ? radarTarget.getName() : "-", radarLocked,
                     String.format("%.1f", this.posX), String.format("%.1f", this.posY), String.format("%.1f", this.posZ));
         }
     }

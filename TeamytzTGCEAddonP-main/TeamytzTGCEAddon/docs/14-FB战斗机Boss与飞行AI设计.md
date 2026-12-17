@@ -408,3 +408,26 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   - 机翼仍保持模型默认静态姿态，尾焰组仍由 FB1Model 控制显示。
 - 校验方式：用本地 Blockbench 5.2.4 打开 `final_boss.bbmodel`，调用 `Codecs.bedrock.compile()` 导出，
   与我们的 geo（1.13.7 版本）逐骨骼/立方体比对，几何/旋转/UV/inflate 差异为 0；差异只在烘焙缩放。
+
+
+### 11.9 1.14.0 FB 空对空雷达与空战（Phase B/C 初版）
+- **FB 雷达**：120° 锥体（半角 60°）/ 500 格；只探测空中玩家（`AirborneTargetUtil` 或 CUSTOM 飞行），
+  带地形/液体遮挡（`rayTraceBlocks`）；每 tick 更新目标/锁定。
+  - 连续可见 20 tick 完成锁定；目标持续 39/notch（速度 >0.75 格/tick，径向比 < sin15°）20 tick 脱锁；
+  - 目标离开雷达 80 tick 后放弃；
+  - 暴露 `canRadarSee(Entity)` / `isRadarLockedOn(Entity)`，RWR 扫描器据此显示 RLD 与“敌跟踪”。
+- **空战 AI**（FBAIPilot）：
+  - 不在目标后半球 → 瞄准目标后方 60 格的尾追点；
+  - 已在后半球 → 瞄准目标前置点，保持目标在机头前方；
+  - 距离 <35 格 → 先直线脱离 40 tick；
+  - 12G 限制、70%->85% 油门、低空保护。
+- **武器**：
+  - 前方 **45° 发射锥** + 距离/冷却；远距（>130 格）优先雷达弹，中近距红外弹；
+  - IR：`AirToAirMissileProjectile`（玩家同款 AAM，初始速度=FB 速度，5s +150m/s，比例制导/6°/tick）；
+  - 雷达弹：新增 `A2ARadarMissileProjectile`（继承 Roland：半主动、近炸、RWR MSL、39 失导）；
+    `ModEntities` 注册 ID 3030；渲染用 `RenderRocketProjectile`；
+  - 发射冷却 80 tick；距离 <25 不发射；无雷达锁时远距等待，不拿 IR 远射。
+- **热诱弹**：`ItemIRLauncher.fireProjectile` 发射红外弹后调用 `EntityFB.onPlayerInfraredLaunch`，
+  500 格内 FB 每 20 tick 最多抛一对 `EntityFlare.deployFrom`（继承 FB 速度）。
+- **RWR**：`RadarWarningProvider` 新增 FB 雷达 RLD/tracking、识别 A2A 雷达弹 MSL；39 脱锁后失导的雷达弹不再报 MSL。
+- 未做：对地模式（GROUND_ORBIT/GROUND_ATTACK）、Boss 血条/掉落/音效、FB 专用雷达弹进一步调参；Boss 完整参数方案仍待用户提供。
