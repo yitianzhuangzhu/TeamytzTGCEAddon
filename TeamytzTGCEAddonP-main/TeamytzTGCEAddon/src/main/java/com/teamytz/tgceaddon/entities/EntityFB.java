@@ -77,12 +77,19 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     /** 1.13.3：地面高度查询节流（原每 tick 调 getTopSolidOrLiquidBlock，可能触发同步区块加载/拖慢服务端） */
     private long lastGroundCheckTick = -100L;
     private int cachedGroundY = 0;
+    /** 1.14.7：地形前瞻/最低安全高度（海平面 63，最低 90 防入海；山脉用前视采样爬升） */
+    private static final double MIN_SAFE_ALTITUDE = 90.0D;
+    private static final double TERRAIN_CLEARANCE = 24.0D;
+    private long lastTerrainCheckTick = -100L;
+    private double terrainSafeY = MIN_SAFE_ALTITUDE;
 
     // ==================== 1.14.0：FB 空战雷达/导弹 ====================
     /** FB 机载雷达：120° 锥体（半角 60°）/ 500 格（用户 spec） */
     public static final double RADAR_RANGE = 500.0D;
     /** 1.14.3：视觉索敌半径（格） */
     private static final double VISUAL_RANGE = 120.0D;
+    /** 1.14.7：被追击时后方再交战感知半径（格）—— 玩家追到约 200 格时 FB 应回头反击 */
+    private static final double REENGAGE_RANGE = 200.0D;
     private static final double RADAR_CONE_COS = Math.cos(Math.toRadians(60.0D));
     /** 1.14.1：前半球（180°）内均可发起攻击；不再限制在 45° 锥内。 */
     private static final double LAUNCH_CONE_COS = 0.0D;
@@ -278,6 +285,10 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
      * 视觉只在 FB 脑内用于获取目标，不会触发玩家 RWR。
      */
     private boolean canSeePlayerVisually(EntityPlayer player) {
+        return canSeePlayerVisually(player, VISUAL_RANGE);
+    }
+
+    private boolean canSeePlayerVisually(EntityPlayer player, double maxRange) {
         if (this.world == null || player == null || player.isDead) {
             return false;
         }
@@ -285,11 +296,34 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         Vec3d center = new Vec3d(player.posX, player.posY + player.height * 0.5D, player.posZ);
         Vec3d delta = center.subtract(eye);
         double dist = delta.lengthVector();
-        if (dist < 1.0D || dist > VISUAL_RANGE) {
+        if (dist < 1.0D || dist > maxRange) {
             return false;
         }
         RayTraceResult hit = this.world.rayTraceBlocks(eye, center, true, false, false);
         return hit == null;
+    }
+
+    /** 玩家是否在 FB 后方（水平后半球）；用于 200 格“被追击再交战”感知。 */
+    private boolean isPlayerBehind(EntityPlayer player) {
+        if (player == null) {
+            return false;
+        }
+        Vec3d hf = new Vec3d(flightState.forward.x, 0.0D, flightState.forward.z);
+        if (hf.lengthVector() < 0.2D) {
+            hf = new Vec3d(flightState.velocity.x, 0.0D, flightState.velocity.z);
+        }
+        if (hf.lengthVector() < 1.0E-4D) {
+            return false;
+        }
+        Vec3d ht = new Vec3d(player.posX - this.posX, 0.0D, player.posZ - this.posZ);
+        if (ht.lengthVector() < 1.0E-4D) {
+            return false;
+        }
+        return hf.normalize().dotProduct(ht.normalize()) < -0.10D;
+    }
+
+    private boolean isRearReengageContact(EntityPlayer player) {
+        return isPlayerBehind(player) && canSeePlayerVisually(player, REENGAGE_RANGE);
     }
 
     private EntityPlayer findPlayerRadarLocker() {
@@ -384,10 +418,11 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                 boolean lockedByPlayer = PlayerRadarProvider.isLockedOn(p, this);
                 boolean radarSees = canRadarSee(p);
                 boolean visualSees = canSeePlayerVisually(p);
-                if (!lockedByPlayer && !radarSees && !visualSees) {
+                boolean rearReengageSees = isRearReengageContact(p);
+                if (!lockedByPlayer && !radarSees && !visualSees && !rearReengageSees) {
                     continue;
                 }
-                int priority = lockedByPlayer ? 3 : (radarSees ? 2 : 1);
+                int priority = lockedByPlayer ? 4 : (radarSees ? 3 : (visualSees ? 2 : 1));
                 double d = p.getDistance(this.posX, this.posY, this.posZ);
                 if (priority > bestPriority || (priority == bestPriority && d < bestDist)) {
                     bestPriority = priority;
@@ -413,6 +448,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         boolean radarSees = canRadarSee(radarTarget);
         boolean visualSees = radarTarget instanceof EntityPlayer
                 && canSeePlayerVisually((EntityPlayer) radarTarget);
+        boolean rearReengageSees = radarTarget instanceof EntityPlayer
+                && isRearReengageContact((EntityPlayer) radarTarget);
         boolean lockedByPlayer = radarTarget instanceof EntityPlayer
                 && PlayerRadarProvider.isLockedOn((EntityPlayer) radarTarget, this);
         if (radarSees) {
@@ -434,7 +471,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                     radarLocked = true;
                 }
             }
-        } else if (visualSees || lockedByPlayer) {
+        } else if (visualSees || rearReengageSees || lockedByPlayer) {
             // 视觉/玩家火控提供位置，但没有自己的雷达锁定
             radarLostTicks = 0;
             radarLocked = false;
@@ -740,6 +777,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         flightInput.throttleDown = false;
         flightInput.gLimit = FBAIPilot.G_LIMIT;
         pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, radarTarget, radarLocked);
+        updateTerrainAvoidance();
 
         FlightController.update(flightState, PROFILE, flightInput, 0.05D);
         Vec3d displacement = FlightPhysics.step(flightState, PROFILE, 0.05D, 4);
@@ -748,20 +786,15 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         double ny = this.posY + displacement.y;
         double nz = this.posZ + displacement.z;
 
-        // 地形保护：不允许穿入地表以下（Phase A 靶机仍然能被玩家看到/打到）。
-        // 1.13.3：每 20 tick 才采样一次地面高度，并且只查询已加载区块，避免每 tick
-        // getTopSolidOrLiquidBlock 触发同步区块加载导致服务端/客户端卡顿。
-        if (this.ticksExisted - lastGroundCheckTick >= 20L) {
-            lastGroundCheckTick = this.ticksExisted;
-            BlockPos groundPos = new BlockPos((int) Math.floor(nx), 0, (int) Math.floor(nz));
-            if (this.world.isBlockLoaded(groundPos)) {
-                cachedGroundY = this.world.getTopSolidOrLiquidBlock(groundPos).getY();
+        // 1.14.7：地形保护 —— 前瞻地形（海/山）并限制最少 90 格高度；不允许穿入地形。
+        if (ny < terrainSafeY) {
+            // 每次最多抬升 4 格，避免悬崖前瞬间瞬移；前瞻采样会提前把机头拉起
+            double floor = Math.min(terrainSafeY, this.posY + 4.0D);
+            if (ny < floor) {
+                ny = floor;
             }
-        }
-        if (ny < cachedGroundY + 6.0D) {
-            ny = cachedGroundY + 6.0D;
-            if (flightState.velocity.y < 8.0D) {
-                flightState.velocity = new Vec3d(flightState.velocity.x, 8.0D, flightState.velocity.z);
+            if (flightState.velocity.y < 12.0D) {
+                flightState.velocity = new Vec3d(flightState.velocity.x, 12.0D, flightState.velocity.z);
             }
         }
         this.setPosition(nx, ny, nz);
@@ -791,6 +824,65 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                     String.format("%.2f", flightState.lastGz),
                     radarTarget != null ? radarTarget.getName() : "-", radarLocked,
                     String.format("%.1f", this.posX), String.format("%.1f", this.posY), String.format("%.1f", this.posZ));
+        }
+    }
+
+    /**
+     * 1.14.7：地形规避。
+     * - 每 5 tick 在当前点及水平前进方向 18/38/65/90 格采样地形顶部（只查已加载区块），
+     *   取“最高地形 + 24 格净空”和最低安全高度 90 格（高于海平面 63，防止入海）；
+     * - 若当前/预测高度低于安全高度，则把机头额外拉起并把油门加到 100%；
+     * - 同时 world.getHeight()-8 作为上限，防止爬到不可渲染超高处。
+     */
+    private void updateTerrainAvoidance() {
+        if (this.world == null || this.world.isRemote) {
+            return;
+        }
+        long now = this.world.getTotalWorldTime();
+        if (now - lastTerrainCheckTick >= 5L) {
+            lastTerrainCheckTick = now;
+            Vec3d hdir = new Vec3d(flightState.velocity.x, 0.0D, flightState.velocity.z);
+            if (hdir.lengthVector() < 0.5D) {
+                hdir = new Vec3d(flightState.forward.x, 0.0D, flightState.forward.z);
+            }
+            if (hdir.lengthVector() < 1.0E-4D) {
+                hdir = new Vec3d(0.0D, 0.0D, 1.0D);
+            }
+            hdir = hdir.normalize();
+            double maxGround = 0.0D;
+            boolean any = false;
+            double[] distances = {0.0D, 18.0D, 38.0D, 65.0D, 90.0D};
+            for (double d : distances) {
+                int bx = (int) Math.floor(this.posX + hdir.x * d);
+                int bz = (int) Math.floor(this.posZ + hdir.z * d);
+                BlockPos base = new BlockPos(bx, 0, bz);
+                if (!this.world.isBlockLoaded(base)) {
+                    continue;
+                }
+                int gy = this.world.getTopSolidOrLiquidBlock(base).getY();
+                if (!any || gy > maxGround) {
+                    maxGround = gy;
+                    any = true;
+                }
+            }
+            double safe = any ? maxGround + TERRAIN_CLEARANCE : MIN_SAFE_ALTITUDE;
+            safe = Math.max(safe, MIN_SAFE_ALTITUDE);
+            double ceiling = this.world.getHeight() - 8.0D;
+            if (safe > ceiling) {
+                safe = ceiling;
+            }
+            terrainSafeY = safe;
+        }
+        double predY = this.posY + flightState.velocity.y * 0.75D;
+        if (this.posY < terrainSafeY || predY < terrainSafeY) {
+            Vec3d aim = flightState.aimDir;
+            if (aim == null || aim.lengthVector() < 1.0E-4D) {
+                aim = flightState.forward;
+            }
+            double climb = FlightMath.clamp(
+                    (terrainSafeY - Math.min(this.posY, predY)) / 80.0D + 0.35D, 0.35D, 1.0D);
+            flightState.aimDir = new Vec3d(aim.x, Math.max(aim.y, climb), aim.z).normalize();
+            flightState.throttle = 1.0D;
         }
     }
 
