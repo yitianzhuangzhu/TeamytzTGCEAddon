@@ -68,6 +68,7 @@ public final class HudManager {
         register(new com.teamytz.tgceaddon.client.hud.elements.FlightEffectsElement()); // 1.04.0 G 力黑视/红视
         register(new com.teamytz.tgceaddon.client.hud.elements.FlightAssistHudElement()); // 1.06.0 飞行辅助 HUD
         register(new com.teamytz.tgceaddon.client.hud.elements.AirRadarHudElement()); // 1.13.0 空对空雷达/火控 HUD
+        register(new com.teamytz.tgceaddon.client.hud.elements.HitMarkerElement()); // 1.13.9 弹药命中“击中”
     }
 
     @SubscribeEvent

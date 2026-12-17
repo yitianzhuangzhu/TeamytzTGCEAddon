@@ -52,6 +52,8 @@ public class PacketHandler
         network.registerMessage(RadarContactsMessage.Handler.class, RadarContactsMessage.class, discriminator++, Side.CLIENT);
         // 1.13.0：火控锁定/切换目标请求（客户端 → 服务端）
         network.registerMessage(FireControlLockMessage.Handler.class, FireControlLockMessage.class, discriminator++, Side.SERVER);
+        // 1.13.9：玩家弹药命中反馈（服务端 → 客户端）
+        network.registerMessage(HitMarkerMessage.Handler.class, HitMarkerMessage.class, discriminator++, Side.CLIENT);
     }
 
     public static void sendToServer(IMessage message)
