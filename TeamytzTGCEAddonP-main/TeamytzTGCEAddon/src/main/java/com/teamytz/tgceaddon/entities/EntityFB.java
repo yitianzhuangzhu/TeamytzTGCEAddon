@@ -588,6 +588,10 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         cannonCooldown = CANNON_COOLDOWN_TICKS;
         this.world.playSound(null, this.posX, this.posY, this.posZ,
                 SoundEvents.ENTITY_ARROW_SHOOT, SoundCategory.HOSTILE, 0.7F, 1.8F);
+        if (TGCEAddon.DEBUG_IR) {
+            TGCEAddon.getLogger().info("[FB] 机炮开火 -> {} 距离={} 格 phase={}",
+                    radarTarget.getName(), String.format("%.1f", dist), getCombatPhase());
+        }
     }
 
     /** 过载：目标在自身前半球内才发射；远距离优先雷达弹，中近距红外弹。 */
@@ -850,15 +854,88 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         tryLaunchMissile();
         tryFireCannon();
 
-        if (TGCEAddon.DEBUG_IR && this.ticksExisted - lastDebugTick >= 100L) {
+        if (TGCEAddon.DEBUG_IR && this.ticksExisted - lastDebugTick >= 10L) {
             lastDebugTick = this.ticksExisted;
-            TGCEAddon.getLogger().info("[FB] state={} speed={} m/s throttle={} alt={} targetAlt={} G={} target={} locked={} pos=({},{},{})",
-                    pilot.getMode(), String.format("%.1f", speed), String.format("%.2f", flightState.throttle),
-                    String.format("%.1f", this.posY), String.format("%.1f", pilot.getTargetAltitude()),
-                    String.format("%.2f", flightState.lastGz),
-                    radarTarget != null ? radarTarget.getName() : "-", radarLocked,
-                    String.format("%.1f", this.posX), String.format("%.1f", this.posY), String.format("%.1f", this.posZ));
+            logAIDebugState();
         }
+    }
+
+    /**
+     * 1.14.11：细化 FB AI 调试输出（每 10 tick 一行，带 [FB-AI] 前缀）。
+     * 日志字段覆盖：模式/血量阶段/警戒/火控锁定/目标/搜索、雷达与视觉感知、
+     * 目标距离与机头偏角、导弹/机炮可用条件、热诱弹库存、飞行姿态与地形安全高度。
+     */
+    private void logAIDebugState() {
+        Vec3d forward = flightState.forward == null ? Vec3d.ZERO : flightState.forward;
+        Vec3d aim = flightState.aimDir == null ? Vec3d.ZERO : flightState.aimDir;
+        Vec3d bossPos = new Vec3d(this.posX, this.posY + 1.5D, this.posZ);
+        String targetName = radarTarget != null ? radarTarget.getName() : "-";
+        String searchName = searchPlayer != null ? searchPlayer.getName() : "-";
+        String lockerName = fireControlLocker != null ? fireControlLocker.getName() : "-";
+        double targetDist = -1.0D;
+        double boresightDot = 0.0D;
+        double aimErrDeg = -1.0D;
+        boolean radarSees = false;
+        boolean visualSees = false;
+        boolean launchConeOk = false;
+        boolean irFovOk = false;
+        boolean irRangeOk = false;
+        boolean cannonRangeOk = false;
+        boolean cannonConeOk = false;
+        boolean searchOwnSenses = false;
+        if (radarTarget != null) {
+            Vec3d targetPos = new Vec3d(radarTarget.posX,
+                    radarTarget.posY + radarTarget.height * 0.5D, radarTarget.posZ);
+            Vec3d toTarget = targetPos.subtract(bossPos);
+            targetDist = toTarget.lengthVector();
+            if (targetDist > 1.0E-4D) {
+                boresightDot = forward.normalize().dotProduct(toTarget.scale(1.0D / targetDist));
+            }
+            radarSees = canRadarSee(radarTarget);
+            visualSees = radarTarget instanceof EntityPlayer
+                    && canSeePlayerVisually((EntityPlayer) radarTarget, currentVisualRange());
+            launchConeOk = boresightDot >= LAUNCH_CONE_COS;
+            irFovOk = boresightDot >= IR_SEEKER_COS;
+            irRangeOk = targetDist <= IR_MAX_LAUNCH_RANGE;
+            cannonRangeOk = targetDist <= CANNON_RANGE;
+            cannonConeOk = boresightDot >= CANNON_CONE_COS;
+        }
+        if (searchPlayer != null) {
+            searchOwnSenses = canRadarSee(searchPlayer)
+                    || canSeePlayerVisually(searchPlayer, currentVisualRange());
+        }
+        if (forward.lengthVector() > 1.0E-4D && aim.lengthVector() > 1.0E-4D) {
+            aimErrDeg = Math.toDegrees(Math.acos(FlightMath.clamp(
+                    forward.normalize().dotProduct(aim.normalize()), -1.0D, 1.0D)));
+        }
+        TGCEAddon.getLogger().info(
+                "[FB-AI] t={} mode={} phase={} alert={} hp={}/{} speed={} throttle={} G={} alt={} safeY={} "
+                        + "pos=({},{},{}) vel=({},{},{}) fwd=({},{},{}) aim=({},{},{}) aimErrDeg={} "
+                        + "fireCtlLocker={} searchPlayer={} pilotTarget={} "
+                        + "target={} dist={} boresightDot={} radarLocked={} lockTicks={} notchTicks={} lostTicks={} "
+                        + "canRadarSee={} canVisual={} visualRange={} searchOwnSenses={} "
+                        + "launchConeOk={} irFovOk={} irRangeOk={} attackCooldown={} "
+                        + "cannonRangeOk={} cannonConeOk={} cannonCooldown={} "
+                        + "flareStock={} pendingFlare={} targetAlt={}",
+                this.ticksExisted, pilot.getMode(), getCombatPhase(), alertMode,
+                String.format("%.0f", this.getHealth()), String.format("%.0f", this.getMaxHealth()),
+                String.format("%.1f", flightState.velocity.lengthVector()),
+                String.format("%.2f", flightState.throttle), String.format("%.2f", flightState.lastGz),
+                String.format("%.1f", this.posY), String.format("%.1f", terrainSafeY),
+                String.format("%.1f", this.posX), String.format("%.1f", this.posY), String.format("%.1f", this.posZ),
+                String.format("%.2f", flightState.velocity.x), String.format("%.2f", flightState.velocity.y),
+                String.format("%.2f", flightState.velocity.z),
+                String.format("%.2f", forward.x), String.format("%.2f", forward.y), String.format("%.2f", forward.z),
+                String.format("%.2f", aim.x), String.format("%.2f", aim.y), String.format("%.2f", aim.z),
+                String.format("%.1f", aimErrDeg),
+                lockerName, searchName,
+                radarTarget != null ? targetName : (searchPlayer != null ? "search:" + searchName : "-"),
+                targetName, String.format("%.1f", targetDist), String.format("%.2f", boresightDot),
+                radarLocked, radarLockTicks, radarNotchTicks, radarLostTicks,
+                radarSees, visualSees, String.format("%.0f", currentVisualRange()), searchOwnSenses,
+                launchConeOk, irFovOk, irRangeOk, attackCooldown,
+                cannonRangeOk, cannonConeOk, cannonCooldown,
+                flareStock, pendingFlareBursts, String.format("%.1f", pilot.getTargetAltitude()));
     }
 
     /**

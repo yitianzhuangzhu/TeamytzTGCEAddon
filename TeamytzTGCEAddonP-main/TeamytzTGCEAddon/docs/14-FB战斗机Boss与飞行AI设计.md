@@ -572,3 +572,19 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   - 玩家 `in.gLimit=0`，仍保留原有 loopPull 行为，不受影响。
 - 配合 1.14.9 的 `applyFireControlSteer`（直接朝锁定者压机头）与 1.14.8 的警戒/搜索逻辑，
   FB 在火控锁定当 tick 即可回头转向；攻击仍需自身雷达/视觉确认。
+
+
+### 11.20 1.14.11 FB AI 细化调试输出
+- 每 10 tick 输出一行 `[FB-AI]` 日志（原来每 100 tick 一行简版），用于定向研究 AI：
+  - 状态：`mode`（PATROL/COMBAT/ALERT）、`phase`（血量阶段）、`alert`、`hp/max`、`t`；
+  - 感知：`fireCtlLocker`、`searchPlayer`、`pilotTarget`、`radarTarget`、`dist`、`boresightDot`、
+    `radarLocked`、`lockTicks`、`notchTicks`、`lostTicks`、`canRadarSee`、`canVisual`、`visualRange`、
+    `searchOwnSenses`；
+  - 攻击条件：`launchConeOk`、`irFovOk`、`irRangeOk`、`attackCooldown`、
+    `cannonRangeOk`、`cannonConeOk`、`cannonCooldown`；
+  - 资源/飞行：`flareStock`、`pendingFlare`、`speed`、`throttle`、`G`、`alt`、`safeY`、
+    `pos/vel/fwd/aim/aimErrDeg`、`targetAlt`。
+- `tryFireCannon` 成功开火时新增 `[FB] 机炮开火` 日志；导弹发射日志保持。
+- 现有日志观察（13:25 测试）：FB 长期 `COMBAT` 且 `target=jwtge`，但 `locked=false`，仅 13:25:09 发射过 1 枚红外弹；
+  13:25:16 后多次 `被火控锁定→转向搜索`，热诱弹库存 20→2；没有后续导弹/机炮日志。需要新 `[FB-AI]` 数据确认
+  未开火原因（距离/机头偏角/雷达锁/阶段/冷却）后再调整攻击逻辑。
