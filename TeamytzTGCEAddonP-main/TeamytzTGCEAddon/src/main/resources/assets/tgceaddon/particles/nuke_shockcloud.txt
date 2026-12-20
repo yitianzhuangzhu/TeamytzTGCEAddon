@@ -1,0 +1,71 @@
+// tgceaddon nuke shockwave rolling cloud FX (docs/18, 1.19.0)
+// Loaded explicitly in ClientProxy.preInit: TGFX.loadFXListFile("/assets/tgceaddon/particles/nuke_shockcloud.txt")
+// Keys are lowercased by TGFX -> "tgce_shockcloud" / "tgce_shockdust". File must stay ASCII + no BOM.
+
+TGCE_ShockCloud {
+Texture = techguns:textures/fx/largesmoke.png
+RenderType = ALPHA
+Rows = 2
+Columns = 2
+Frames = 4
+HasVariations = true
+angle = 0 360
+angleRate = -6 6
+angleRateDamping = 0.95 0.97
+Lifetime = 45 70
+SystemLifetime = 1 1
+SpawnDelay = 0 0
+InitialDelay = 0 0
+Size = 3.5 6.0
+SizeRate = 0.6 1.0
+SizeRateDamping = 0.93 0.96
+Alpha = 0.0 0
+Alpha = 0.55 0.2
+Alpha = 0 1.0
+Color = 196 185 170 0
+Color = 120 110 100 1
+ParticleCount = 1 2
+VolumeType = CYLINDER
+Volume1 = 1.2
+Volume2 = 0.8
+VelocityType = OUTWARD
+Velocity1 = 0.7 1.8
+Velocity2 = 0.3 0.9
+VelocityDamping = 0.90 0.94
+SystemVelocityFactor = 0.2 0.2
+Gravity = 0.004
+}
+
+TGCE_ShockDust {
+Texture = techguns:textures/fx/dustclouds02.png
+RenderType = ALPHA
+Rows = 3
+Columns = 3
+Frames = 9
+HasVariations = true
+angle = 0 360
+angleRate = -12 12
+angleRateDamping = 0.95 0.97
+Lifetime = 20 34
+SystemLifetime = 1 1
+SpawnDelay = 0 0
+InitialDelay = 0 0
+Size = 2.0 3.2
+SizeRate = 0.9 1.4
+SizeRateDamping = 0.92 0.95
+Alpha = 0.0 0
+Alpha = 0.38 0.15
+Alpha = 0 1.0
+Color = 208 198 182 0
+Color = 160 150 132 1
+ParticleCount = 2 3
+VolumeType = CYLINDER
+Volume1 = 1.0
+Volume2 = 0.3
+VelocityType = OUTWARD
+Velocity1 = 1.2 2.4
+Velocity2 = 0.05 0.35
+VelocityDamping = 0.88 0.92
+SystemVelocityFactor = 0.3 0.3
+Gravity = 0.002
+}

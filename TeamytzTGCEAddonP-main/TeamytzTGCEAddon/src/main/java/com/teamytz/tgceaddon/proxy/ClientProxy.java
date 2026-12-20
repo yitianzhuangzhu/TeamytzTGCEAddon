@@ -94,6 +94,8 @@ public class ClientProxy extends CommonProxy
             techguns.client.particle.TGFX.loadFXListFile("/assets/tgceaddon/particles/tracer.txt");
             // 1.14.9：热诱弹白烟粒子配置也必须显式加载（Techguns 只自动加载 techguns 自己目录）
             techguns.client.particle.TGFX.loadFXListFile("/assets/tgceaddon/particles/flare_smoke.txt");
+            // 1.19.0：核弹冲击波翻滚云团（docs/18；tgce_shockcloud / tgce_shockdust）
+            techguns.client.particle.TGFX.loadFXListFile("/assets/tgceaddon/particles/nuke_shockcloud.txt");
             int fxAfter = techguns.client.particle.TGFX.FXList.size();
             StringBuilder mine = new StringBuilder();
             for (String k : techguns.client.particle.TGFX.FXList.keySet()) {

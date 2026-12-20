@@ -61,15 +61,15 @@ public class ConfigHandler {
     /** 总开关：false = 回落科技枪旧核弹逻辑（TGExplosion） */
     public static boolean nukeEnabled = true;
     /** 第一轮原版 Explosion 的 size；爆心伤害半径 R_core = 2*size */
-    public static float nukeCoreExplosionSize = 20.0f;
+    public static float nukeCoreExplosionSize = 24.0f;
     /** 第一轮爆心破坏方块的掉落概率（0=不掉落；1/size=原版风格） */
     public static float nukeCoreDropChance = 0.0f;
     /** 点燃带外边界（必须 > R_core） */
-    public static float nukeIgniteRadius = 48.0f;
+    public static float nukeIgniteRadius = 60.0f;
     /** 冲击波最大半径（8..96 夹取） */
-    public static float nukeShockRadius = 64.0f;
+    public static float nukeShockRadius = 80.0f;
     /** 冲击波前沿速度（格/tick） */
-    public static float nukeShockSpeed = 1.5f;
+    public static float nukeShockSpeed = 2.0f;
     /** 冲击波每 tick 破坏预算（阶段 3 起用） */
     public static int nukeShockMaxBlocksPerTick = 2048;
     /** 冲击波强制可破坏白名单（注册名 modid:name 或 modid:name:meta） */
@@ -117,7 +117,7 @@ public class ConfigHandler {
     public static float nukeShakeStrength = 0.6f;
     /** 贴地冲击波粒子 */
     public static boolean nukeShockParticleEnabled = true;
-    public static int nukeShockParticleCount = 64;
+    public static int nukeShockParticleCount = 8;
     public static int nukeShockParticleEveryNTicks = 1;
     /** 破坏方块时碎屑粒子概率 */
     public static float nukeShockDustChance = 0.1f;
@@ -204,15 +204,15 @@ public class ConfigHandler {
         // ===== 核弹重做（docs/18）=====
         nukeEnabled = config.getBoolean("nukeEnabled", CATEGORY_NUKE, true,
                 "核弹重做总开关；false = 回落科技枪旧核弹(TGExplosion)逻辑");
-        nukeCoreExplosionSize = config.getFloat("coreExplosionSize", CATEGORY_NUKE, 20.0f, 1.0f, 64.0f,
+        nukeCoreExplosionSize = config.getFloat("coreExplosionSize", CATEGORY_NUKE, 24.0f, 1.0f, 64.0f,
                 "第一轮爆心：原版 Explosion 的 size（爆心伤害半径 = 2*size）");
         nukeCoreDropChance = config.getFloat("coreDropChance", CATEGORY_NUKE, 0.0f, 0.0f, 1.0f,
                 "第一轮爆心破坏方块的掉落概率（0=不掉落）");
-        nukeIgniteRadius = config.getFloat("igniteRadius", CATEGORY_NUKE, 48.0f, 4.0f, 256.0f,
+        nukeIgniteRadius = config.getFloat("igniteRadius", CATEGORY_NUKE, 60.0f, 4.0f, 256.0f,
                 "点燃带外边界（须 > 爆心半径 2*size）");
-        nukeShockRadius = config.getFloat("shockRadius", CATEGORY_NUKE, 64.0f, 8.0f, 96.0f,
-                "冲击波最大半径（8..96）");
-        nukeShockSpeed = config.getFloat("shockSpeed", CATEGORY_NUKE, 1.5f, 0.05f, 16.0f,
+        nukeShockRadius = config.getFloat("shockRadius", CATEGORY_NUKE, 80.0f, 8.0f, 128.0f,
+                "冲击波最大半径（8..128）");
+        nukeShockSpeed = config.getFloat("shockSpeed", CATEGORY_NUKE, 2.0f, 0.05f, 16.0f,
                 "冲击波前沿速度（格/tick）");
         nukeShockMaxBlocksPerTick = config.getInt("shockMaxBlocksPerTick", CATEGORY_NUKE, 2048, 16, 100000,
                 "冲击波每 tick 破坏预算（超出排队补做）");
@@ -262,8 +262,8 @@ public class ConfigHandler {
                 "相机震动幅度（度）");
         nukeShockParticleEnabled = config.getBoolean("shockParticleEnabled", CATEGORY_NUKE, true,
                 "贴地冲击波粒子环（客户端）");
-        nukeShockParticleCount = config.getInt("shockParticleCount", CATEGORY_NUKE, 64, 8, 512,
-                "冲击波粒子每 tick 环上采样数");
+        nukeShockParticleCount = config.getInt("shockParticleCount", CATEGORY_NUKE, 8, 4, 128,
+                "冲击波云团每 tick 环上采样数（每个采样点生成一团翻滚云雾）");
         nukeShockParticleEveryNTicks = config.getInt("shockParticleEveryNTicks", CATEGORY_NUKE, 1, 1, 20,
                 "冲击波粒子发射间隔（tick）");
         nukeShockDustChance = config.getFloat("shockDustChance", CATEGORY_NUKE, 0.1f, 0.0f, 1.0f,
