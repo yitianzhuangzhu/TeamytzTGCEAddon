@@ -122,13 +122,11 @@ public final class FlightController {
                 loopPull = false;
             }
         }
-        // 1.14.10：AI（gLimit>0）不使用 loopPull。
-        // loopPull 需要先滚到升力方向与目标修正方向夹角 >0.97 才拉杆；当目标是后方偏下/偏侧时，
-        // 升力矢量滚转常停在 0.95 左右，pullScale=0，表现为机头几乎不转/继续直飞（FB 被锁后不回头）。
-        // AI 改用普通 FBW（坡度转弯 + 倒飞正 G + 负 G 推杆）可稳定转向所有后半球目标；玩家仍保留 loopPull。
-        if (in.gLimit > 0.0D) {
-            loopPull = false;
-        }
+        // 1.15.3：所有主体不再使用 loopPull。
+        // 玩家日志 t=610~650：loopPull=true 时 pullScale=0.00、clReq=0.000、G≈0.17、舵面接近 0，
+        // 机头持续偏离目标（aimErr 120°+），表现为“卡住/错误方向”。
+        // 改用普通 FBW + 始终正 G（目标偏低时倒飞正 G）可稳定转向所有方向。
+        loopPull = false;
         s.loopPull = loopPull;
         if (loopPull) {
             s.invertedMode = false;
@@ -144,14 +142,11 @@ public final class FlightController {
         } else if (s.invertedMode && aimElevDeg > -FlightConfig.INVERTED_DOWN_EXIT_DEG) {
             s.invertedMode = false;
         }
-        // 1.15.0：AI 始终使用正 G（目标偏低时滚成倒飞再拉），不再用负 G 推杆在正/负过载间切换。
-        // 目标明显偏低时强制进入倒飞；目标回到水平以上后退出。
-        if (in.gLimit > 0.0D) {
-            if (!s.invertedMode && aimElevDeg < -5.0D) {
-                s.invertedMode = true;
-            } else if (s.invertedMode && aimElevDeg > 5.0D) {
-                s.invertedMode = false;
-            }
+        // 1.15.3：所有飞行主体始终使用正 G（目标偏低时滚成倒飞再拉），不再用负 G 推杆。
+        if (!s.invertedMode && aimElevDeg < -5.0D) {
+            s.invertedMode = true;
+        } else if (s.invertedMode && aimElevDeg > 5.0D) {
+            s.invertedMode = false;
         }
 
         // ===== 2. 控制分配 =====
@@ -207,13 +202,8 @@ public final class FlightController {
             if (!s.invertedMode) {
                 double upComp = aVec.dotProduct(upPerp);
                 if (upComp < -0.02D) {
-                    if (in.gLimit > 0.0D) {
-                        // AI：改走倒飞正 G，而不是负 G 推杆
-                        s.invertedMode = true;
-                    } else {
-                        target = aVec.scale(-1.0D);
-                        liftSign = -1.0D;
-                    }
+                    // 1.15.3：所有主体改走倒飞正 G，而不是负 G 推杆
+                    s.invertedMode = true;
                 }
             }
             liftCmd = target.lengthVector() > 1.0E-5D ? target.normalize() : upPerp;
