@@ -117,22 +117,29 @@ public final class FlightProfile {
     /**
      * 玩家鞘翅喷气背包参数工厂（docs/13 v5 街机向初值；1.12.0 增加 T1/T2/T3 分级）。
      */
-    private static FlightProfile makePlayerJetpack(String id, double vMaxTarget, double vMinSpeed) {
+    /**
+     * 1.15.1：喷气背包按等级配置升力/机动性。
+     * 升力能力（wingArea × clMax）：T1 30 > T2 9 > T3 4；T3 参数保持 1.15.0 不变。
+     * 额定最大速度下满杆转弯仿真：T1≈78°/s、T2≈72°/s、T3≈63°/s；
+     * 转弯半径 T1≈18m < T2≈32m < T3≈72m（T3 未改动，其高速下最大 G 仍最高）。
+     */
+    private static FlightProfile makePlayerJetpack(String id, double vMaxTarget, double vMinSpeed,
+                                                   double wingArea, double clMax, double kPath) {
         return new FlightProfile(
             id,
             120.0D,   // mass kg
-            2.0D,     // wing area（街机升力：80m/s 可拉出 >8G）
+            wingArea, // wing area（1.15.1：按等级提升低速升力；T3 仍为 2.0）
             2.2D,     // span
             0.55D,    // chord
             3000.0D,  // max thrust N
             1.225D,   // rho
-            0.08D, 4.5D, 2.0D,       // cl0, clAlpha, clMax (no stall)
+            0.08D, 4.5D, clMax,       // cl0, clAlpha, clMax (no stall)
             0.05D, 0.045D, 3.0D,     // cd0, kInduced, cyBeta（加大垂直尾翼/侧向力，小角度方向舵修正更跟手）
             10.0D, 16.0D, 25.0D,     // inertia roll/pitch/yaw
             0.06D, -1.2D,            // clDeltaA, clP（滚转：降低权限+加大气动阻尼，消除释放后的左右晃动）
             0.0D, -1.2D, 0.5D, -20.0D, // cm0, cmAlpha, cmDeltaE, cmQ
             0.8D, 0.08D, -4.0D,      // cnBeta, cnDeltaR, cnR（低舵权+强偏航阻尼，避免20Hz振荡）
-            1.5D, 3.0D, 0.2D,        // kPath, kRoll, kRollDamp
+            kPath, 3.0D, 0.2D,      // kPath, kRoll, kRollDamp
             1.2D, 0.2D,              // kAlpha, kPitchRateDamp
             0.2D, 0.8D,              // kBeta, kYawRateDamp
             300.0D, 0.10D,           // max roll rate deg/s, actuator full time s
@@ -143,16 +150,16 @@ public final class FlightProfile {
 
     /** T1 背包：最大 25 m/s，最小 15 m/s */
     public static final FlightProfile PLAYER_JETPACK_T1 =
-            makePlayerJetpack("player_jetpack_t1", 25.0D, 15.0D);
+            makePlayerJetpack("player_jetpack_t1", 25.0D, 15.0D, 10.0D, 3.0D, 2.6D);
     /** T2 背包：最大 40 m/s，最小 20 m/s */
     public static final FlightProfile PLAYER_JETPACK_T2 =
-            makePlayerJetpack("player_jetpack_t2", 40.0D, 20.0D);
+            makePlayerJetpack("player_jetpack_t2", 40.0D, 20.0D, 4.0D, 2.25D, 1.85D);
     /**
      * T3 背包（当前原版背包）：最大 80 m/s，最小 20 m/s。
      * 保留 PLAYER_JETPACK 名称作为默认/旧公式兼容别名。
      */
     public static final FlightProfile PLAYER_JETPACK_T3 =
-            makePlayerJetpack("player_jetpack", 80.0D, 20.0D);
+            makePlayerJetpack("player_jetpack", 80.0D, 20.0D, 2.0D, 2.0D, 1.5D);
     public static final FlightProfile PLAYER_JETPACK = PLAYER_JETPACK_T3;
 
     /**
