@@ -132,7 +132,7 @@ public final class NukeShockwaveFx {
             }
             double prog = Math.min(1.0D, r / Math.max(0.05D, e.rShock));
             // 系统漂移速度（TGParticleSystem.pos += motion；粒子按 SystemVelocityFactor 继承一部分）
-            double outSpeed = 0.08D + 0.20D * prog;
+            double outSpeed = 0.10D + 0.28D * prog;
             double vx = cos * outSpeed;
             double vz = sin * outSpeed;
             double vy = 0.015D + 0.03D * prog;
@@ -140,11 +140,14 @@ public final class NukeShockwaveFx {
             // 翻滚云团（主）：每个采样点一团（largesmoke 大尺寸 + 旋转 + 外飘上升）
             try {
                 ClientProxy.get().createFX(FX_CLOUD, mc.world, px, py + 0.35D, pz, vx, vy, vz, 1.0F);
-                // 贴地尘浪（次）：隔一个采样点补一团更快更低的尘（dustclouds02）
+                // 云墙上层（1.19.1 加密）：隔点再补一团更高、更慢外飘的云，形成有厚度的翻滚墙面
                 if ((i & 1) == 0) {
-                    ClientProxy.get().createFX(FX_DUST, mc.world, px, py + 0.1D, pz,
-                            vx * 1.4D, vy * 0.6D, vz * 1.4D, 1.0F);
+                    ClientProxy.get().createFX(FX_CLOUD, mc.world, px, py + 1.6D, pz,
+                            vx * 0.8D, vy * 1.5D, vz * 0.8D, 1.0F);
                 }
+                // 贴地尘浪（次）：每个采样点都补一团更快更低的尘（dustclouds02）
+                ClientProxy.get().createFX(FX_DUST, mc.world, px, py + 0.1D, pz,
+                        vx * 1.4D, vy * 0.6D, vz * 1.4D, 1.0F);
             } catch (Throwable t) {
                 if (ConfigHandler.nukeDebug) {
                     TGCEAddon.getLogger().warn("[核弹][客户端] 生成冲击波云团 FX 失败: {}", t.toString());

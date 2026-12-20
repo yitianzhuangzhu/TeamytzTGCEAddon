@@ -117,7 +117,7 @@ public class ConfigHandler {
     public static float nukeShakeStrength = 0.6f;
     /** 贴地冲击波粒子 */
     public static boolean nukeShockParticleEnabled = true;
-    public static int nukeShockParticleCount = 8;
+    public static int nukeShockParticleCount = 12;
     public static int nukeShockParticleEveryNTicks = 1;
     /** 破坏方块时碎屑粒子概率 */
     public static float nukeShockDustChance = 0.1f;
@@ -262,7 +262,7 @@ public class ConfigHandler {
                 "相机震动幅度（度）");
         nukeShockParticleEnabled = config.getBoolean("shockParticleEnabled", CATEGORY_NUKE, true,
                 "贴地冲击波粒子环（客户端）");
-        nukeShockParticleCount = config.getInt("shockParticleCount", CATEGORY_NUKE, 8, 4, 128,
+        nukeShockParticleCount = config.getInt("shockParticleCount", CATEGORY_NUKE, 12, 4, 128,
                 "冲击波云团每 tick 环上采样数（每个采样点生成一团翻滚云雾）");
         nukeShockParticleEveryNTicks = config.getInt("shockParticleEveryNTicks", CATEGORY_NUKE, 1, 1, 20,
                 "冲击波粒子发射间隔（tick）");
