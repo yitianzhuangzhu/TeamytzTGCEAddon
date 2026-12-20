@@ -61,7 +61,9 @@ public final class ShockwaveManager {
             TGCEAddon.getLogger().warn("[核弹] 并发事件达上限 {}，强制结束最早事件 #{}", max, oldest.eventId);
         }
         ShockwaveEvent ev = new ShockwaveEvent(nextEventId++, world, x, y, z,
-                rCore, rIgnite, rShock, speed, blockDestructionAllowed, coreExplosion);
+                rCore, rIgnite, rShock, speed, blockDestructionAllowed, coreExplosion,
+                shooter != null ? shooter.getEntityId() : -1,
+                projectile != null ? projectile.getEntityId() : -1);
         list.add(ev);
 
         if (ConfigHandler.nukeDebug) {
