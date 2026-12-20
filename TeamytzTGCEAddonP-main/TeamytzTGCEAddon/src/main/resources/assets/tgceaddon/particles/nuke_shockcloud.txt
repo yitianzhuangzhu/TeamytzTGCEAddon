@@ -1,4 +1,6 @@
-// tgceaddon nuke shockwave rolling cloud FX (docs/18, 1.19.0 / 1.19.1 density up)
+// tgceaddon nuke shockwave rolling cloud FX (docs/18, 1.19.0 / 1.19.1 density up / 1.19.2 outward motion)
+// NOTE: TGParticle velocity = Velocity * 0.05 per tick, then *= VelocityDamping each tick.
+//       total travel = v0 / (1 - damping). e.g. Velocity1=10..20 -> v0=0.5..1.0/tick, damping .93-.95 -> 7..20 blocks.
 // Loaded explicitly in ClientProxy.preInit: TGFX.loadFXListFile("/assets/tgceaddon/particles/nuke_shockcloud.txt")
 // Keys are lowercased by TGFX -> "tgce_shockcloud" / "tgce_shockdust". File must stay ASCII + no BOM.
 
@@ -29,10 +31,10 @@ VolumeType = CYLINDER
 Volume1 = 1.2
 Volume2 = 0.8
 VelocityType = OUTWARD
-Velocity1 = 0.9 2.2
-Velocity2 = 0.35 1.1
-VelocityDamping = 0.90 0.94
-SystemVelocityFactor = 0.35 0.35
+Velocity1 = 10 20
+Velocity2 = 2 6
+VelocityDamping = 0.93 0.95
+SystemVelocityFactor = 0.2 0.2
 Gravity = 0.004
 }
 
@@ -63,9 +65,9 @@ VolumeType = CYLINDER
 Volume1 = 1.0
 Volume2 = 0.3
 VelocityType = OUTWARD
-Velocity1 = 1.2 2.4
-Velocity2 = 0.05 0.35
-VelocityDamping = 0.88 0.92
-SystemVelocityFactor = 0.3 0.3
+Velocity1 = 15 30
+Velocity2 = 0.8 2.5
+VelocityDamping = 0.90 0.92
+SystemVelocityFactor = 0.2 0.2
 Gravity = 0.002
 }
