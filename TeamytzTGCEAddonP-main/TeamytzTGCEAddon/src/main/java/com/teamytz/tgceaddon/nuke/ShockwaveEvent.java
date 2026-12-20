@@ -310,6 +310,18 @@ public class ShockwaveEvent {
         if (!NukeBlockRules.isShockwaveFragile(world, pos, state)) {
             return false;
         }
+        // 破坏碎屑粒子（阶段 6，服务端广播给附近玩家；概率 nukeShockDustChance）
+        if (ConfigHandler.nukeShockDustChance > 0.0F && world instanceof net.minecraft.world.WorldServer
+                && world.rand.nextFloat() < ConfigHandler.nukeShockDustChance) {
+            try {
+                ((net.minecraft.world.WorldServer) world).spawnParticle(
+                        net.minecraft.util.EnumParticleTypes.BLOCK_CRACK,
+                        pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
+                        2, 0.2D, 0.2D, 0.2D, 0.0D,
+                        net.minecraft.block.Block.getStateId(state));
+            } catch (Throwable ignored) {
+            }
+        }
         state.getBlock().onBlockExploded(world, pos, coreExplosion);
         return true;
     }

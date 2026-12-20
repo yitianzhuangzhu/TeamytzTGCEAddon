@@ -11,7 +11,8 @@
     "MixinEntityLivingBaseFlight",
     "MixinGenericProjectileVelocity",
     "MixinEntityAIAttackTGMeleeGuard",
-    "MixinRocketProjectileNuke"
+    "MixinRocketProjectileNuke",
+    "MixinTGRadiationSystem"
   ],
   "client": [
     "MixinWorld",
@@ -20,7 +21,8 @@
     "MixinRenderPlayerFlight",
     "MixinEntityFlightLook",
     "MixinModelPlayerFlight",
-    "MixinFrustumForceNearby"
+    "MixinFrustumForceNearby",
+    "MixinWorldNukeTint"
   ],
   "injectors": {
     "defaultRequire": 1
