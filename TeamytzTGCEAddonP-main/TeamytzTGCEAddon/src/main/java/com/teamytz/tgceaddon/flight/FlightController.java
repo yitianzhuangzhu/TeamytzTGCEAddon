@@ -144,6 +144,15 @@ public final class FlightController {
         } else if (s.invertedMode && aimElevDeg > -FlightConfig.INVERTED_DOWN_EXIT_DEG) {
             s.invertedMode = false;
         }
+        // 1.15.0：AI 始终使用正 G（目标偏低时滚成倒飞再拉），不再用负 G 推杆在正/负过载间切换。
+        // 目标明显偏低时强制进入倒飞；目标回到水平以上后退出。
+        if (in.gLimit > 0.0D) {
+            if (!s.invertedMode && aimElevDeg < -5.0D) {
+                s.invertedMode = true;
+            } else if (s.invertedMode && aimElevDeg > 5.0D) {
+                s.invertedMode = false;
+            }
+        }
 
         // ===== 2. 控制分配 =====
         // 水平：≤20° 只给方向舵；>20° 超出部分才转成坡度（bank-to-turn），不限制最大坡度
@@ -193,8 +202,13 @@ public final class FlightController {
             if (!s.invertedMode) {
                 double upComp = aVec.dotProduct(upPerp);
                 if (upComp < -0.02D) {
-                    target = aVec.scale(-1.0D);
-                    liftSign = -1.0D;
+                    if (in.gLimit > 0.0D) {
+                        // AI：改走倒飞正 G，而不是负 G 推杆
+                        s.invertedMode = true;
+                    } else {
+                        target = aVec.scale(-1.0D);
+                        liftSign = -1.0D;
+                    }
                 }
             }
             liftCmd = target.lengthVector() > 1.0E-5D ? target.normalize() : upPerp;

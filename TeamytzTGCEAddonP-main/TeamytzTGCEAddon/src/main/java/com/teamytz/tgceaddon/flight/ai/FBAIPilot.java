@@ -121,7 +121,9 @@ public final class FBAIPilot {
             anchorX = fb.posX;
             anchorY = fb.posY;
             anchorZ = fb.posZ;
-            targetAltitude = FlightMath.clamp(fb.posY, MIN_ALTITUDE, MAX_ALTITUDE);
+            // 1.15.0：SEARCH（索敌）状态需要高空盘旋
+            targetAltitude = Math.max(160.0D,
+                    FlightMath.clamp(fb.posY, MIN_ALTITUDE, MAX_ALTITUDE));
         }
         // 1.13.2：径向+高度保持的盘旋律（比追航点收敛更快，不会绕到很大的圈）。
         // 径向偏差 → 朝圆内/圆外修正；高度偏差 → 抬头/低头修正；切向始终绕圈。
