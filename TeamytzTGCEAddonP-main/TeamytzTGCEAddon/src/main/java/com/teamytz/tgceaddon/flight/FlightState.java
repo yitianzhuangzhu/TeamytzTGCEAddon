@@ -47,6 +47,15 @@ public final class FlightState {
     public boolean loopPull;
     /** 物理层最近一次算出的法向载荷（G） */
     public double lastGz = 1.0D;
+    /** 1.15.2：飞控调试 —— 控制器请求的法向加速度（G）与气动请求 */
+    public double debugCmdG;
+    public double debugClReq;
+    public double debugPullScale;
+    public double debugLiftSign;
+    /** 1.15.2：飞控调试 —— 瞄准误差分解（度） */
+    public double debugAimErrDeg;
+    public double debugLateralErrDeg;
+    public double debugVerticalErrDeg;
 
     /** 客户端：上一 tick / 当前 tick 的机体滚转角（度），用于渲染插值，避免相机滚转 20Hz 卡顿 */
     public double prevBankDeg;
@@ -100,6 +109,13 @@ public final class FlightState {
         invertedMode = false;
         loopPull = false;
         lastGz = 1.0D;
+        debugCmdG = 0.0D;
+        debugClReq = 0.0D;
+        debugPullScale = 0.0D;
+        debugLiftSign = 0.0D;
+        debugAimErrDeg = 0.0D;
+        debugLateralErrDeg = 0.0D;
+        debugVerticalErrDeg = 0.0D;
         prevForward = new Vec3d(0.0D, 0.0D, 1.0D);
         fuelAccum = 0.0D;
         prevBankDeg = 0.0D;

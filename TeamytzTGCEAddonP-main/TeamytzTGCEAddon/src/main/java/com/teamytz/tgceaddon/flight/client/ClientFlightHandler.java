@@ -434,6 +434,9 @@ public class ClientFlightHandler {
             exitCustom(player, state);
             return;
         }
+        if (FlightConfig.DEBUG_LOG && player.ticksExisted % 10 == 0) {
+            logFlightDebug(player, state, in, profile);
+        }
         if (FlightConfig.DEBUG_LOG && player.ticksExisted % 20 == 0) {
             TGCEAddon.getLogger().info("[Flight] CUSTOM phase={} throttle={} speed={} G={} pos=({},{},{}) onGround={}",
                     state.phase, String.format("%.2f", state.throttle),
@@ -445,6 +448,50 @@ public class ClientFlightHandler {
 
     private static boolean isDown(KeyBinding key) {
         return key != null && key.isKeyDown();
+    }
+
+    /**
+     * 1.15.2：玩家飞控细化调试（每 10 tick 一行，前缀 [Flight-DBG]）。
+     * 同时输出：鼠标/镜头朝向与飞控 aimDir、输入摇杆/油门键、控制器请求 G/升力系数、
+     * 姿态/角速度/舵面、实际 G、自由观察状态等，便于分析飞控手感。
+     */
+    private static void logFlightDebug(EntityPlayer player, FlightState state, FlightInput in, FlightProfile profile) {
+        float[] att = FlightMath.yawPitchRoll(state);
+        Vec3d mouseLook = FlightMath.lookVec(player.rotationYaw, player.rotationPitch);
+        Vec3d aim = state.aimDir == null ? state.forward : state.aimDir;
+        double aimYaw = Math.toDegrees(Math.atan2(-aim.x, aim.z));
+        double aimPitch = Math.toDegrees(-Math.asin(FlightMath.clamp(aim.y, -1.0D, 1.0D)));
+        Vec3d frozen = state.frozenAimDir == null ? state.forward : state.frozenAimDir;
+        String msg = String.format(
+                "[Flight-DBG] t=%d profile=%s phase=%s freeLook=%s returning=%s returnTicks=%d "
+                        + "mouseYaw=%.1f mousePitch=%.1f mouseLook=(%.2f,%.2f,%.2f) "
+                        + "aimYaw=%.1f aimPitch=%.1f aim=(%.2f,%.2f,%.2f) "
+                        + "frozenYaw=%.1f frozenPitch=%.1f frozenAim=(%.2f,%.2f,%.2f) "
+                        + "manualPitch=%.2f manualRoll=%.2f throttleUp=%s throttleDown=%s throttle=%.2f speed=%.1f "
+                        + "G=%.2f cmdG=%.2f clReq=%.3f clMax=%.2f pullScale=%.2f liftSign=%.1f "
+                        + "aimErr=%.1f latErr=%.1f vertErr=%.1f "
+                        + "bodyYaw=%.1f bodyPitch=%.1f bank=%.1f heading=%.1f "
+                        + "rates=(roll=%.2f,pitch=%.2f,yaw=%.2f) surfaces=(elev=%.2f,ail=%.2f,rud=%.2f) "
+                        + "loopPull=%s inverted=%s locked=%s gPos=%.2f gNeg=%.2f "
+                        + "fwd=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) pos=(%.1f,%.1f,%.1f) onGround=%s",
+                player.ticksExisted, profile.id, state.phase, state.freeLook,
+                state.returningFromFreeLook, state.returnTicks,
+                player.rotationYaw, player.rotationPitch, mouseLook.x, mouseLook.y, mouseLook.z,
+                aimYaw, aimPitch, aim.x, aim.y, aim.z,
+                state.frozenYaw, state.frozenPitch, frozen.x, frozen.y, frozen.z,
+                in.manualPitch, in.manualRoll, in.throttleUp, in.throttleDown, state.throttle,
+                state.velocity.lengthVector(), state.lastGz, state.debugCmdG, state.debugClReq,
+                profile.clMax, state.debugPullScale, state.debugLiftSign,
+                state.debugAimErrDeg, state.debugLateralErrDeg, state.debugVerticalErrDeg,
+                att[0], att[1], state.bankDeg, state.headingDeg,
+                state.rollRate, state.pitchRate, state.yawRate,
+                state.elevator, state.aileron, state.rudder,
+                state.loopPull, state.invertedMode, state.controlLocked,
+                state.gPosDepth, state.gNegDepth,
+                state.forward.x, state.forward.y, state.forward.z,
+                state.velocity.x, state.velocity.y, state.velocity.z,
+                player.posX, player.posY, player.posZ, player.onGround);
+        TGCEAddon.getLogger().info(msg);
     }
 
     /**

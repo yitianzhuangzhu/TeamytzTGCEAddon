@@ -189,6 +189,11 @@ public final class FlightController {
                 aMag = maxAccel;
             }
         }
+        // 1.15.2：调试输出用（控制器请求值，非物理最终结果）
+        s.debugCmdG = aMag / FlightConfig.G0;
+        s.debugAimErrDeg = Math.toDegrees(totalErr);
+        s.debugLateralErrDeg = Math.toDegrees(lateralAngle);
+        s.debugVerticalErrDeg = Math.toDegrees(verticalAngle);
 
         // 升力目标方向 + 升力符号：
         //  - 正常模式：需要向下加速（aVec 在 upPerp 上为负）→ 反转升力方向，用负 G 推杆（不滚 180°）；
@@ -267,7 +272,10 @@ public final class FlightController {
             double qbar = 0.5D * p.rho * V * V;
             double clReq = qbar > 0.01D
                     ? (p.mass * aMag * pullScale * liftSign) / (qbar * p.wingArea) : 0.0D;
-            clReq = FlightMath.clamp(clReq, -p.clMax, p.clMax);
+        clReq = FlightMath.clamp(clReq, -p.clMax, p.clMax);
+        s.debugClReq = clReq;
+        s.debugPullScale = pullScale;
+        s.debugLiftSign = liftSign;
             double alphaReq = (clReq - p.cl0) / p.clAlpha;
             Vec3d down = s.up.scale(-1.0D);
             double alpha = Math.atan2(v.dotProduct(down), v.dotProduct(s.forward));
