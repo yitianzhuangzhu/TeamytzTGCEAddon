@@ -263,7 +263,7 @@ public class ConfigHandler {
         nukeShockParticleEnabled = config.getBoolean("shockParticleEnabled", CATEGORY_NUKE, true,
                 "贴地冲击波粒子环（客户端）");
         nukeShockParticleCount = config.getInt("shockParticleCount", CATEGORY_NUKE, 12, 4, 128,
-                "冲击波云团每 tick 环上采样数（每个采样点生成一团翻滚云雾）");
+                "核爆瞬间在爆心一次性生成的云团系统数（越多环越密；粒子自己向外扩散）");
         nukeShockParticleEveryNTicks = config.getInt("shockParticleEveryNTicks", CATEGORY_NUKE, 1, 1, 20,
                 "冲击波粒子发射间隔（tick）");
         nukeShockDustChance = config.getFloat("shockDustChance", CATEGORY_NUKE, 0.1f, 0.0f, 1.0f,

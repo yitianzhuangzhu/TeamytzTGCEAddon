@@ -109,6 +109,10 @@ public final class NukeClientState {
         EVENTS.add(ev);
 
         if (mc.world != null) {
+            if (mc.player != null) {
+                // 1.20.0：引爆瞬间一次性生成整圈冲击波云雾（粒子自己向外飞，不再每 tick 在新半径生成）
+                NukeShockwaveFx.spawnInitialCloud(mc, ev);
+            }
             // 大范围动态光（OptiFine 动态光源；未装/关闭配置时无效，不影响功能）
             try {
                 EntityMuzzleLight.spawnFlash(mc.world, m.x, m.y + 1.0D, m.z, 15, 40);
