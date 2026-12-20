@@ -22,6 +22,7 @@ public class ConfigHandler {
     private static final String CATEGORY_GUN_ALERT = "枪声警觉";
     private static final String CATEGORY_PROJECTILE = "弹丸穿透";
     private static final String CATEGORY_FLIGHT = "飞行";
+    private static final String CATEGORY_NUKE = "核弹";
 
     private static Configuration config;
 
@@ -55,6 +56,77 @@ public class ConfigHandler {
     public static int gunshotRateLimit = 20;
     /** 开枪惊动生物时施加的威胁量 */
     public static float gunshotAlertThreat = 50.0f;
+
+    // ===== 核弹重做（docs/18，阶段 1+2） =====
+    /** 总开关：false = 回落科技枪旧核弹逻辑（TGExplosion） */
+    public static boolean nukeEnabled = true;
+    /** 第一轮原版 Explosion 的 size；爆心伤害半径 R_core = 2*size */
+    public static float nukeCoreExplosionSize = 20.0f;
+    /** 第一轮爆心破坏方块的掉落概率（0=不掉落；1/size=原版风格） */
+    public static float nukeCoreDropChance = 0.0f;
+    /** 点燃带外边界（必须 > R_core） */
+    public static float nukeIgniteRadius = 48.0f;
+    /** 冲击波最大半径（8..96 夹取） */
+    public static float nukeShockRadius = 64.0f;
+    /** 冲击波前沿速度（格/tick） */
+    public static float nukeShockSpeed = 1.5f;
+    /** 冲击波每 tick 破坏预算（阶段 3 起用） */
+    public static int nukeShockMaxBlocksPerTick = 2048;
+    /** 冲击波强制可破坏白名单（注册名 modid:name 或 modid:name:meta） */
+    public static String[] nukeShockWhitelist = new String[0];
+    /** 冲击波永不破坏黑名单 */
+    public static String[] nukeShockBlacklist = new String[0];
+    /** 是否允许冲击波加载未加载区块 */
+    public static boolean nukeShockAffectUnloadedChunks = false;
+    /** 可燃方块点燃概率 */
+    public static float nukeIgniteChance = 0.35f;
+    /** 每 tick 最多放火数 */
+    public static int nukeIgniteMaxPerTick = 256;
+    /** 不点燃的方块黑名单 */
+    public static String[] nukeIgniteBlacklist = new String[0];
+    /** 点燃带伤害 */
+    public static float nukeDamageIgniteZone = 60.0f;
+    /** 冲击带伤害 */
+    public static float nukeDamageShockZone = 20.0f;
+    /** 点燃带着火 tick（0=不着火） */
+    public static int nukeBurnTicksIgniteZone = 100;
+    /** 点燃带击退倍数 */
+    public static float nukeKnockbackIgniteZone = 1.0f;
+    /** 冲击带击退倍数 */
+    public static float nukeKnockbackShockZone = 2.5f;
+    /** 是否伤害发射者（只影响点燃带/冲击带；爆心区被原版 Explosion 排除 exploder） */
+    public static boolean nukeDamageOwner = false;
+    /** 点燃带/冲击带是否用 getBlockDensity 做遮挡衰减 */
+    public static boolean nukeLosAttenuation = true;
+    /** 完全遮挡时伤害保留系数 */
+    public static float nukeLosMinFactor = 0.25f;
+    /** 天空/雾橙黄 */
+    public static boolean nukeSkyTintEnabled = true;
+    /** 橙黄色 RGB（"r,g,b"） */
+    public static String nukeSkyTintColor = "255,158,56";
+    /** 天空橙黄淡出时长（tick） */
+    public static int nukeSkyTintFadeTicks = 200;
+    /** 天空橙黄距离衰减范围（格） */
+    public static float nukeSkyTintMaxDistance = 512.0f;
+    /** 白闪 */
+    public static boolean nukeFlashEnabled = true;
+    public static float nukeFlashStrength = 0.9f;
+    public static float nukeFlashMaxDistance = 256.0f;
+    /** 相机震动 */
+    public static boolean nukeShakeEnabled = true;
+    public static float nukeShakeStrength = 0.6f;
+    /** 贴地冲击波粒子 */
+    public static boolean nukeShockParticleEnabled = true;
+    public static int nukeShockParticleCount = 64;
+    public static int nukeShockParticleEveryNTicks = 1;
+    /** 破坏方块时碎屑粒子概率 */
+    public static float nukeShockDustChance = 0.1f;
+    /** 同维度并发事件上限 */
+    public static int nukeMaxConcurrentEvents = 4;
+    /** 是否生成科技枪 EntityRadiation */
+    public static boolean nukeRadiationEnabled = true;
+    /** 调试日志（事件/半径/块数/耗时） */
+    public static boolean nukeDebug = false;
 
     /** 按枪械警示半径表(懒加载;小写,支持省略命名空间) */
     private static java.util.Map<String, Float> gunRadiusMap = null;
@@ -128,6 +200,80 @@ public class ConfigHandler {
         com.teamytz.tgceaddon.flight.FlightConfig.customFlightEnabled = config.getBoolean(
                 "customFlightEnabled", CATEGORY_FLIGHT, true,
                 "启用全新飞行机制（物理+鼠标飞控+G力）；false 时退回旧喷射背包/原版鞘翅验证逻辑");
+
+        // ===== 核弹重做（docs/18）=====
+        nukeEnabled = config.getBoolean("nukeEnabled", CATEGORY_NUKE, true,
+                "核弹重做总开关；false = 回落科技枪旧核弹(TGExplosion)逻辑");
+        nukeCoreExplosionSize = config.getFloat("coreExplosionSize", CATEGORY_NUKE, 20.0f, 1.0f, 64.0f,
+                "第一轮爆心：原版 Explosion 的 size（爆心伤害半径 = 2*size）");
+        nukeCoreDropChance = config.getFloat("coreDropChance", CATEGORY_NUKE, 0.0f, 0.0f, 1.0f,
+                "第一轮爆心破坏方块的掉落概率（0=不掉落）");
+        nukeIgniteRadius = config.getFloat("igniteRadius", CATEGORY_NUKE, 48.0f, 4.0f, 256.0f,
+                "点燃带外边界（须 > 爆心半径 2*size）");
+        nukeShockRadius = config.getFloat("shockRadius", CATEGORY_NUKE, 64.0f, 8.0f, 96.0f,
+                "冲击波最大半径（8..96）");
+        nukeShockSpeed = config.getFloat("shockSpeed", CATEGORY_NUKE, 1.5f, 0.05f, 16.0f,
+                "冲击波前沿速度（格/tick）");
+        nukeShockMaxBlocksPerTick = config.getInt("shockMaxBlocksPerTick", CATEGORY_NUKE, 2048, 16, 100000,
+                "冲击波每 tick 破坏预算（超出排队补做）");
+        nukeShockWhitelist = config.getStringList("shockWhitelist", CATEGORY_NUKE, new String[0],
+                "冲击波强制可破坏白名单（注册名 modid:name 或 modid:name:meta）");
+        nukeShockBlacklist = config.getStringList("shockBlacklist", CATEGORY_NUKE,
+                new String[]{"minecraft:bedrock", "minecraft:obsidian", "minecraft:end_portal_frame"},
+                "冲击波永不破坏黑名单（黑名单优先）");
+        nukeShockAffectUnloadedChunks = config.getBoolean("shockAffectUnloadedChunks", CATEGORY_NUKE, false,
+                "是否允许冲击波加载/破坏未加载区块");
+        nukeIgniteChance = config.getFloat("igniteChance", CATEGORY_NUKE, 0.35f, 0.0f, 1.0f,
+                "可燃方块点燃概率");
+        nukeIgniteMaxPerTick = config.getInt("igniteMaxPerTick", CATEGORY_NUKE, 256, 0, 100000,
+                "每 tick 最多放火数");
+        nukeIgniteBlacklist = config.getStringList("igniteBlacklist", CATEGORY_NUKE,
+                new String[]{"minecraft:tnt"}, "不点燃的方块黑名单");
+        nukeDamageIgniteZone = config.getFloat("damageIgniteZone", CATEGORY_NUKE, 60.0f, 0.0f, 10000.0f,
+                "点燃带伤害（波前到达时结算）");
+        nukeDamageShockZone = config.getFloat("damageShockZone", CATEGORY_NUKE, 20.0f, 0.0f, 10000.0f,
+                "冲击带伤害（波前到达时结算）");
+        nukeBurnTicksIgniteZone = config.getInt("burnTicksIgniteZone", CATEGORY_NUKE, 100, 0, 10000,
+                "点燃带实体着火 tick（0=不着火）");
+        nukeKnockbackIgniteZone = config.getFloat("knockbackIgniteZone", CATEGORY_NUKE, 1.0f, 0.0f, 20.0f,
+                "点燃带击退倍数");
+        nukeKnockbackShockZone = config.getFloat("knockbackShockZone", CATEGORY_NUKE, 2.5f, 0.0f, 20.0f,
+                "冲击带击退倍数");
+        nukeDamageOwner = config.getBoolean("damageOwner", CATEGORY_NUKE, false,
+                "是否伤害发射者（爆心区原版已排除 exploder；此项只控制点燃带/冲击带）");
+        nukeLosAttenuation = config.getBoolean("losAttenuation", CATEGORY_NUKE, true,
+                "点燃带/冲击带是否用 getBlockDensity 做遮挡衰减");
+        nukeLosMinFactor = config.getFloat("losMinFactor", CATEGORY_NUKE, 0.25f, 0.0f, 1.0f,
+                "完全遮挡时伤害保留系数");
+        nukeSkyTintEnabled = config.getBoolean("skyTintEnabled", CATEGORY_NUKE, true,
+                "核爆后天空/雾变橙黄（客户端）");
+        nukeSkyTintColor = config.getString("skyTintColor", CATEGORY_NUKE, "255,158,56",
+                "橙黄色 RGB（r,g,b）");
+        nukeSkyTintFadeTicks = config.getInt("skyTintFadeTicks", CATEGORY_NUKE, 200, 0, 2000,
+                "天空橙黄淡出时长（tick）");
+        nukeSkyTintMaxDistance = config.getFloat("skyTintMaxDistance", CATEGORY_NUKE, 512.0f, 0.0f, 4096.0f,
+                "天空橙黄距离衰减范围（格）");
+        nukeFlashEnabled = config.getBoolean("flashEnabled", CATEGORY_NUKE, true, "核爆白闪");
+        nukeFlashStrength = config.getFloat("flashStrength", CATEGORY_NUKE, 0.9f, 0.0f, 1.0f, "白闪强度 0..1");
+        nukeFlashMaxDistance = config.getFloat("flashMaxDistance", CATEGORY_NUKE, 256.0f, 0.0f, 2048.0f,
+                "白闪距离衰减（格）");
+        nukeShakeEnabled = config.getBoolean("shakeEnabled", CATEGORY_NUKE, true, "核爆相机震动");
+        nukeShakeStrength = config.getFloat("shakeStrength", CATEGORY_NUKE, 0.6f, 0.0f, 5.0f,
+                "相机震动幅度（度）");
+        nukeShockParticleEnabled = config.getBoolean("shockParticleEnabled", CATEGORY_NUKE, true,
+                "贴地冲击波粒子环（客户端）");
+        nukeShockParticleCount = config.getInt("shockParticleCount", CATEGORY_NUKE, 64, 8, 512,
+                "冲击波粒子每 tick 环上采样数");
+        nukeShockParticleEveryNTicks = config.getInt("shockParticleEveryNTicks", CATEGORY_NUKE, 1, 1, 20,
+                "冲击波粒子发射间隔（tick）");
+        nukeShockDustChance = config.getFloat("shockDustChance", CATEGORY_NUKE, 0.1f, 0.0f, 1.0f,
+                "冲击波破坏方块时碎屑粒子概率");
+        nukeMaxConcurrentEvents = config.getInt("maxConcurrentNukes", CATEGORY_NUKE, 4, 1, 32,
+                "同维度并发核爆事件上限（超出强制结束最早事件）");
+        nukeRadiationEnabled = config.getBoolean("radiationEnabled", CATEGORY_NUKE, true,
+                "是否生成科技枪 EntityRadiation（1200 tick，内 R_core 强度 9、外 R_shock 强度 2）");
+        nukeDebug = config.getBoolean("nukeDebug", CATEGORY_NUKE, false,
+                "核弹调试日志（事件/半径/块数/耗时）");
 
         config.save();
 

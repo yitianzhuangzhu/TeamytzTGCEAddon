@@ -54,6 +54,8 @@ public class PacketHandler
         network.registerMessage(FireControlLockMessage.Handler.class, FireControlLockMessage.class, discriminator++, Side.SERVER);
         // 1.13.9：玩家弹药命中反馈（服务端 → 客户端）
         network.registerMessage(HitMarkerMessage.Handler.class, HitMarkerMessage.class, discriminator++, Side.CLIENT);
+        // 核弹重做（docs/18）：核爆事件开始（服务端 -> 客户端）
+        network.registerMessage(NukeEventMessage.Handler.class, NukeEventMessage.class, discriminator++, Side.CLIENT);
     }
 
     public static void sendToServer(IMessage message)
