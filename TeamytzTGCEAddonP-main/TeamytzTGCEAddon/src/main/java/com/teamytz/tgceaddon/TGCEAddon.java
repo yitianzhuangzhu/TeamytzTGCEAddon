@@ -14,6 +14,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.Mod.EventHandler;
 import net.minecraftforge.fml.common.SidedProxy;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
@@ -36,7 +37,7 @@ public class TGCEAddon
 {
     public static final String MODID = "tgceaddon";
     public static final String NAME = "Tech Guns Community Edition Addon";
-    public static final String VERSION = "1.18.0";
+    public static final String VERSION = "1.18.1";
 
     /** 红外系统调试日志开关(true=输出 [IR] 前缀日志,便于验证锁定/追踪) */
     public static final boolean DEBUG_IR = true;
@@ -122,6 +123,16 @@ public class TGCEAddon
         proxy.postInit(event);
 
         logger.info("TGCEAddon 后初始化完成");
+    }
+
+    /**
+     * 服务端启动：注册核弹重做（docs/18）调试命令 /tgcenuke（op-only）。
+     * 注意 FMLServerStartingEvent 是 FML 生命周期事件，必须走 @EventHandler，不能挂 @SubscribeEvent。
+     */
+    @EventHandler
+    public void serverStarting(FMLServerStartingEvent event)
+    {
+        event.registerServerCommand(new com.teamytz.tgceaddon.commands.CommandNukeTest());
     }
 
     public static Logger getLogger()

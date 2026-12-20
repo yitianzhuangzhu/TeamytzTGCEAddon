@@ -16,9 +16,6 @@ import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 /**
  * 核弹重做（docs/18）调试命令，仅 op 可用：
@@ -29,14 +26,13 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * </pre>
  *
  * <p>无准星命中时打到脚下/自身位置。会打印本次是否允许方块破坏（安全模式）与事件 id。</p>
+ *
+ * <p>注意：命令的注册必须在 {@code TGCEAddon#serverStarting(FMLServerStartingEvent)}
+ * 里做——{@code FMLServerStartingEvent} 是 FML 生命周期事件，不是 Forge 事件，
+ * 不能挂 {@code @SubscribeEvent}/{@code @Mod.EventBusSubscriber}（那样会在启动时抛
+ * IllegalArgumentException 崩溃）。</p>
  */
-@Mod.EventBusSubscriber(modid = TGCEAddon.MODID)
 public class CommandNukeTest extends CommandBase {
-
-    @SubscribeEvent
-    public static void onServerStarting(FMLServerStartingEvent event) {
-        event.registerServerCommand(new CommandNukeTest());
-    }
 
     @Override
     public String getName() {
