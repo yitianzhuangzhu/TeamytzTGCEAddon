@@ -105,6 +105,18 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private static final double CANNON_CONE_COS = Math.cos(Math.toRadians(12.0D));
     private static final int CANNON_COOLDOWN_TICKS = 4;
     private static final float CANNON_DAMAGE = 2.0F;
+    // ==================== 1.16.0：单环僵持脱离 / 加力对头 ====================
+    /** 单环僵持判定：专注攻击但机头长时间无法指向目标且没有开火 */
+    private static final int STALEMATE_TRIGGER_TICKS = 200;
+    private static final double STALEMATE_AIM_ERR_DEG = 35.0D;
+    private static final double STALEMATE_RANGE = 350.0D;
+    private static final double DISENGAGE_DISTANCE = 350.0D;
+    private static final int DISENGAGE_EXTEND_MAX_TICKS = 180;
+    private static final int DISENGAGE_REACQUIRE_MAX_TICKS = 140;
+    private static final int DISENGAGE_COOLDOWN_TICKS = 200;
+    private static final double DISENGAGE_REACQUIRE_ANGLE_DEG = 30.0D;
+    private static final double AFTERBURNER_MIN_SPEED = 65.0D;
+    private static final double AFTERBURNER_MAX_SPEED = 180.0D;
 
     private EntityLivingBase radarTarget;
     private boolean radarLocked = false;
@@ -122,6 +134,17 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private FBSensors.Scan lastScan = new FBSensors.Scan();
     /** 当前控制锁定 FB 的玩家（来自 FBSensors 火控被动通道；用于直接转向）。 */
     private EntityPlayer fireControlLocker;
+    /** 单环僵持 / 脱离状态 */
+    private int stalemateTicks = 0;
+    private EntityLivingBase stalemateTarget;
+    private boolean disengaging = false;
+    /** 0=未脱离, 1=加力拉开距离(EXTEND), 2=回头对头(REACQUIRE) */
+    private int disengagePhase = 0;
+    private int disengageTicks = 0;
+    private int disengageCooldown = 0;
+    private Vec3d disengageAim;
+    private Vec3d lastKnownTargetPos;
+    private double afterburnerTargetSpeed = 0.0D;
 
     public EntityFB(World worldIn) {
         super(worldIn);
@@ -497,6 +520,202 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         }
     }
 
+    // ==================== 1.16.0：单环僵持脱离 + 加力对头 ====================
+
+    private static Vec3d targetPosOf(EntityLivingBase target) {
+        return new Vec3d(target.posX, target.posY + target.height * 0.5D, target.posZ);
+    }
+
+    /** 机头前向与目标（或给定位置）的夹角（度），用于僵持/回头判定。 */
+    private double boresightErrorDeg(Vec3d targetPos) {
+        if (targetPos == null) {
+            return 180.0D;
+        }
+        Vec3d f = flightState.forward;
+        if (f == null || f.lengthVector() < 1.0E-4D) {
+            return 180.0D;
+        }
+        Vec3d to = targetPos.subtract(new Vec3d(this.posX, this.posY + 1.5D, this.posZ));
+        if (to.lengthVector() < 1.0E-4D) {
+            return 0.0D;
+        }
+        return Math.toDegrees(Math.acos(FlightMath.clamp(
+                f.normalize().dotProduct(to.normalize()), -1.0D, 1.0D)));
+    }
+
+    /**
+     * 加力目标速度：必须高于玩家当前速度和玩家背包额定最大速度。
+     * T1≈65、T2≈70、T3≈110 m/s（玩家当前速度更快时还会 +20，钳制到 180）。
+     */
+    private double computeAfterburnerTargetSpeed(EntityLivingBase target) {
+        double playerVmax = 60.0D;
+        double playerCurrent = 0.0D;
+        if (target instanceof EntityPlayer) {
+            EntityPlayer p = (EntityPlayer) target;
+            FlightProfile pp = FlightManager.getFlightProfile(p);
+            if (pp != null) {
+                playerVmax = pp.vMaxTarget;
+            }
+            playerCurrent = PlayerVelocityTracker.getVelocity(p).lengthVector() * 20.0D;
+        } else if (target != null) {
+            playerCurrent = new Vec3d(target.motionX, target.motionY, target.motionZ).lengthVector() * 20.0D;
+        }
+        double speed = Math.max(AFTERBURNER_MIN_SPEED, playerVmax + 30.0D);
+        speed = Math.max(speed, playerCurrent + 20.0D);
+        return Math.min(AFTERBURNER_MAX_SPEED, speed);
+    }
+
+    private void rememberTargetPosition() {
+        if (radarTarget != null && !radarTarget.isDead) {
+            lastKnownTargetPos = targetPosOf(radarTarget);
+        }
+    }
+
+    private void startDisengage(EntityLivingBase target) {
+        disengaging = true;
+        disengagePhase = 1;
+        disengageTicks = 0;
+        stalemateTicks = 0;
+        stalemateTarget = null;
+        lastKnownTargetPos = target != null ? targetPosOf(target) : null;
+        afterburnerTargetSpeed = computeAfterburnerTargetSpeed(target);
+        Vec3d bossPos = new Vec3d(this.posX, this.posY + 1.5D, this.posZ);
+        Vec3d away = lastKnownTargetPos != null
+                ? bossPos.subtract(lastKnownTargetPos) : flightState.forward;
+        if (away.lengthVector() < 1.0E-4D) {
+            away = flightState.forward;
+        }
+        away = away.normalize();
+        Vec3d fwd = flightState.forward == null || flightState.forward.lengthVector() < 1.0E-4D
+                ? away : flightState.forward.normalize();
+        disengageAim = fwd.dotProduct(away) > 0.15D ? fwd : away;
+        flightState.afterburner = true;
+        flightState.afterburnerTargetSpeed = afterburnerTargetSpeed;
+        if (TGCEAddon.DEBUG_IR) {
+            TGCEAddon.getLogger().info(
+                    "[FB] 单环僵持 {} tick，无开火且机头无法指向目标 → 加力脱离 (目标速度={} m/s, distance={})",
+                    STALEMATE_TRIGGER_TICKS, String.format("%.1f", afterburnerTargetSpeed),
+                    lastKnownTargetPos == null ? "?" : String.format("%.0f",
+                            Math.sqrt(bossPos.squareDistanceTo(lastKnownTargetPos))));
+        }
+    }
+
+    private void endDisengage() {
+        boolean was = disengaging;
+        disengaging = false;
+        disengagePhase = 0;
+        disengageTicks = 0;
+        disengageCooldown = DISENGAGE_COOLDOWN_TICKS;
+        disengageAim = null;
+        lastKnownTargetPos = null;
+        afterburnerTargetSpeed = 0.0D;
+        flightState.afterburner = false;
+        flightState.afterburnerTargetSpeed = 0.0D;
+        stalemateTicks = 0;
+        stalemateTarget = null;
+        if (was && TGCEAddon.DEBUG_IR) {
+            TGCEAddon.getLogger().info("[FB] 脱离结束 → 恢复正常空战/索敌");
+        }
+    }
+
+    /**
+     * 1.16.0 脱离流程：
+     * 1) EXTEND：机头朝远离玩家的方向 + 加力，直到距离≥350 或 180 tick 超时；
+     * 2) REACQUIRE：关闭加力，回头朝玩家/最后已知位置，进入 30° 对头或 140 tick 超时；
+     * 3) 结束：若目标已丢失，交回现有 ALERT/SEARCH 状态机，不依赖“继续看到玩家”才能结束。
+     * 单环僵持判定：ATTACK + 目标 20~350 格 + 机头误差≥35° 持续 200 tick 且期间无开火。
+     */
+    private void updateDisengage() {
+        if (this.world == null || this.world.isRemote) {
+            return;
+        }
+        if (disengageCooldown > 0) {
+            disengageCooldown--;
+        }
+        if (!disengaging) {
+            flightState.afterburner = false;
+            flightState.afterburnerTargetSpeed = 0.0D;
+            if (aiState != FBState.ATTACK || radarTarget == null || radarTarget.isDead) {
+                stalemateTicks = 0;
+                stalemateTarget = null;
+                return;
+            }
+            if (radarTarget != stalemateTarget) {
+                stalemateTarget = radarTarget;
+                stalemateTicks = 0;
+            }
+            Vec3d targetPos = targetPosOf(radarTarget);
+            double dist = this.getDistance(radarTarget);
+            double aimErr = boresightErrorDeg(targetPos);
+            if (dist >= 20.0D && dist <= STALEMATE_RANGE && aimErr >= STALEMATE_AIM_ERR_DEG) {
+                stalemateTicks++;
+            } else if (aimErr < 20.0D || dist > STALEMATE_RANGE + 50.0D) {
+                stalemateTicks = 0;
+            }
+            if (stalemateTicks >= STALEMATE_TRIGGER_TICKS && disengageCooldown <= 0) {
+                startDisengage(radarTarget);
+            }
+            return;
+        }
+
+        // 目标被击杀/状态机已回 SEARCH → 立即中止脱离
+        if ((radarTarget != null && radarTarget.isDead) || aiState == FBState.SEARCH) {
+            endDisengage();
+            return;
+        }
+        rememberTargetPosition();
+        Vec3d targetPos = radarTarget != null && !radarTarget.isDead
+                ? targetPosOf(radarTarget) : lastKnownTargetPos;
+        Vec3d bossPos = new Vec3d(this.posX, this.posY + 1.5D, this.posZ);
+
+        if (disengagePhase == 1) {
+            disengageTicks++;
+            if (radarTarget != null && !radarTarget.isDead) {
+                // 玩家换背包/速度变化时实时更新加力目标
+                afterburnerTargetSpeed = computeAfterburnerTargetSpeed(radarTarget);
+            }
+            flightState.afterburner = true;
+            flightState.afterburnerTargetSpeed = afterburnerTargetSpeed;
+            Vec3d away = targetPos != null ? bossPos.subtract(targetPos) : flightState.forward;
+            if (away.lengthVector() < 1.0E-4D) {
+                away = flightState.forward;
+            }
+            away = away.normalize();
+            Vec3d fwd = flightState.forward == null || flightState.forward.lengthVector() < 1.0E-4D
+                    ? away : flightState.forward.normalize();
+            disengageAim = fwd.dotProduct(away) > 0.15D ? fwd : away;
+            double dist = targetPos == null ? 0.0D : bossPos.distanceTo(targetPos);
+            if (dist >= DISENGAGE_DISTANCE || disengageTicks >= DISENGAGE_EXTEND_MAX_TICKS) {
+                disengagePhase = 2;
+                disengageTicks = 0;
+                flightState.afterburner = false;
+                flightState.afterburnerTargetSpeed = 0.0D;
+                if (TGCEAddon.DEBUG_IR) {
+                    TGCEAddon.getLogger().info("[FB] 脱离拉开结束 (dist={}, ticks={}) → 回头对头",
+                            String.format("%.0f", dist), disengageTicks);
+                }
+            }
+        } else if (disengagePhase == 2) {
+            disengageTicks++;
+            flightState.afterburner = false;
+            flightState.afterburnerTargetSpeed = 0.0D;
+            if (targetPos != null) {
+                Vec3d to = targetPos.subtract(bossPos);
+                if (to.lengthVector() > 1.0E-4D) {
+                    disengageAim = to.normalize();
+                }
+            } else if (disengageAim == null) {
+                disengageAim = flightState.forward;
+            }
+            boolean targetKnown = radarTarget != null && !radarTarget.isDead;
+            double err = targetPos == null ? 180.0D : boresightErrorDeg(targetPos);
+            if (disengageTicks >= DISENGAGE_REACQUIRE_MAX_TICKS
+                    || (targetKnown && err <= DISENGAGE_REACQUIRE_ANGLE_DEG)) {
+                endDisengage();
+            }
+        }
+    }
+
     public EntityLivingBase getRadarTarget() {
         return radarTarget;
     }
@@ -538,7 +757,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
      */
     private void tryFireCannon() {
         if (this.world == null || this.world.isRemote || cannonCooldown > 0
-                || getCombatPhase() < 2 || radarTarget == null || radarTarget.isDead) {
+                || getCombatPhase() < 2 || radarTarget == null || radarTarget.isDead || disengaging) {
             return;
         }
         Vec3d forward = flightState.forward;
@@ -578,6 +797,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                 false, EnumBulletFirePos.CENTER);
         this.world.spawnEntity(bullet);
         cannonCooldown = CANNON_COOLDOWN_TICKS;
+        stalemateTicks = 0;
         this.world.playSound(null, this.posX, this.posY, this.posZ,
                 SoundEvents.ENTITY_ARROW_SHOOT, SoundCategory.HOSTILE, 0.7F, 1.8F);
         if (TGCEAddon.DEBUG_IR) {
@@ -589,7 +809,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     /** 过载：目标在自身前半球内才发射；远距离优先雷达弹，中近距红外弹。 */
     private void tryLaunchMissile() {
         if (this.world == null || this.world.isRemote || attackCooldown > 0
-                || radarTarget == null || radarTarget.isDead) {
+                || radarTarget == null || radarTarget.isDead || disengaging) {
             return;
         }
         Vec3d forward = flightState.forward;
@@ -724,6 +944,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                     String.format("%.1f", dist));
         }
         attackCooldown = ATTACK_COOLDOWN_TICKS;
+        stalemateTicks = 0;
     }
 
     /** 玩家发射红外弹时，附近 FB 自动抛射热诱弹（继承 FB 当前速度矢量）。 */
@@ -798,16 +1019,19 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             pilot.init(this.posX, this.posY, this.posZ);
         }
         updateRadar();
+        updateDisengage();
 
         flightInput.manualPitch = 0.0D;
         flightInput.manualRoll = 0.0D;
         flightInput.throttleUp = false;
         flightInput.throttleDown = false;
         flightInput.gLimit = FBAIPilot.G_LIMIT;
-       // 1.15.0：SEARCH 用高空盘旋；ALERT 用 100 格警戒盘旋；ATTACK 追踪目标。
+        // 1.15.0：SEARCH 用高空盘旋；ALERT 用 100 格警戒盘旋；ATTACK 追踪目标。
         pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, radarTarget, radarLocked,
-                aiState != FBState.SEARCH);
-        applyFireControlSteer();
+                aiState != FBState.SEARCH, disengaging, disengageAim);
+        if (!disengaging) {
+            applyFireControlSteer();
+        }
         updateTerrainAvoidance();
 
         FlightController.update(flightState, PROFILE, flightInput, 0.05D);
@@ -921,7 +1145,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                         + "canRadarSee={} canVisual={} visualRange={} "
                         + "launchConeOk={} irFovOk={} irRangeOk={} attackCooldown={} "
                         + "cannonRangeOk={} cannonConeOk={} cannonCooldown={} "
-                        + "flareStock={} pendingFlare={} targetAlt={}",
+                        + "flareStock={} pendingFlare={} disengaging={} disengagePhase={} disengageTicks={} "
+                        + "stalemateTicks={} afterburner={} afterburnerSpeed={} targetAlt={}",
                 this.ticksExisted, aiState, pilot.getMode(), getCombatPhase(),
                 String.format("%.0f", this.getHealth()), String.format("%.0f", this.getMaxHealth()),
                 String.format("%.1f", flightState.velocity.lengthVector()),
@@ -944,7 +1169,9 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                 radarSees, visualSees, String.format("%.0f", FBSensors.visualRange(aiState)),
                 launchConeOk, irFovOk, irRangeOk, attackCooldown,
                 cannonRangeOk, cannonConeOk, cannonCooldown,
-                flareStock, pendingFlareBursts, String.format("%.1f", pilot.getTargetAltitude()));
+                flareStock, pendingFlareBursts, disengaging, disengagePhase, disengageTicks,
+                stalemateTicks, flightState.afterburner, String.format("%.1f", flightState.afterburnerTargetSpeed),
+                String.format("%.1f", pilot.getTargetAltitude()));
     }
 
     /**

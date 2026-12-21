@@ -609,3 +609,26 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   搜索/警戒不锁定（RWR 仍显示 `？` 告警但无 tracking）；ATTACK 才可锁定。
 - **AI 机动**：修复“明明可以转却不转”：`FlightController` 对 AI（gLimit>0）保持正 G，
   目标偏低时滚成倒飞正 G，不再使用负 G 推杆；避免目标上/下穿越时 G 符号翻转和机头偏离。
+
+
+### 11.22 1.16.0 单环僵持脱离 / 加力回头对头
+- **僵持判定**：ATTACK 状态、目标 20~350 格、机头误差 ≥35° 连续 200 tick（10 秒）且期间无导弹/机炮开火
+  → 触发 `DISENGAGE`。开火会重置 `stalemateTicks`。
+- **EXTEND（加力脱离）**：
+  - 机头优先当前飞行方向（若其仍背离目标），否则直接朝远离目标方向；油门 1.0；
+  - `FlightState.afterburner=true`，在 `FlightPhysics` 中把加力推力设为“目标速度平飞阻力 × 1.35”
+    （目标速度保持，达到后自然平衡；关闭后回到普通推力）；
+  - 目标速度按玩家背包与当前速度计算：
+    `max(65, 玩家背包vMax + 30, 玩家当前速度 + 20)`，钳制到 180 m/s；
+    额定参考：T1≈65、T2≈70、T3≈110 m/s（T3 基础 80，保证加力高于玩家）。
+  - 直到与目标距离 ≥350 格，或 EXTEND 最多 180 tick（9 秒）超时。
+- **REACQUIRE（关闭加力回头）**：
+  - 关闭加力；朝当前目标位置（丢失则用最后已知位置）转向；
+  - 目标可见且机头误差 ≤30° 时结束；否则最多 140 tick（7 秒）超时；
+  - 结束后交回正常 ATTACK/ALERT/SEARCH；**不会依赖持续看见玩家才能结束**。
+- **防卡死/防循环**：
+  - 目标死亡或状态机回 SEARCH 时立即中止脱离；
+  - 脱离期间不开火，`applyFireControlSteer` 不覆盖脱离方向；
+  - 结束后的冷却 200 tick，防止刚回头又因僵持立即脱离；
+  - 丢失目标时使用 lastKnownTargetPos 完成回头，超时后由现有 ALERT/SEARCH 接管。
+- 调试 `[FB-AI]` 增加 `disengaging/disengagePhase/disengageTicks/stalemateTicks/afterburner/afterburnerSpeed`。

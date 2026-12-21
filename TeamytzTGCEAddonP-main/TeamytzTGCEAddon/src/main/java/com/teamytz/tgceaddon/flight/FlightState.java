@@ -56,6 +56,9 @@ public final class FlightState {
     public double debugAimErrDeg;
     public double debugLateralErrDeg;
     public double debugVerticalErrDeg;
+    /** 1.16.0：加力（脱离）状态；由 AI 控制，玩家默认 false */
+    public boolean afterburner;
+    public double afterburnerTargetSpeed;
 
     /** 客户端：上一 tick / 当前 tick 的机体滚转角（度），用于渲染插值，避免相机滚转 20Hz 卡顿 */
     public double prevBankDeg;
@@ -116,6 +119,8 @@ public final class FlightState {
         debugAimErrDeg = 0.0D;
         debugLateralErrDeg = 0.0D;
         debugVerticalErrDeg = 0.0D;
+        afterburner = false;
+        afterburnerTargetSpeed = 0.0D;
         prevForward = new Vec3d(0.0D, 0.0D, 1.0D);
         fuelAccum = 0.0D;
         prevBankDeg = 0.0D;

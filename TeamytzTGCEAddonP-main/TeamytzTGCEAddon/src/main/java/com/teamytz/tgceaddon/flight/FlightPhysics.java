@@ -46,6 +46,18 @@ public final class FlightPhysics {
             liftDir = liftDir.normalize();
 
             double thrust = s.throttle * p.thrustMax;
+            if (s.afterburner) {
+                // 1.16.0：AI 加力脱离。使用“目标速度下的平飞阻力”作为固定加力推力：
+                // 低于目标速度时自然加速，高于目标速度时阻力增大自然减速；没有速度反馈环，避免推重振荡。
+                double targetSpeed = Math.max(p.vMaxTarget + 5.0D, s.afterburnerTargetSpeed);
+                double qT = 0.5D * p.rho * targetSpeed * targetSpeed;
+                double clLevel = FlightMath.clamp(p.mass * FlightConfig.G0 / Math.max(1.0D, qT * p.wingArea),
+                        -p.clMax, p.clMax);
+                double cdLevel = p.cd0 + p.kInduced * clLevel * clLevel;
+                // 1.35：补偿大速度/机动时的诱导阻力与实际姿态偏差，确保加力能真正超过目标速度。
+                double dragAtTarget = (qT * p.wingArea * cdLevel + p.extraDragK * targetSpeed * targetSpeed) * 1.35D;
+                thrust = FlightMath.clamp(dragAtTarget, 0.0D, p.thrustMax * 10.0D);
+            }
             Vec3d force = s.forward.scale(thrust)
                     .add(liftDir.scale(qbar * p.wingArea * cl))
                     .add(vhat.scale(-qbar * p.wingArea * cd))

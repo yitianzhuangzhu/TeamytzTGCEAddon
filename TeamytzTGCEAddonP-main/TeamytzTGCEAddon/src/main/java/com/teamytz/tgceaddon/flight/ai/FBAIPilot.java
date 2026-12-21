@@ -40,7 +40,9 @@ public final class FBAIPilot {
         PATROL,
         COMBAT,
         /** 1.14.8：知道玩家存在但未发现/未击杀 → 在 100 格高度盘旋索敌 */
-        ALERT
+        ALERT,
+        /** 1.16.0：单环僵持后加力脱离 / 回头对头 */
+        DISENGAGE
     }
 
     private Mode mode = Mode.PATROL;
@@ -94,9 +96,28 @@ public final class FBAIPilot {
      * 不直接调用 FlightController/FlightPhysics（由 Host 统一执行）。
      */
     public void tick(EntityFB fb, FlightState state, FlightInput input, FlightProfile profile, double dt,
-                     EntityLivingBase target, boolean radarLocked, boolean alert) {
+                     EntityLivingBase target, boolean radarLocked, boolean alert,
+                     boolean disengaging, Vec3d disengageAim) {
         if (!initialized) {
             init(fb.posX, fb.posY, fb.posZ);
+        }
+        if (disengaging) {
+            // 1.16.0：脱离/回头阶段由 EntityFB 直接给出方向；加力由 FlightState.afterburner 控制
+            mode = Mode.DISENGAGE;
+            extendTicks = 0;
+            input.manualPitch = 0.0D;
+            input.manualRoll = 0.0D;
+            input.throttleUp = false;
+            input.throttleDown = false;
+            input.gLimit = G_LIMIT;
+            Vec3d aim = disengageAim;
+            if (aim == null || aim.lengthVector() < 1.0E-4D) {
+                aim = state.forward;
+            }
+            state.aimDir = aim.normalize();
+            state.throttle = 1.0D;
+            state.phase = FlightPhase.CUSTOM_POWERED;
+            return;
         }
         if (target != null && !target.isDead) {
             mode = Mode.COMBAT;
