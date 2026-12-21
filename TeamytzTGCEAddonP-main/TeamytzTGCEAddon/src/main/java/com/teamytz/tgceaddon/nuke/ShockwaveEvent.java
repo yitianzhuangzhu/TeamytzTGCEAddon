@@ -77,6 +77,8 @@ public class ShockwaveEvent {
 
     /** 已经吃过点燃带/冲击带伤害的实体 id（防重复） */
     public final Set<Integer> damagedEntities = new HashSet<>();
+    /** 已经被冲击波击退过的生物 id（防重复；1.22.0 与伤害解耦） */
+    public final Set<Integer> pushedEntities = new HashSet<>();
 
     /** 超过每 tick 预算的脆弱方块（坐标），后续 tick 补做 */
     private final Deque<BlockPos> pending = new ArrayDeque<>();
@@ -172,6 +174,8 @@ public class ShockwaveEvent {
 
         // 3) 三区伤害（安全模式不阻止伤害；只处理 R_core 之外的点燃带/冲击带）
         if (radius > rCore && radius > prevRadius) {
+            // 1.22.0：冲击波范围内的生物先击退（与伤害解耦，即使被伤害打死也有明显击退）
+            applyShockwaveKnockback(world);
             applyZoneDamage(world);
         }
 
@@ -402,24 +406,80 @@ public class ShockwaveEvent {
             if (amount > 0.0F) {
                 e.attackEntityFrom(DamageSource.causeExplosionDamage(coreExplosion), amount);
             }
-            double kb = inIgniteZone ? kbIgnite : kbShock;
-            if (kb > 0.0D) {
-                double len = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
-                if (len > 1.0E-4D) {
-                    double kbEff = kb;
-                    if (e instanceof EntityLivingBase) {
-                        kbEff = EnchantmentProtection.getBlastDamageReduction((EntityLivingBase) e, kb);
-                    }
-                    e.motionX += (ddx / len) * kbEff;
-                    e.motionY += (ddy / len) * kbEff;
-                    e.motionZ += (ddz / len) * kbEff;
-                }
-            }
             if (inIgniteZone && burnTicks > 0 && e instanceof EntityLivingBase) {
                 ((EntityLivingBase) e).setFire(burnTicks);
             }
             damagedEntities.add(id);
             damagedThisTick++;
+        }
+    }
+
+    // ===== 1.22.0：冲击波击退（只对生物 EntityLivingBase） =====
+
+    /**
+     * 波前经过时把 R_shock 内（R_core 之外，爆心内的生物已由原版 Explosion 击退）的生物向外掀飞：
+     * 水平向外 + 上抛分量，写入 motion 并置 {@code velocityChanged = true}（让客户端收到速度包，击退可见）。
+     * 与伤害互不依赖：即使随后被点燃带/冲击带伤害打死也会被甩出去。
+     * 每人（实体 id）只击退一次；排除投射物、射手（damageOwner=false 时）、旁观者。
+     */
+    private void applyShockwaveKnockback(World world) {
+        double r = radius;
+        AxisAlignedBB aabb = new AxisAlignedBB(x - r, y - r, z - r, x + r, y + r, z + r);
+        List<EntityLivingBase> list = world.getEntitiesWithinAABB(EntityLivingBase.class, aabb);
+        if (list.isEmpty()) {
+            return;
+        }
+        float kbIgnite = ConfigHandler.nukeKnockbackIgniteZone;
+        float kbShock = ConfigHandler.nukeKnockbackShockZone;
+        boolean damageOwner = ConfigHandler.nukeDamageOwner;
+        for (EntityLivingBase e : list) {
+            if (e == null || e.isDead) {
+                continue;
+            }
+            int id = e.getEntityId();
+            if (pushedEntities.contains(id)) {
+                continue;
+            }
+            if (!damageOwner && id == this.shooterId) {
+                continue;
+            }
+            if (e instanceof EntityPlayer && ((EntityPlayer) e).isSpectator()) {
+                continue;
+            }
+            double ex = e.posX;
+            double ey = e.posY + (double) e.height * 0.5D;
+            double ez = e.posZ;
+            double ddx = ex - x;
+            double ddy = ey - y;
+            double ddz = ez - z;
+            double d = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+            if (d <= rCore || d > r || d > rShock) {
+                continue; // 爆心内由原版 Explosion 击退；波前还没到的等下一 tick
+            }
+            double kb = (d <= rIgnite) ? kbIgnite : kbShock;
+            if (kb <= 0.0D) {
+                pushedEntities.add(id);
+                continue;
+            }
+            if (e instanceof EntityLivingBase) {
+                kb = EnchantmentProtection.getBlastDamageReduction(e, kb);
+            }
+            double hl = Math.sqrt(ddx * ddx + ddz * ddz);
+            double hx;
+            double hz;
+            if (hl > 1.0E-4D) {
+                hx = ddx / hl;
+                hz = ddz / hl;
+            } else {
+                hx = 0.0D;
+                hz = 0.0D;
+            }
+            e.motionX += hx * kb;
+            e.motionZ += hz * kb;
+            // 上抛：保证被掀离地面（与 kb 成正比，至少 0.22 格/tick）
+            e.motionY += Math.max(0.22D, kb * 0.35D);
+            e.velocityChanged = true; // 关键：让客户端收到速度包，击退才会显示出来
+            pushedEntities.add(id);
         }
     }
 

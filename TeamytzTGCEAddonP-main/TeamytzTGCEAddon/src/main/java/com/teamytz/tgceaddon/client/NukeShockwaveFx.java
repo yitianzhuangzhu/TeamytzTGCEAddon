@@ -133,7 +133,7 @@ public final class NukeShockwaveFx {
         boolean underground = e.y < (double) centerTop - 4.0D;
         double angJitter = mc.world.rand.nextDouble() * (Math.PI * 2.0D / (double) n);
         // 越靠外扬尘越稀（按 r/R_shock 降低每点概率），避免远端堆叠
-        double density = 1.0D - 0.55D * Math.min(1.0D, r / Math.max(0.05D, e.rShock));
+        double density = 1.0D - 0.25D * Math.min(1.0D, r / Math.max(0.05D, e.rShock));
 
         for (int i = 0; i < n; i++) {
             if (mc.world.rand.nextDouble() > density) {

@@ -51,10 +51,10 @@ public final class NukeClientState {
         public final double rShock;
         public final float speed;
         public final long startWorldTime;
-        /** 收到包时客户端世界的 totalWorldTime（用于同一世界时钟对齐） */
-        public final long receivedWorldTime;
+        /** 收到包时的客户端 tick 计数（1.22.0：客户端本地时钟，避免世界时间同步延迟导致 r(t) 错位） */
+        public final long receivedClientTicks;
 
-        Event(NukeEventMessage m, long receivedWorldTime) {
+        Event(NukeEventMessage m, long receivedClientTicks) {
             this.eventId = m.eventId;
             this.dimension = m.dimension;
             this.x = m.x;
@@ -65,7 +65,7 @@ public final class NukeClientState {
             this.rShock = m.rShock;
             this.speed = m.speed;
             this.startWorldTime = m.startWorldTime;
-            this.receivedWorldTime = receivedWorldTime;
+            this.receivedClientTicks = receivedClientTicks;
         }
     }
 
@@ -90,6 +90,8 @@ public final class NukeClientState {
 
     private static final List<Event> EVENTS = new ArrayList<>();
     private static final List<PendingSound> PENDING_SOUNDS = new ArrayList<>();
+    /** 客户端 tick 计数（NukeClientState.onClientTick 末尾 +1），用于计算事件经过的 tick 数 */
+    private static long clientTicks = 0L;
 
     // 橙黄色缓存（解析 "r,g,b"）
     private static Vec3d orangeColor = null;
@@ -105,7 +107,7 @@ public final class NukeClientState {
         }
         Minecraft mc = Minecraft.getMinecraft();
         long now = (mc.world != null) ? mc.world.getTotalWorldTime() : 0L;
-        Event ev = new Event(m, now);
+        Event ev = new Event(m, clientTicks);
         EVENTS.add(ev);
 
         if (mc.world != null) {
@@ -140,6 +142,7 @@ public final class NukeClientState {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        clientTicks++;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.world == null) {
             EVENTS.clear();
@@ -195,18 +198,9 @@ public final class NukeClientState {
         PENDING_SOUNDS.clear();
     }
 
-    /** 事件已经过的 tick 数（客户端世界时钟；异常时退回收到时刻） */
+    /** 事件已经过的 tick 数（1.22.0：客户端本地 tick 计数，从收到事件包起算，单调且无世界时间同步延迟） */
     public static double elapsedTicks(Event e) {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.world == null) {
-            return -1.0D;
-        }
-        long now = mc.world.getTotalWorldTime();
-        double el = (double) (now - e.startWorldTime);
-        if (el < -20.0D || el > 100000.0D) {
-            el = (double) (now - e.receivedWorldTime);
-        }
-        return Math.max(0.0D, el);
+        return Math.max(0.0D, (double) (clientTicks - e.receivedClientTicks));
     }
 
     // ===== 天空/雾染色（阶段 7） =====

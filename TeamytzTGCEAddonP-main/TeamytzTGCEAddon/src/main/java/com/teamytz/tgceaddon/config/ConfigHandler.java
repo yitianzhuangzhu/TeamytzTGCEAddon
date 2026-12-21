@@ -117,9 +117,9 @@ public class ConfigHandler {
     public static float nukeShakeStrength = 0.6f;
     /** 贴地冲击波粒子 */
     public static boolean nukeShockParticleEnabled = true;
-    public static int nukeShockParticleCount = 64;
+    public static int nukeShockParticleCount = 96;
     /** 冲击波前沿贴地扬尘：每 tick 沿地面环生成的尘团数（0=关闭） */
-    public static int nukeShockTrailCount = 10;
+    public static int nukeShockTrailCount = 24;
     public static int nukeShockParticleEveryNTicks = 1;
     /** 破坏方块时碎屑粒子概率 */
     public static float nukeShockDustChance = 0.1f;
@@ -264,9 +264,9 @@ public class ConfigHandler {
                 "相机震动幅度（度）");
         nukeShockParticleEnabled = config.getBoolean("shockParticleEnabled", CATEGORY_NUKE, true,
                 "贴地冲击波粒子环（客户端）");
-        nukeShockParticleCount = config.getInt("shockParticleCount", CATEGORY_NUKE, 64, 4, 128,
+        nukeShockParticleCount = config.getInt("shockParticleCount", CATEGORY_NUKE, 96, 4, 160,
                 "核爆瞬间在爆心一次性生成的云团系统数（越多环越密；粒子自己向外扩散）");
-        nukeShockTrailCount = config.getInt("shockTrailCount", CATEGORY_NUKE, 10, 0, 64,
+        nukeShockTrailCount = config.getInt("shockTrailCount", CATEGORY_NUKE, 24, 0, 128,
                 "冲击波前沿贴地扬尘：每 tick 沿地面环生成的尘团数（0=关闭）");
         nukeShockParticleEveryNTicks = config.getInt("shockParticleEveryNTicks", CATEGORY_NUKE, 1, 1, 20,
                 "冲击波粒子发射间隔（tick）");
