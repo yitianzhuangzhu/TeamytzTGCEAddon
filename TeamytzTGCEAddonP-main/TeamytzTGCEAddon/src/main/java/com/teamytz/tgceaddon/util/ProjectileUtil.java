@@ -3,7 +3,6 @@ package com.teamytz.tgceaddon.util;
 import com.teamytz.tgceaddon.entities.projectiles.OverloadGuidedMissileProjectile;
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.flight.FlightManager;
-import com.teamytz.tgceaddon.flight.FlightPhase;
 import com.teamytz.tgceaddon.flight.FlightState;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -25,10 +24,11 @@ import java.util.WeakHashMap;
  *       （即最终速度 ≈ 玩家速度 + 导弹动力段加速）。</li>
  * </ul>
  *
- * <p><b>1.21.0 限制</b>（用户要求）：速度继承设计<b>只在玩家处于飞行状态时生效</b>
- * （{@link #isPlayerFlying}：自定义飞行 CUSTOM_POWERED/CUSTOM_GLIDE、喷气上升 JETPACK_ASCENT、
- * 潜行滑翔 gliding、原版鞘翅飞行、创造飞行）。地面走路/跑跳/站立发射时不再叠加玩家速度、
- * 也不登记导弹动力段，恢复科技枪原版弹道（避免跳起/移动时导弹初速偏向移动方向造成偏移）。</p>
+ * <p><b>1.21.0/1.21.1 限制</b>（用户要求）：速度继承设计<b>只在玩家处于本模组（工作区）的自定义飞行/滑翔时生效</b>
+ * （{@link #isPlayerFlying}：{@code FlightPhase.isCustomFlight()} 的 CUSTOM_POWERED/CUSTOM_GLIDE，
+ * 或非 CUSTOM 潜行滑翔标记 {@code FlightState.gliding}）。
+ * <b>不包含</b>：创造模式飞行、原版鞘翅飞行、科技枪喷气上升 JETPACK_ASCENT。地面走路/跑跳/站立发射时
+ * 不叠加玩家速度、也不登记导弹动力段，恢复科技枪原版弹道（避免跳起/移动时导弹初速偏向移动方向造成偏移）。</p>
  *
  * <p>实现挂点：`MixinGenericProjectileVelocity` 在 techguns {@code GenericProjectile} 的
  * 玩家构造函数 RETURN 调用 {@link #onPlayerProjectileCreated}，并在其 onUpdate HEAD 调用
@@ -52,15 +52,15 @@ public final class ProjectileUtil {
     }
 
     /**
-     * 玩家是否处于"飞行状态"——只有飞行状态才允许投射物继承玩家速度矢量。
+     * 玩家是否处于本模组的"自定义飞行/滑翔"状态——只有这时才允许投射物继承玩家速度矢量。
      *
-     * <p>判定（服务端可用）：</p>
+     * <p>判定（服务端可用，只看工作区 FlightManager 的自定义飞行状态）：</p>
      * <ul>
-     *   <li>自定义飞行：{@code FlightManager.getServerState(player).phase} 为 CUSTOM_POWERED / CUSTOM_GLIDE；</li>
-     *   <li>喷气上升 JETPACK_ASCENT 或非 CUSTOM 潜行滑翔（{@code gliding}）；</li>
-     *   <li>原版鞘翅飞行（{@code isElytraFlying()}）；</li>
-     *   <li>创造模式飞行（{@code capabilities.isFlying}）。</li>
+     *   <li>自定义飞行/滑翔：{@code FlightManager.getServerState(player).phase} 为 CUSTOM_POWERED / CUSTOM_GLIDE
+     *       （{@code phase.isCustomFlight()}）；</li>
+     *   <li>非 CUSTOM 的潜行滑翔：{@code FlightState.gliding}。</li>
      * </ul>
+     * <p>创造模式飞行、原版鞘翅飞行、JETPACK_ASCENT 都<b>不</b>算（用户 1.21.1 定）。</p>
      */
     public static boolean isPlayerFlying(EntityPlayer player) {
         if (player == null) {
@@ -69,16 +69,13 @@ public final class ProjectileUtil {
         try {
             FlightState state = FlightManager.getServerState(player);
             if (state != null) {
-                if (state.phase.isCustomFlight() || state.phase == FlightPhase.JETPACK_ASCENT || state.gliding) {
+                if (state.phase.isCustomFlight() || state.gliding) {
                     return true;
                 }
             }
         } catch (Throwable ignored) {
         }
-        if (player.isElytraFlying()) {
-            return true;
-        }
-        return player.capabilities != null && player.capabilities.isFlying;
+        return false;
     }
 
     private static final class MissileBoost {
