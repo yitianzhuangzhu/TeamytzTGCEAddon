@@ -23,6 +23,7 @@ public class ConfigHandler {
     private static final String CATEGORY_PROJECTILE = "弹丸穿透";
     private static final String CATEGORY_FLIGHT = "飞行";
     private static final String CATEGORY_NUKE = "核弹";
+    private static final String CATEGORY_BLAST = "爆炸";
 
     private static Configuration config;
 
@@ -129,6 +130,26 @@ public class ConfigHandler {
     public static boolean nukeRadiationEnabled = true;
     /** 调试日志（事件/半径/块数/耗时） */
     public static boolean nukeDebug = false;
+    /** 第一轮爆心方块破坏：true=自研射线爆炸（球面射线+方块成本预算）；false=回退原版 Explosion 方块计算 */
+    public static boolean nukeRayExplosionEnabled = true;
+    /** 射线爆炸：每条射线的能量预算（如 20） */
+    public static float nukeRayEnergy = 20.0f;
+    /** 射线爆炸：单条射线最大射程（格） */
+    public static float nukeRayRadius = 20.0f;
+    /** 射线爆炸：射线密度（条/格²球面），射线数 = 密度 × 4πR² */
+    public static float nukeRayDensity = 1.0f;
+
+    // ===== 自研爆炸体系（docs/19） =====
+    /** 方块成本 = max(1, ceil(sqrt(爆炸抗性) × costScale))；默认 1.2 与原版 size=24 爆炸威力拟合 */
+    public static float blastCostScale = 1.2f;
+    /** true=液体按成本阻挡/可被破坏；false=射线穿过液体（不扣能量不破坏） */
+    public static boolean blastLiquidsBlockRays = false;
+    /** 方块成本覆盖：modid:name=cost 或 modid:name:meta=cost（cost=0 表示不可破坏） */
+    public static String[] blastCostOverrides = new String[0];
+    /** 射线爆炸永不破坏的方块黑名单 */
+    public static String[] blastBlacklist = new String[]{"minecraft:bedrock", "minecraft:end_portal_frame"};
+    /** 是否允许射线爆炸进入/加载未加载区块 */
+    public static boolean blastAffectUnloadedChunks = false;
 
     /** 按枪械警示半径表(懒加载;小写,支持省略命名空间) */
     private static java.util.Map<String, Float> gunRadiusMap = null;
@@ -278,6 +299,27 @@ public class ConfigHandler {
                 "是否生成科技枪 EntityRadiation（1200 tick，内 R_core 强度 9、外 R_shock 强度 2）");
         nukeDebug = config.getBoolean("nukeDebug", CATEGORY_NUKE, false,
                 "核弹调试日志（事件/半径/块数/耗时）");
+        nukeRayExplosionEnabled = config.getBoolean("rayExplosionEnabled", CATEGORY_NUKE, true,
+                "第一轮爆心方块破坏：true=自研射线爆炸（球面射线+方块成本预算）；false=原版 Explosion 方块计算（回退开关）");
+        nukeRayEnergy = config.getFloat("rayEnergy", CATEGORY_NUKE, 20.0f, 1.0f, 200.0f,
+                "射线爆炸：每条射线的能量预算（如 20）");
+        nukeRayRadius = config.getFloat("rayRadius", CATEGORY_NUKE, 20.0f, 4.0f, 64.0f,
+                "射线爆炸：单条射线最大射程（格）");
+        nukeRayDensity = config.getFloat("rayDensity", CATEGORY_NUKE, 1.0f, 0.1f, 4.0f,
+                "射线爆炸：射线密度（条/格²球面），射线数 = 密度 × 4πR²");
+
+        // ===== 自研爆炸体系（docs/19）=====
+        blastCostScale = config.getFloat("costScale", CATEGORY_BLAST, 1.2f, 0.1f, 10.0f,
+                "方块成本 = max(1, ceil(sqrt(爆炸抗性) × costScale))；默认 1.2 与原版 size=24 爆炸威力拟合");
+        blastLiquidsBlockRays = config.getBoolean("liquidsBlockRays", CATEGORY_BLAST, false,
+                "true=液体按成本阻挡/可被破坏；false=射线穿过液体（不扣能量不破坏）");
+        blastCostOverrides = config.getStringList("costOverrides", CATEGORY_BLAST, new String[0],
+                "方块成本覆盖：modid:name=cost 或 modid:name:meta=cost（cost=0 表示不可破坏）");
+        blastBlacklist = config.getStringList("blacklist", CATEGORY_BLAST,
+                new String[]{"minecraft:bedrock", "minecraft:end_portal_frame"},
+                "射线爆炸永不破坏的方块黑名单（注册名 modid:name 或 modid:name:meta）");
+        blastAffectUnloadedChunks = config.getBoolean("affectUnloadedChunks", CATEGORY_BLAST, false,
+                "是否允许射线爆炸进入/加载未加载区块（默认 false：射线停在未加载区块前）");
 
         config.save();
 

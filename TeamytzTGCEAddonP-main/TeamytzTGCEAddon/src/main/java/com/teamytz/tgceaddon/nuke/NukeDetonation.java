@@ -5,6 +5,7 @@ import java.util.List;
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.config.ConfigHandler;
 import com.teamytz.tgceaddon.entities.projectiles.BlockPenetration;
+import com.teamytz.tgceaddon.explosion.RayExplosion;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -81,8 +82,16 @@ public final class NukeDetonation {
 
         Entity exploder = shooter != null ? shooter : projectile;
 
-        // ===== 第一轮 · 爆心：原版判定 =====
-        Explosion ex = new Explosion(world, exploder, x, y, z, size, false, true);
+        // ===== 第一轮 · 爆心 =====
+        // 1.23.0：默认用自研射线爆炸算方块（球面射线 + 方块成本预算，见 docs/19）；
+        // 配置 rayExplosionEnabled=false 时回退原版 Explosion 的 16³ 方块计算（完全旧行为）。
+        Explosion ex;
+        if (ConfigHandler.nukeRayExplosionEnabled) {
+            ex = new RayExplosion(world, exploder, x, y, z, size, blockDestructionAllowed,
+                    ConfigHandler.nukeRayEnergy, ConfigHandler.nukeRayRadius, ConfigHandler.nukeRayDensity);
+        } else {
+            ex = new Explosion(world, exploder, x, y, z, size, false, true);
+        }
         if (ForgeEventFactory.onExplosionStart(world, ex)) {
             // 原版语义：被其它 mod 取消 → 整次爆炸不执行（我们也不做粒子/音效/冲击波）
             if (ConfigHandler.nukeDebug) {
