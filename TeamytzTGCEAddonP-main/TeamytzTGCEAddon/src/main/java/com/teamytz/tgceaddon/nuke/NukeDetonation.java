@@ -91,7 +91,13 @@ public final class NukeDetonation {
             return null;
         }
         // 内部：方块候选 + 爆心区实体伤害/击退 + ForgeEventFactory.onExplosionDetonate
-        ex.doExplosionA();
+        // 1.22.1：标记核弹伤害结算窗口 —— DynamicStealth 适配据此跳过近战/潜行攻击与刺杀增益
+        NukeDamageContext.enter();
+        try {
+            ex.doExplosionA();
+        } finally {
+            NukeDamageContext.leave();
+        }
 
         int broken = 0;
         if (blockDestructionAllowed) {

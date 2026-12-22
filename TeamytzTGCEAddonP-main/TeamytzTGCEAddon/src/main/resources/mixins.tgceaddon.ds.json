@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.7",
+  "package": "com.teamytz.tgceaddon.mixin.ds",
+  "compatibilityLevel": "JAVA_8",
+  "verbose": true,
+  "mixins": [
+    "MixinDynamicStealthNuke"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

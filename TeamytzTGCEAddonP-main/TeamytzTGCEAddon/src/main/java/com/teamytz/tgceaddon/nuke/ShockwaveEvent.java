@@ -176,7 +176,13 @@ public class ShockwaveEvent {
         if (radius > rCore && radius > prevRadius) {
             // 1.22.0：冲击波范围内的生物先击退（与伤害解耦，即使被伤害打死也有明显击退）
             applyShockwaveKnockback(world);
-            applyZoneDamage(world);
+            // 1.22.1：点燃带/冲击带伤害同样标记为核弹伤害（DynamicStealth 刺杀/潜行攻击联动不生效）
+            NukeDamageContext.enter();
+            try {
+                applyZoneDamage(world);
+            } finally {
+                NukeDamageContext.leave();
+            }
         }
 
         if (pending.size() > BACKLOG_WARN_SIZE && !backlogWarned) {
