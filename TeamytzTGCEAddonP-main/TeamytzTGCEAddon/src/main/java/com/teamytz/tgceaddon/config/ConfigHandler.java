@@ -65,10 +65,10 @@ public class ConfigHandler {
     public static float nukeCoreExplosionSize = 24.0f;
     /** 第一轮爆心破坏方块的掉落概率（0=不掉落；1/size=原版风格） */
     public static float nukeCoreDropChance = 0.0f;
-    /** 点燃带外边界（必须 > R_core） */
-    public static float nukeIgniteRadius = 60.0f;
-    /** 冲击波最大半径（8..96 夹取） */
-    public static float nukeShockRadius = 80.0f;
+    /** 点燃带外边界（必须 > R_core）；1.24.0：60→90（燃烧范围 1.5 倍） */
+    public static float nukeIgniteRadius = 90.0f;
+    /** 冲击波最大半径（8..128 夹取）；1.24.0：80→96（须大于点燃半径，保持冲击波在最外层） */
+    public static float nukeShockRadius = 96.0f;
     /** 冲击波前沿速度（格/tick） */
     public static float nukeShockSpeed = 2.0f;
     /** 冲击波每 tick 破坏预算（阶段 3 起用） */
@@ -231,9 +231,9 @@ public class ConfigHandler {
                 "第一轮爆心：原版 Explosion 的 size（爆心伤害半径 = 2*size）");
         nukeCoreDropChance = config.getFloat("coreDropChance", CATEGORY_NUKE, 0.0f, 0.0f, 1.0f,
                 "第一轮爆心破坏方块的掉落概率（0=不掉落）");
-        nukeIgniteRadius = config.getFloat("igniteRadius", CATEGORY_NUKE, 60.0f, 4.0f, 256.0f,
-                "点燃带外边界（须 > 爆心半径 2*size）");
-        nukeShockRadius = config.getFloat("shockRadius", CATEGORY_NUKE, 80.0f, 8.0f, 128.0f,
+        nukeIgniteRadius = config.getFloat("igniteRadius", CATEGORY_NUKE, 90.0f, 4.0f, 256.0f,
+                "点燃带外边界（须 > 爆心半径 2*size）；默认 90 = 原 60 的 1.5 倍");
+        nukeShockRadius = config.getFloat("shockRadius", CATEGORY_NUKE, 96.0f, 8.0f, 128.0f,
                 "冲击波最大半径（8..128）");
         nukeShockSpeed = config.getFloat("shockSpeed", CATEGORY_NUKE, 2.0f, 0.05f, 16.0f,
                 "冲击波前沿速度（格/tick）");
