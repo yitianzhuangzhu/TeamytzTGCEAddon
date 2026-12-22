@@ -646,3 +646,22 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   `travel()` 在死亡时模拟科技枪直升机的自由落体：保留死亡瞬间的水平惯性、重力下坠、空气/水面阻力与地形碰撞（客户端由服务端位置同步）。
 - 死亡开始时把 `DATA_VISUAL_THROTTLE/DATA_VISUAL_SPEED` 清零，停止喷气尾焰粒子。
 - 触发入口：FB 被击杀进入原版 `onDeathUpdate` 生命周期即可（无额外命令）。
+
+
+### 11.24 1.24.1 FB 死亡滑翔（保留姿态/起火尾焰）+ 尾焰位置精确对齐
+- **死亡滑翔**（取代 1.23.1 的重力坠落）：
+  - 移除 `travel()` 的死亡自由落体；新增 `EntityFB.updateDeathGlide()`：死亡后保持死亡瞬间的机体姿态
+    （rotationYaw/Pitch/滚转/速度矢量都不再变化），沿最后的速度矢量匀速直线滑翔；只有撞到地形/建筑时被 `move` 碰撞挡停；
+  - 5 秒（100 tick）后仍按 1.23.1 的方式播放 HELICOPTER_EXPLODE 并生成 HelicopterDeathExplosion 爆炸粒子；
+  - 死亡期间不再执行 AI/传感器/武器/热诱弹；`DATA_VISUAL_THROTTLE/SPEED` 清零使模型自带尾焰骨骼熄灭。
+- **死亡起火尾焰**：`FB1Renderer.doRender` 在 `getHealth() <= 0 && !isDead` 时，于 8 个起火点每 tick 各生成一份
+  `FlamethrowerTrailFlames`（左右发动机喷口、左右发动机舱顶部、左右翼根、机身背部、机身后段），
+  表现“机体烧起来”的多条尾焰；正常飞行仍只在左右发动机喷口各生成一份。
+- **尾焰与发动机对齐**（修复偏移/机动时左右漂移）：
+  - 旧实现用 `entity.rotationYaw` / `entity.getLook(partialTicks)`（rotationYawHead）和水平 right 向量计算喷口位置，
+    且没有应用滚转；而 GeckoLib 模型实际使用 `lerp(prevRenderYawOffset, renderYawOffset)` 的 yaw、
+    `lerp(prevRotationPitch, rotationPitch)` 的 pitch 与 `getVisualBankDeg()` 的滚转（Rz(-bank)）；
+  - 新实现 `FB1Renderer.modelPointToWorld(gx,gy,gz,partialTicks)` 严格复刻渲染管线
+    `Ry(180-yaw)·Rx(-pitch)·Rz(-bank)·S(0.75)·(p_geo/16 + (0,-1.625,1.65625))`，
+    喷口取模型尾焰骨骼 group* 的喷口截面中心 geo (±17, 49, 98)；位置随俯仰/滚转一起旋转，不再漂移；
+  - 覆写 `getDeathMaxRotation` 返回 0，关闭 GeoEntityRenderer 在 deathTime>0 时的死亡倒地旋转，保持最后飞行姿态。

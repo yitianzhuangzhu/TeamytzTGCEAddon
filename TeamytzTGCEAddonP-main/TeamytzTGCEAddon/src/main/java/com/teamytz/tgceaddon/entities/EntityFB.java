@@ -208,42 +208,44 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     @Override
     public void onLivingUpdate() {
         super.onLivingUpdate();
-        // 1.23.1：死亡坠落阶段（getHealth()<=0 且尚未 setDead）不再跑 AI/感知/武器/热诱弹，
-        // 由下方 travel() 执行仿科技枪直升机的自由落体，直到 onDeathUpdate 在 100 tick 时引爆。
-        if (!this.world.isRemote && !this.isDead && this.getHealth() > 0.0F) {
-            updateFlareResponse();
-            updateFBFlight();
+        // 1.24.1：死亡滑翔阶段（getHealth()<=0 且尚未 setDead）不再跑 AI/感知/武器/热诱弹，也不再坠落，
+        // 保持死亡瞬间的飞行姿态与速度矢量直线滑翔，直到 onDeathUpdate 在 100 tick 时引爆。
+        if (!this.world.isRemote && !this.isDead) {
+            if (this.getHealth() > 0.0F) {
+                updateFlareResponse();
+                updateFBFlight();
+            } else if (this.deathTime < DEATH_EXPLODE_TICKS) {
+                updateDeathGlide();
+            }
         }
     }
 
     /**
      * 存活：自定义飞行完全接管移动（updateFBFlight 写回位置），原版 travel 不再施加走路/重力/摩擦。
-     * 死亡坠落（1.23.1，仿科技枪 EntityFlying 直升机）：保留死亡瞬间的水平惯性，受重力下坠并带空气阻力与
-     * 地形/水面碰撞，直到 onDeathUpdate 在 {@link #DEATH_EXPLODE_TICKS} tick 后引爆。客户端由服务端位置同步。
+     * 死亡滑翔（1.24.1）改由 {@link #updateDeathGlide()} 在 onLivingUpdate 中直接推进，travel 保持 no-op。
      */
     @Override
     public void travel(float strafe, float vertical, float forward) {
-        if (this.world.isRemote || this.getHealth() > 0.0F) {
+        // no-op：位置由 updateFBFlight（存活）或 updateDeathGlide（死亡滑翔）写回
+    }
+
+    /**
+     * 1.24.1：死亡滑翔 —— 移除重力坠落。保持死亡瞬间的飞行姿态（rotationYaw/rotationPitch/滚转不变）
+     * 与当前速度矢量，沿最后方向匀速直线滑翔；只有撞到地形/建筑时由 move 的碰撞停止。
+     * 客户端由服务端位置同步；机头朝向/滚转不再变化，也不会再执行任何 AI 机动。
+     */
+    private void updateDeathGlide() {
+        Vec3d v = flightState.velocity;
+        if (v == null) {
             return;
         }
-        if (this.isInWater()) {
-            this.move(MoverType.SELF, this.motionX, this.motionY, this.motionZ);
-            this.motionX *= 0.8D;
-            this.motionY *= 0.8D;
-            this.motionZ *= 0.8D;
-        } else if (this.isInLava()) {
-            this.move(MoverType.SELF, this.motionX, this.motionY, this.motionZ);
-            this.motionX *= 0.5D;
-            this.motionY *= 0.5D;
-            this.motionZ *= 0.5D;
-        } else {
-            this.motionY -= 0.08D;
-            this.move(MoverType.SELF, this.motionX, this.motionY, this.motionZ);
-            double friction = this.onGround ? 0.6D : 0.98D;
-            this.motionX *= friction;
-            this.motionZ *= friction;
-            this.motionY *= 0.98D;
+        double dx = v.x / 20.0D;
+        double dy = v.y / 20.0D;
+        double dz = v.z / 20.0D;
+        if (dx * dx + dy * dy + dz * dz < 1.0E-8D) {
+            return;
         }
+        this.move(MoverType.SELF, dx, dy, dz);
     }
 
     /**
@@ -254,15 +256,17 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
      *       播放 {@link TGSounds#HELICOPTER_EXPLODE}（音量 6，音高 1），并在
      *       (x, y-8, z) 生成科技枪自带的 "HelicopterDeathExplosion" 粒子
      *       （冲击波、烟团、火球、爆炸环、碎片，见 techguns fxlist）；</li>
-     *   <li>若 FB 已坠地，"y-8" 会在地表以下，此处取地表高度作下限，避免爆炸效果被地形掩埋
-     *       （空中时仍与科技枪完全一致）。</li>
+     *   <li>1.24.1：死亡后不再坠落，而是保持最后一刻的飞行姿态匀速直线滑翔（见 {@link #updateDeathGlide()}）；
+     *       若滑翔途中撞上地形/水面停住，"y-8" 会在地表以下，此处取地表高度作下限，避免爆炸效果被地形掩埋
+     *       （仍在空中时与科技枪完全一致）。</li>
      * </ul>
      */
     @Override
     protected void onDeathUpdate() {
         if (this.deathTime == 0) {
             if (!this.world.isRemote) {
-                // 停止喷气尾焰：DATA_VISUAL_THROTTLE 清零后 FB1Renderer 不再生成 FlamethrowerTrailFlames
+                // 清零油门/速度数据：模型自身的尾焰骨骼（FB1Model FLAME_BONES）与喷气尾焰停止，
+                // 死亡滑翔期间的“起火”尾焰由 FB1Renderer 按 getHealth()<=0 单独生成
                 this.dataManager.set(DATA_VISUAL_THROTTLE, 0.0F);
                 this.dataManager.set(DATA_VISUAL_SPEED, 0.0F);
             }
