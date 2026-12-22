@@ -19,6 +19,8 @@ import com.teamytz.tgceaddon.util.AirborneTargetUtil;
 import com.teamytz.tgceaddon.util.PlayerVelocityTracker;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.MoverType;
+import net.minecraft.entity.item.EntityXPOrb;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.entity.SharedMonsterAttributes;
@@ -34,10 +36,13 @@ import net.minecraft.util.EnumHandSide;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
+import net.minecraftforge.event.ForgeEventFactory;
 import software.bernie.geckolib3.core.IAnimatable;
 import software.bernie.geckolib3.core.manager.AnimationData;
 import software.bernie.geckolib3.core.manager.AnimationFactory;
 import techguns.entities.projectiles.EnumBulletFirePos;
+import techguns.TGSounds;
+import techguns.Techguns;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -105,6 +110,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private static final double CANNON_CONE_COS = Math.cos(Math.toRadians(12.0D));
     private static final int CANNON_COOLDOWN_TICKS = 4;
     private static final float CANNON_DAMAGE = 2.0F;
+    /** 1.23.1：死亡到引爆的等待 tick（与科技枪 AttackHelicopter.MAX_DEATH_TIME 一致：100 tick = 5 秒） */
+    public static final int DEATH_EXPLODE_TICKS = 100;
     // ==================== 1.16.0：单环僵持脱离 / 加力对头 ====================
     /** 单环僵持判定：专注攻击但机头长时间无法指向目标且没有开火 */
     private static final int STALEMATE_TRIGGER_TICKS = 200;
@@ -201,16 +208,97 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     @Override
     public void onLivingUpdate() {
         super.onLivingUpdate();
-        if (!this.world.isRemote && !this.isDead) {
+        // 1.23.1：死亡坠落阶段（getHealth()<=0 且尚未 setDead）不再跑 AI/感知/武器/热诱弹，
+        // 由下方 travel() 执行仿科技枪直升机的自由落体，直到 onDeathUpdate 在 100 tick 时引爆。
+        if (!this.world.isRemote && !this.isDead && this.getHealth() > 0.0F) {
             updateFlareResponse();
             updateFBFlight();
         }
     }
 
-    /** 自定义飞行完全接管移动：原版 travel 不再施加走路/重力/摩擦。 */
+    /**
+     * 存活：自定义飞行完全接管移动（updateFBFlight 写回位置），原版 travel 不再施加走路/重力/摩擦。
+     * 死亡坠落（1.23.1，仿科技枪 EntityFlying 直升机）：保留死亡瞬间的水平惯性，受重力下坠并带空气阻力与
+     * 地形/水面碰撞，直到 onDeathUpdate 在 {@link #DEATH_EXPLODE_TICKS} tick 后引爆。客户端由服务端位置同步。
+     */
     @Override
     public void travel(float strafe, float vertical, float forward) {
-        // no-op：位置由 updateFBFlight 写回
+        if (this.world.isRemote || this.getHealth() > 0.0F) {
+            return;
+        }
+        if (this.isInWater()) {
+            this.move(MoverType.SELF, this.motionX, this.motionY, this.motionZ);
+            this.motionX *= 0.8D;
+            this.motionY *= 0.8D;
+            this.motionZ *= 0.8D;
+        } else if (this.isInLava()) {
+            this.move(MoverType.SELF, this.motionX, this.motionY, this.motionZ);
+            this.motionX *= 0.5D;
+            this.motionY *= 0.5D;
+            this.motionZ *= 0.5D;
+        } else {
+            this.motionY -= 0.08D;
+            this.move(MoverType.SELF, this.motionX, this.motionY, this.motionZ);
+            double friction = this.onGround ? 0.6D : 0.98D;
+            this.motionX *= friction;
+            this.motionZ *= friction;
+            this.motionY *= 0.98D;
+        }
+    }
+
+    /**
+     * 1.23.1：死亡爆炸 —— 完整复刻科技枪原版 AttackHelicopter.onDeathUpdate：
+     * <ul>
+     *   <li>死亡第 1 tick 播放 {@link TGSounds#HELICOPTER_DEATH}（音量 6，音高 1）；</li>
+     *   <li>100 tick（5 秒）后：掉落经验（与原版同条件 + Forge 经验事件）、setDead、
+     *       播放 {@link TGSounds#HELICOPTER_EXPLODE}（音量 6，音高 1），并在
+     *       (x, y-8, z) 生成科技枪自带的 "HelicopterDeathExplosion" 粒子
+     *       （冲击波、烟团、火球、爆炸环、碎片，见 techguns fxlist）；</li>
+     *   <li>若 FB 已坠地，"y-8" 会在地表以下，此处取地表高度作下限，避免爆炸效果被地形掩埋
+     *       （空中时仍与科技枪完全一致）。</li>
+     * </ul>
+     */
+    @Override
+    protected void onDeathUpdate() {
+        if (this.deathTime == 0) {
+            if (!this.world.isRemote) {
+                // 停止喷气尾焰：DATA_VISUAL_THROTTLE 清零后 FB1Renderer 不再生成 FlamethrowerTrailFlames
+                this.dataManager.set(DATA_VISUAL_THROTTLE, 0.0F);
+                this.dataManager.set(DATA_VISUAL_SPEED, 0.0F);
+            }
+            this.world.playSound(null, this.posX, this.posY, this.posZ,
+                    TGSounds.HELICOPTER_DEATH, SoundCategory.HOSTILE, 6.0F, 1.0F);
+        }
+        ++this.deathTime;
+        if (this.deathTime == DEATH_EXPLODE_TICKS) {
+            if (!this.world.isRemote && (this.isPlayer() || (this.recentlyHit > 0 && this.canDropLoot()
+                    && this.world.getGameRules().getBoolean("doMobLoot")))) {
+                int xp = this.getExperiencePoints(this.attackingPlayer);
+                xp = ForgeEventFactory.getExperienceDrop(this, this.attackingPlayer, xp);
+                while (xp > 0) {
+                    int split = EntityXPOrb.getXPSplit(xp);
+                    xp -= split;
+                    this.world.spawnEntity(new EntityXPOrb(this.world, this.posX, this.posY, this.posZ, split));
+                }
+            }
+            this.setDead();
+            this.world.playSound(null, this.posX, this.posY, this.posZ,
+                    TGSounds.HELICOPTER_EXPLODE, SoundCategory.HOSTILE, 6.0F, 1.0F);
+            // 与原版直升机一致：爆炸粒子原点为机体下方 8 格；已坠地时不低于地表，避免埋入地形。
+            double fxY = this.posY - 8.0D;
+            int surfaceY = this.world.getHeight((int) Math.floor(this.posX), (int) Math.floor(this.posZ));
+            if (fxY < surfaceY) {
+                fxY = surfaceY;
+            }
+            // 服务端 CommonProxy.createFX 为空实现，客户端 ClientProxy 创建粒子（与科技枪直升机同一调用）
+            Techguns.proxy.createFX("HelicopterDeathExplosion", this.world,
+                    this.posX, fxY, this.posZ, 0.0D, 0.0D, 0.0D);
+            if (TGCEAddon.DEBUG_IR) {
+                TGCEAddon.getLogger().info("[FB] 死亡爆炸 HelicopterDeathExplosion at ({},{},{})",
+                        String.format("%.1f", this.posX), String.format("%.1f", fxY),
+                        String.format("%.1f", this.posZ));
+            }
+        }
     }
 
     @Override

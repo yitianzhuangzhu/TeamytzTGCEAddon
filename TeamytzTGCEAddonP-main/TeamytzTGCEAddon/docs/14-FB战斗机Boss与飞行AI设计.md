@@ -632,3 +632,17 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   - 结束后的冷却 200 tick，防止刚回头又因僵持立即脱离；
   - 丢失目标时使用 lastKnownTargetPos 完成回头，超时后由现有 ALERT/SEARCH 接管。
 - 调试 `[FB-AI]` 增加 `disengaging/disengagePhase/disengageTicks/stalemateTicks/afterburner/afterburnerSpeed`。
+
+
+### 11.23 1.23.1 FB 死亡爆炸（复刻科技枪原版直升机）
+- 复刻 `techguns.entities.npcs.AttackHelicopter.onDeathUpdate()`（`MAX_DEATH_TIME = 100`）：
+  - 死亡第 1 tick：播放科技枪 `TGSounds.HELICOPTER_DEATH`（SoundCategory.HOSTILE，音量 6，音高 1）；
+  - 100 tick（5 秒）后：按原版条件掉落经验（经 ForgeEventFactory.getExperienceDrop）、`setDead()`、
+    播放 `TGSounds.HELICOPTER_EXPLODE`（音量 6，音高 1），并调用
+    `Techguns.proxy.createFX("HelicopterDeathExplosion", world, posX, posY - 8, posZ, 0, 0, 0)`
+    生成科技枪自带爆炸特效（冲击波、烟团、火球、爆炸环、碎片；服务端为 CommonProxy 空实现，客户端 ClientProxy 创建粒子）。
+  - 若 FB 已坠地（`posY - 8` 低于地表），爆炸粒子原点取 `world.getHeight(x,z)`，避免效果被地形埋没；空中仍与科技枪一致为 `posY - 8`。
+- 死亡坠落阶段：`onLivingUpdate` 不再执行 AI/传感器/武器/热诱弹（`getHealth() <= 0` 即停止，避免 5 秒死亡期间继续开火）；
+  `travel()` 在死亡时模拟科技枪直升机的自由落体：保留死亡瞬间的水平惯性、重力下坠、空气/水面阻力与地形碰撞（客户端由服务端位置同步）。
+- 死亡开始时把 `DATA_VISUAL_THROTTLE/DATA_VISUAL_SPEED` 清零，停止喷气尾焰粒子。
+- 触发入口：FB 被击杀进入原版 `onDeathUpdate` 生命周期即可（无额外命令）。
