@@ -61,6 +61,10 @@ public class MixinTGRadiationSystem {
             if (e == null || e.isDead) {
                 continue;
             }
+            // 1.24.3：FB 免疫辐射 —— 不施加科技枪辐射药水效果
+            if (e instanceof com.teamytz.tgceaddon.entities.EntityFB) {
+                continue;
+            }
             double distance = center.distanceTo(new Vec3d(e.posX, e.posY, e.posZ));
             if (distance >= radius) {
                 continue;

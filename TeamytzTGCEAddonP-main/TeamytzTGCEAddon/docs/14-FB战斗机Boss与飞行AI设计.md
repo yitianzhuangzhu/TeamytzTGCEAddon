@@ -665,3 +665,27 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
     `Ry(180-yaw)·Rx(-pitch)·Rz(-bank)·S(0.75)·(p_geo/16 + (0,-1.625,1.65625))`，
     喷口取模型尾焰骨骼 group* 的喷口截面中心 geo (±17, 49, 98)；位置随俯仰/滚转一起旋转，不再漂移；
   - 覆写 `getDeathMaxRotation` 返回 0，关闭 GeoEntityRenderer 在 deathTime>0 时的死亡倒地旋转，保持最后飞行姿态。
+
+
+### 11.25 1.24.3 FB 按需强制加载 + 辐射/火焰免疫
+- **按需强制加载**（新增 `entities/FBChunkLoader`，`TGCEAddon.preInit` 中 `FBChunkLoader.register()` 注册）：
+  - 规则：FB 存活（含 5 秒死亡滑翔阶段）且任意玩家距它 ≤ **512 格**时，用 ForgeChunkManager ticket
+    强制加载 FB 所在区块及 3×3 邻域（ticket 区块深度 ≥9 时 3×3；不足则只加载自身区块；配额不足时记录告警并跳过）；
+    每 tick 检查：跨区块时先 `unforceChunk` 旧邻域再 `forceChunk` 新邻域，并把强制中心写入 ticket modData（`fbCx/fbCz/fbUuid`）。
+  - 无玩家在 512 格内：释放 ticket，FB 所在区块恢复普通卸载，FB 随区块保存并休眠；玩家再靠近、区块自然加载后
+    从 NBT 恢复（飞行状态/AI 状态/热诱弹库存已持久化）继续。
+  - 死亡爆炸（onDeathUpdate 100 tick 时）在服务端立即释放 ticket。
+  - 世界重载：Forge 的 `ticketsLoaded` 回调按 modData 重新强制加载保存的中心邻域并放入 PENDING；
+    FB 实体加载后在其 tick 中按 UUID 接管 ticket；每 100 tick 检查 PENDING，恢复后 200 tick 仍无 FB 接管则释放（防残留）。
+    world unload 时清理 PENDING 内存条目（ticket 本身由 Forge 随世界存档保存）。
+  - 调试点：`[FB-Chunk]` 前缀日志（申请/释放/存档恢复/接管/超时清理/无 ticket 告警）。
+- **辐射免疫**：
+  - `EntityFB.isPotionApplicable` 拒绝 `TGRadiationSystem.radiation_effect`（科技枪辐射药水不入体）；
+  - `MixinTGRadiationSystem` 的辐射场循环跳过 `EntityFB`（不再对其 addPotionEffect）；
+  - `EntityFB.attackEntityFrom` 免疫 `TGDamageSource` 中 `DamageType.RADIATION` 的伤害（如其它路径施加的辐射药水伤害）。
+- **火焰免疫 / 不会燃烧**：
+  - 构造函数 `isImmuneToFire = true`：不会被 `setFire` 点燃（包括核弹冲击波 ShockwaveEvent 的 setFire、走在火/岩浆中），
+    同时免疫原版火焰类伤害；
+  - `EntityFB.attackEntityFrom` 免疫 `isFireDamage()` 以及 `IN_FIRE/ON_FIRE/LAVA/HOT_FLOOR` 与
+    `TGDamageSource` 的 `DamageType.FIRE`（科技枪火焰喷射器等，TGDamageSource 不覆写 isFireDamage，因此单独按类型判断）。
+  - 子弹/导弹/爆炸（Explosion）/物理等其它伤害仍正常生效。

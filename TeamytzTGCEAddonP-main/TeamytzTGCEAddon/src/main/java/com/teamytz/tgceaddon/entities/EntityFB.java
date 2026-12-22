@@ -28,6 +28,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
+import net.minecraft.potion.PotionEffect;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
@@ -36,6 +38,7 @@ import net.minecraft.util.EnumHandSide;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
+import net.minecraftforge.common.ForgeChunkManager;
 import net.minecraftforge.event.ForgeEventFactory;
 import software.bernie.geckolib3.core.IAnimatable;
 import software.bernie.geckolib3.core.manager.AnimationData;
@@ -43,6 +46,9 @@ import software.bernie.geckolib3.core.manager.AnimationFactory;
 import techguns.entities.projectiles.EnumBulletFirePos;
 import techguns.TGSounds;
 import techguns.Techguns;
+import techguns.TGRadiationSystem;
+import techguns.api.damagesystem.DamageType;
+import techguns.damagesystem.TGDamageSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -152,11 +158,21 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private Vec3d disengageAim;
     private Vec3d lastKnownTargetPos;
     private double afterburnerTargetSpeed = 0.0D;
+    /**
+     * 1.24.3：按需强制加载（FBChunkLoader）状态：持有的 ForgeChunkManager ticket 及上次强制加载的
+     * 区块中心/邻域半径（同包 package-private，由 FBChunkLoader 读写）。
+     */
+    ForgeChunkManager.Ticket chunkTicket;
+    int chunkForcedCx = Integer.MIN_VALUE;
+    int chunkForcedCz = Integer.MIN_VALUE;
+    int chunkForcedRadius = -1;
 
     public EntityFB(World worldIn) {
         super(worldIn);
         this.setSize(9.0F, 3.2F);
         this.setNoGravity(true);
+        // 1.24.3：FB 不受火焰伤害，也不会被点燃（isImmuneToFire 同时阻止 setFire/燃烧与火焰类伤害）
+        this.isImmuneToFire = true;
         // 1.13.4：强制渲染 —— 不参与视锥剔除、不受实体渲染距离剔除；
         // 避免优化 mod / 远处视锥把 FB 隐藏导致玩家看不见。
         this.ignoreFrustumCheck = true;
@@ -211,6 +227,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         // 1.24.1：死亡滑翔阶段（getHealth()<=0 且尚未 setDead）不再跑 AI/感知/武器/热诱弹，也不再坠落，
         // 保持死亡瞬间的飞行姿态与速度矢量直线滑翔，直到 onDeathUpdate 在 100 tick 时引爆。
         if (!this.world.isRemote && !this.isDead) {
+            // 1.24.3：有玩家在 512 格内时保持本实体所在区块强加载（含死亡滑翔阶段）；无玩家时释放 ticket 让其休眠
+            FBChunkLoader.maintain(this);
             if (this.getHealth() > 0.0F) {
                 updateFlareResponse();
                 updateFBFlight();
@@ -218,6 +236,53 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                 updateDeathGlide();
             }
         }
+    }
+
+    // ==================== 1.24.3：辐射/火焰免疫 + 按需强制加载辅助 ====================
+
+    /**
+     * 1.24.3：FB 免疫辐射与火焰伤害（仍正常承受子弹/导弹/爆炸等其它伤害）。
+     * <ul>
+     *   <li>原版火焰类 DamageSource（IN_FIRE/ON_FIRE/LAVA/HOT_FLOOR 及 isFireDamage）直接免疫；</li>
+     *   <li>科技枪 TGDamageSource 的 FIRE / RADIATION 类型直接免疫（TGDamageSource 不覆写 isFireDamage，
+     *       只能按它的伤害类型字段判断；辐射药水伤害即 TGDamageSource.causeRadiationDamage）。</li>
+     * </ul>
+     */
+    @Override
+    public boolean attackEntityFrom(DamageSource source, float amount) {
+        if (isRadiationOrFireDamage(source)) {
+            return false;
+        }
+        return super.attackEntityFrom(source, amount);
+    }
+
+    /** 判断伤害源是否属于 FB 免疫的辐射或火焰伤害。 */
+    public static boolean isRadiationOrFireDamage(DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        if (source.isFireDamage()) {
+            return true;
+        }
+        if (source == DamageSource.IN_FIRE || source == DamageSource.ON_FIRE
+                || source == DamageSource.LAVA || source == DamageSource.HOT_FLOOR) {
+            return true;
+        }
+        if (source instanceof TGDamageSource) {
+            DamageType type = ((TGDamageSource) source).field_76373_n;
+            return type == DamageType.FIRE || type == DamageType.RADIATION;
+        }
+        return false;
+    }
+
+    /** 1.24.3：科技枪辐射药水效果不适用于 FB（即使在核爆辐射场或 /effect 下也不会获得辐射）。 */
+    @Override
+    public boolean isPotionApplicable(PotionEffect effect) {
+        if (effect != null && TGRadiationSystem.radiation_effect != null
+                && effect.getPotion() == TGRadiationSystem.radiation_effect) {
+            return false;
+        }
+        return super.isPotionApplicable(effect);
     }
 
     /**
@@ -284,6 +349,10 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                     xp -= split;
                     this.world.spawnEntity(new EntityXPOrb(this.world, this.posX, this.posY, this.posZ, split));
                 }
+            }
+            if (!this.world.isRemote) {
+                // 1.24.3：爆炸时立即释放按需强制加载 ticket
+                FBChunkLoader.release(this);
             }
             this.setDead();
             this.world.playSound(null, this.posX, this.posY, this.posZ,

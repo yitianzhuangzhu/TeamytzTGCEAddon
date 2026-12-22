@@ -37,7 +37,7 @@ public class TGCEAddon
 {
     public static final String MODID = "tgceaddon";
     public static final String NAME = "Tech Guns Community Edition Addon";
-    public static final String VERSION = "1.24.2";
+    public static final String VERSION = "1.24.3";
 
     /** 红外系统调试日志开关(true=输出 [IR] 前缀日志,便于验证锁定/追踪) */
     public static final boolean DEBUG_IR = true;
@@ -90,6 +90,9 @@ public class TGCEAddon
 
         // 初始化实体
         ModEntities.init();
+
+        // 1.24.3：FB 按需强制加载（ForgeChunkManager ticket：有玩家在 512 格内才持票，死亡/远离释放）
+        com.teamytz.tgceaddon.entities.FBChunkLoader.register();
 
         // 调用代理的 preInit - 注册实体渲染器
         proxy.preInit(event);
