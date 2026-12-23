@@ -3,6 +3,7 @@ package com.teamytz.tgceaddon.mixin.actinium;
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.client.ThermalLightCache;
 import com.teamytz.tgceaddon.client.ThermalRenderScope;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
@@ -11,8 +12,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-import java.lang.reflect.Method;
 
 /**
  * 1.24.6：Actinium 快方块渲染器的光照数据接管（热成像）。
@@ -33,6 +32,10 @@ import java.lang.reflect.Method;
  *
  * <p>同时无条件计数 {@code compute} 调用（前 3 次与每 50 万次打印一条日志），
  * 用于确认 Actinium 区块重建时确实执行了本路径。</p>
+ *
+ * <p>1.24.7：Outlands 实测 {@code WorldSlice.getWorld()} 运行时抛 NoSuchMethodError
+ * （1.24.6 因此取不到真实世界而未改写光照）。现改为直接取 {@code Minecraft.getMinecraft().world}
+ * 作为温度计算用的世界（当前客户端渲染世界，仅用于群系/维度环境温度与 getBlockState）。</p>
  */
 @Mixin(targets = "com.dhj.actinium.render.terrain.compile.light.LightDataCache", remap = false)
 public abstract class MixinActiniumLightDataCache {
@@ -43,8 +46,6 @@ public abstract class MixinActiniumLightDataCache {
 
     private static int tgceaddon$computeCalls = 0;
     private static int tgceaddon$applyCalls = 0;
-    private static Method tgceaddon$getWorldMethod;
-    private static boolean tgceaddon$getWorldResolved;
     private static int tgceaddon$noWorldLogged = 0;
 
     @Inject(method = "compute(III)I", at = @At("RETURN"), cancellable = true, remap = false)
@@ -98,26 +99,15 @@ public abstract class MixinActiniumLightDataCache {
         }
     }
 
-    /** 从 Actinium 的 WorldSlice（或其它 IBlockAccess）取得真实 World（用于维度/群系环境温度与方块状态）。 */
+    /**
+     * 取真实 World（用于维度/群系环境温度与 getBlockState）。
+     * 1.24.7：Actinium 的 WorldSlice 在 Outlands 生产环境没有可调用的 getWorld()（NoSuchMethodError），
+     * 改用当前客户端世界；区块构建线程渲染的就是它。
+     */
     private static World tgceaddon$realWorld(IBlockAccess access) {
-        if (access == null) {
-            return null;
-        }
         if (access instanceof World) {
             return (World) access;
         }
-        try {
-            if (!tgceaddon$getWorldResolved) {
-                tgceaddon$getWorldResolved = true;
-                tgceaddon$getWorldMethod = access.getClass().getMethod("getWorld");
-            }
-            if (tgceaddon$getWorldMethod == null) {
-                return null;
-            }
-            Object r = tgceaddon$getWorldMethod.invoke(access);
-            return r instanceof World ? (World) r : null;
-        } catch (Throwable t) {
-            return null;
-        }
+        return Minecraft.getMinecraft().world;
     }
 }
