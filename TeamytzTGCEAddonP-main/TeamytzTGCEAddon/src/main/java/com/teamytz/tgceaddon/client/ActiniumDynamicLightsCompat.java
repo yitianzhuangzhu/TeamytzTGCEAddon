@@ -28,6 +28,13 @@ import com.teamytz.tgceaddon.entities.EntityMuzzleLight;
 public final class ActiniumDynamicLightsCompat {
 
     private static boolean registered = false;
+    /** 1.24.5：诊断计数 —— Actinium 动态光源系统查询本模组光源载体的次数 / 其中光强>0 的次数 */
+    private static final java.util.concurrent.atomic.AtomicLong QUERY_CALLS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong QUERY_NONZERO =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static volatile boolean firstQueryLogged = false;
+    private static volatile boolean firstNonzeroLogged = false;
 
     private ActiniumDynamicLightsCompat() {
     }
@@ -42,7 +49,27 @@ public final class ActiniumDynamicLightsCompat {
                 new DynamicLightHandler<EntityMuzzleLight>() {
                     @Override
                     public int getLuminance(EntityMuzzleLight light) {
-                        return light == null ? 0 : light.getLightLevel();
+                        int level = light == null ? 0 : light.getLightLevel();
+                        // 1.24.5：诊断日志 —— 首次被 Actinium 查询 / 首次返回非零光强 / 每 2000 次汇总一条
+                        long calls = QUERY_CALLS.incrementAndGet();
+                        if (!firstQueryLogged) {
+                            firstQueryLogged = true;
+                            TGCEAddon.getLogger().info(
+                                    "[动态光源] Actinium 动态光源系统已查询 EntityMuzzleLight（首次 level={}）", level);
+                        }
+                        if (level > 0) {
+                            long nz = QUERY_NONZERO.incrementAndGet();
+                            if (!firstNonzeroLogged) {
+                                firstNonzeroLogged = true;
+                                TGCEAddon.getLogger().info(
+                                        "[动态光源] Actinium 已读取到非零光强 level={}（累计查询 {} 次）", level, calls);
+                            }
+                            if (nz % 2000 == 0) {
+                                TGCEAddon.getLogger().info(
+                                        "[动态光源][DEBUG] Actinium 查询汇总: 累计={} 非零={} 最近 level={}", calls, nz, level);
+                            }
+                        }
+                        return level;
                     }
 
                     @Override

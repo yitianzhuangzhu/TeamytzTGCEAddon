@@ -33,8 +33,8 @@ public class ConfigHandler {
     public static String[] groundEntityIds = new String[0];
     /** 是否启用通用空中判定 */
     public static boolean genericAirborneCheck = true;
-    /** 枪口闪烁光效(爆弹枪/BMPT 机炮/导弹炮口闪光);默认关闭 */
-    public static boolean muzzleFlashEnabled = false;
+    /** 枪口闪烁光效(爆弹枪/BMPT 机炮/导弹炮口闪光);默认开启(与配置文件默认值 true 一致;实际值在 load() 中读取) */
+    public static boolean muzzleFlashEnabled = true;
     /** 导弹持续光效(动力段尾焰光) */
     public static boolean missileLightEnabled = true;
     /** 曳光弹/火焰的飞行光源（0.94.1）。与导弹光效同源，默认开启。 */

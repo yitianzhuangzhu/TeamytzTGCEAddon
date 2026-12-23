@@ -56,6 +56,10 @@ public class EntityMuzzleLight extends EntityLivingBase {
     private int lightLevel = 0;
     /** 主手手持物品(自行存储;OptiFine 通过 getHeldItemMainhand() 读取) */
     private ItemStack heldItem = ItemStack.EMPTY;
+    /** 1.24.5：诊断计数（首次生成各类型光源时打印一条日志，便于区分“没生成”与“渲染端未读取”） */
+    private static int dbgFlashSpawns = 0;
+    private static int dbgTracerSpawns = 0;
+    private static int dbgContinuousSpawns = 0;
 
     public EntityMuzzleLight(World worldIn) {
         super(worldIn);
@@ -86,6 +90,11 @@ public class EntityMuzzleLight extends EntityLivingBase {
         e.spawnLifetime = e.lifetime;
         e.setLight(light);
         world.spawnEntity(e);
+        if (dbgTracerSpawns++ < 2) {
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                    "[动态光源][DEBUG] 生成曳光/飞行光源 EntityMuzzleLight light={} ticks=4 pos=({},{},{})",
+                    light, String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z));
+        }
         return e;
     }
 
@@ -99,6 +108,11 @@ public class EntityMuzzleLight extends EntityLivingBase {
         e.spawnLifetime = e.lifetime;
         e.setLight(light);
         world.spawnEntity(e);
+        if (dbgFlashSpawns++ < 2) {
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                    "[动态光源][DEBUG] 生成闪光光源 EntityMuzzleLight light={} ticks={} pos=({},{},{})",
+                    light, ticks, String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z));
+        }
         return e;
     }
 
@@ -116,6 +130,11 @@ public class EntityMuzzleLight extends EntityLivingBase {
         e.lifetime = KEEP_ALIVE;
         e.setLight(light);
         world.spawnEntity(e);
+        if (dbgContinuousSpawns++ < 2) {
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().info(
+                    "[动态光源][DEBUG] 生成持续光源 EntityMuzzleLight light={} pos=({},{},{})",
+                    light, String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z));
+        }
         return e;
     }
 

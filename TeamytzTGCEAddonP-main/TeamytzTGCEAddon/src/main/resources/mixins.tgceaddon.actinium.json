@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.7",
+  "package": "com.teamytz.tgceaddon.mixin.actinium",
+  "compatibilityLevel": "JAVA_8",
+  "verbose": true,
+  "client": [
+    "MixinActiniumWorldSlice"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
