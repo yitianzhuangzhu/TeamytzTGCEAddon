@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.7",
+  "package": "com.teamytz.tgceaddon.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "verbose": true,
+  "mixins": [
+    "MixinEntityAIAttackTGMeleeGuard",
+    "MixinGenericProjectileVelocity",
+    "MixinRocketProjectileNuke",
+    "MixinTGRadiationSystem"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
