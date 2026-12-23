@@ -18,7 +18,9 @@ import net.minecraft.world.World;
  * - 一次性闪光(lifetime>0):高亮数 tick 后快速衰减消失(枪口闪光)
  * - 持续光源(lifetime=-1):跟随导弹移动,由外部 kill() 结束(动力段尾焰)
  *
- * 没有 OptiFine 时这些实体不产生任何光效(降级为无光),不影响其他功能。
+ * 1.24.4：除了 OptiFine 的“手持物品光值”路线，还在安装 Actinium 时通过其动态光源 API
+ * （{@code DynamicLightHandlers.registerEntityDynamicLightHandler}）注册 {@code EntityMuzzleLight} 专属处理器，
+ * 直接返回 {@link #getLightLevel()}；两条路线互不干扰，都没有时降级为无光效，不影响其他功能。
  */
 public class EntityMuzzleLight extends EntityLivingBase {
 
@@ -120,6 +122,11 @@ public class EntityMuzzleLight extends EntityLivingBase {
     /** 持续光源续期:调用方(导弹)每 tick 调用,防止光源提前消亡 */
     public void renew(int ticks) {
         this.lifetime = Math.max(this.lifetime, ticks);
+    }
+
+    /** 1.24.4：当前光强 0..15（Actinium 动态光源处理器直接读取此值）。 */
+    public int getLightLevel() {
+        return this.lightLevel;
     }
 
     /** 设置当前光强(换主手手持物品;OptiFine 每 50ms 重算光强,换物品即更新光) */

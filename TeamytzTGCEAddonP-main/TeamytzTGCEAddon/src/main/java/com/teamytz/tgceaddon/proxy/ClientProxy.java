@@ -111,6 +111,18 @@ public class ClientProxy extends CommonProxy
         } catch (Throwable t) {
             com.teamytz.tgceaddon.TGCEAddon.getLogger().error("[曳光] FX 配置加载失败", t);
         }
+        // 1.24.4：动态光源 Actinium 适配（无 OptiFine 时的替代动态光源）
+        // 本模组全部动态光源走 EntityMuzzleLight；Actinium 存在时注册其专属 DynamicLightHandler。
+        // 未安装 Actinium 时不加载 compat 类，OptiFine 路线保持原样。
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("actinium")) {
+            try {
+                com.teamytz.tgceaddon.client.ActiniumDynamicLightsCompat.register();
+            } catch (Throwable t) {
+                com.teamytz.tgceaddon.TGCEAddon.getLogger().error("[动态光源] Actinium 适配注册失败（不影响 OptiFine 路线）", t);
+            }
+        } else {
+            com.teamytz.tgceaddon.TGCEAddon.getLogger().info("[动态光源] 未检测到 Actinium：动态光源仅由 OptiFine（若安装）提供");
+        }
         // 注册炮塔基座 TESR（master 形成后渲染炮塔底座大模型）
         net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
                 com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster.class,

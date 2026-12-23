@@ -13,7 +13,7 @@ apply plugin: 'net.minecraftforge.gradle'
 apply plugin: 'eclipse'
 apply plugin: 'maven-publish'
 
-version = '1.24.3'
+version = '1.24.4'
 group = 'com.ytzzhu.teamytzTGCEAddon' // http://maven.apache.org/guides/mini/guide-naming-conventions.html
 archivesBaseName = 'tgceaddon'
 
@@ -115,6 +115,8 @@ dependencies {
     compileOnly files('libs/geckolib-forge-1.12.2-3.0.31.jar')
     // Mixin 编译期依赖（运行时由 mods 里的 mixinbooter 提供）
     compileOnly files('libs/mixinbooter-12.3.jar')
+    // 1.24.4：Actinium 动态光源 API（无 OptiFine 环境下的动态光源；运行时可选，仅注册时按 Loader.isModLoaded("actinium") 判断）
+    compileOnly files('libs/Actinium-beta-0.1.1.jar')
     // You may put jars on which you depend on in ./libs or you may define them like so..
     // compile "some.group:artifact:version:classifier"
     // compile "some.group:artifact:version"
