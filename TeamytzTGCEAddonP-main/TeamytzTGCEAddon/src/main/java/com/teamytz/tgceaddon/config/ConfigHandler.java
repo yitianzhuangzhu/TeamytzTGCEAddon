@@ -133,16 +133,18 @@ public class ConfigHandler {
     // ===== 核爆余波天气（1.25.0）=====
     /** 橙黄天空结束后进入自建「干雷暴」（雷暴但不下雨）；false 关闭 */
     public static boolean nukeThunderEnabled = true;
-    /** 核爆后多久进入干雷暴（tick）；3600=3 分钟 */
-    public static int nukeThunderStartDelayTicks = 3600;
-    /** 干雷暴持续 tick（1200=2 分钟） */
-    public static int nukeThunderDurationTicks = 1200;
+    /** 核爆后多久进入干雷暴（tick）；1.26.0：400=20 秒 */
+    public static int nukeThunderStartDelayTicks = 400;
+    /** 干雷暴持续 tick（1.26.0：4800=4 分钟） */
+    public static int nukeThunderDurationTicks = 4800;
+    /** 雷暴结束后下雨的持续 tick（1.26.0 新增：600=30 秒；下雨开始时清除该区域辐射） */
+    public static int nukeRainDurationTicks = 600;
     /** 干雷暴期间是否生成闪电（含雷声）；false 只有雷暴暗天/氛围 */
     public static boolean nukeThunderLightningEnabled = true;
     /** 两次闪电的最小间隔（tick） */
-    public static int nukeThunderLightningMinTicks = 400;
+    public static int nukeThunderLightningMinTicks = 300;
     /** 两次闪电的最大间隔（tick） */
-    public static int nukeThunderLightningMaxTicks = 400;
+    public static int nukeThunderLightningMaxTicks = 300;
     /** 闪电落点围绕随机玩家的水平半径（格） */
     public static int nukeThunderLightningRadius = 48;
     /** 第一轮爆心方块破坏：true=自研射线爆炸（球面射线+方块成本预算）；false=回退原版 Explosion 方块计算 */
@@ -315,17 +317,19 @@ public class ConfigHandler {
         nukeDebug = config.getBoolean("nukeDebug", CATEGORY_NUKE, false,
                 "核弹调试日志（事件/半径/块数/耗时）");
         nukeThunderEnabled = config.getBoolean("thunderEnabled", CATEGORY_NUKE, true,
-                "核爆后进入自建干雷暴（雷暴但不下雨，含闪电/雷声）；false 关闭");
-        nukeThunderStartDelayTicks = config.getInt("thunderStartDelayTicks", CATEGORY_NUKE, 3600, 0, 72000,
-                "核爆后延迟多久进入干雷暴（tick）；3600=3 分钟（橙黄天空此时仍在持续）");
-        nukeThunderDurationTicks = config.getInt("thunderDurationTicks", CATEGORY_NUKE, 1200, 200, 72000,
-                "干雷暴持续时长（tick）；1200=2 分钟");
+                "核爆后进入自建余波天气：干雷暴→下雨，并在下雨开始时清除该区域辐射；false 关闭整套余波天气");
+        nukeThunderStartDelayTicks = config.getInt("thunderStartDelayTicks", CATEGORY_NUKE, 400, 0, 72000,
+                "核爆后延迟多久进入干雷暴（tick）；400=20 秒");
+        nukeThunderDurationTicks = config.getInt("thunderDurationTicks", CATEGORY_NUKE, 4800, 200, 72000,
+                "干雷暴持续时长（tick）；4800=4 分钟");
+        nukeRainDurationTicks = config.getInt("rainDurationTicks", CATEGORY_NUKE, 600, 20, 72000,
+                "雷暴结束后下雨的持续时长（tick）；600=30 秒；下雨开始时清除该区域辐射");
         nukeThunderLightningEnabled = config.getBoolean("thunderLightningEnabled", CATEGORY_NUKE, true,
                 "干雷暴期间是否生成闪电（附带雷声）");
-        nukeThunderLightningMinTicks = config.getInt("thunderLightningMinTicks", CATEGORY_NUKE, 400, 5, 6000,
-                "干雷暴期间两次闪电的最小间隔（tick）；400=20 秒");
-        nukeThunderLightningMaxTicks = config.getInt("thunderLightningMaxTicks", CATEGORY_NUKE, 400, 5, 6000,
-                "干雷暴期间两次闪电的最大间隔（tick）；400=20 秒（与最小相同=固定间隔）");
+        nukeThunderLightningMinTicks = config.getInt("thunderLightningMinTicks", CATEGORY_NUKE, 300, 5, 6000,
+                "干雷暴期间两次闪电的最小间隔（tick）；300=15 秒");
+        nukeThunderLightningMaxTicks = config.getInt("thunderLightningMaxTicks", CATEGORY_NUKE, 300, 5, 6000,
+                "干雷暴期间两次闪电的最大间隔（tick）；300=15 秒（与最小相同=固定间隔）");
         nukeThunderLightningRadius = config.getInt("thunderLightningRadius", CATEGORY_NUKE, 48, 4, 256,
                 "闪电落点围绕随机玩家的水平半径（格）");
         nukeRayExplosionEnabled = config.getBoolean("rayExplosionEnabled", CATEGORY_NUKE, true,

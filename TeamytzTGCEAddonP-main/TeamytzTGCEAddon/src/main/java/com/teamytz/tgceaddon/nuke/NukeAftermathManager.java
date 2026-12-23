@@ -1,5 +1,6 @@
 package com.teamytz.tgceaddon.nuke;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -8,8 +9,11 @@ import java.util.Random;
 import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.config.ConfigHandler;
 
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.effect.EntityLightningBolt;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
@@ -18,50 +22,70 @@ import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import techguns.TGRadiationSystem;
+import techguns.capabilities.TGExtendedPlayer;
+import techguns.entities.special.EntityRadiation;
 
 /**
- * 核爆余波天气（1.25.0）：核爆后橙黄天空持续约 5 分钟，随后进入「干雷暴」——雷暴但不降雨。
+ * 核弹重做（docs/18/19）：核爆余波天气（1.26.0 最终时间轴）。
  *
- * <p>原版没有“不下雨的雷暴”：原版雷暴与降雨联动（雷电生成需要 isRaining() && isThundering()，
- * 且雨强驱动雨滴渲染）。这里自建干雷暴：</p>
- * <ul>
- *   <li>只用原版 {@code WorldInfo} 的 thundering 状态（不置 raining）：服务器端 {@code thunderingStrength}
- *       照常升到 1（天空/雾变暗的雷暴氛围），客户端 rainStrength 保持 0 → 不下雨；</li>
- *   <li>原版雷电因 isRaining()==false 不会自然生成，由本管理器按随机间隔在随机玩家附近手动生成
- *       {@link EntityLightningBolt}（含闪电与雷声）；</li>
- *   <li>每 tick 固化 raining=false / thundering=true / 计时器，保证天气循环、cleanWeatherTime 不会提前结束；</li>
- *   <li>期间若自然天气本来在下雨，雨强会在约 5 秒内淡出（原版机制）；</li>
- *   <li>结束后恢复晴朗（thundering=false, raining=false，并给随机晴朗时长）。</li>
- * </ul>
+ * <p><b>时间轴（默认值）</b>：</p>
+ * <ol>
+ *   <li>t = 0：核爆。橙黄天空从 0 持续到约 5 分钟（{@code skyTintFadeTicks=6000}）。</li>
+ *   <li>t = 20 秒（400 tick {@code thunderStartDelayTicks}）：进入<b>干雷暴</b>（原版没有不下雨的雷暴，
+ *       故自建：只开 thundering 不开 raining，雷暴暗天/雷声/闪电由本管理器驱动）。</li>
+ *   <li>雷暴持续 4 分钟（4800 tick）至 t = 260 秒；期间每 15 秒（300 tick）在随机玩家附近落一道闪电。</li>
+ *   <li>雷暴结束后进入<b>下雨</b>状态，持续 30 秒（600 tick）：原版 raining=true；<b>下雨开始时清除该区域的辐射</b>
+ *       （移除区域内的 {@link EntityRadiation} 辐射场、清除生物的辐射药水效果、清零区域内玩家的辐射值）。</li>
+ *   <li>下雨结束后恢复晴朗（thundering=false, raining=false），原版天气循环继续。</li>
+ * </ol>
  *
- * <p>时间轴（1.25.1）：核爆后经过 {@code thunderStartDelayTicks}（默认 3600 tick = 3 分钟）进入干雷暴，
- * 持续 {@code thunderDurationTicks}（默认 1200 tick = 2 分钟）；橙黄天空仍持续约 5 分钟（skyTintFadeTicks=6000），
- * 所以雷暴发生在橙黄天空的后 2 分钟（第 3~5 分钟），两者可叠加。</p>
+ * <p><b>干雷暴原理</b>：原版 1.12.2 的闪电生成需要 {@code isRaining() && isThundering()}，雨滴渲染由 rainStrength 驱动。
+ * 因此干雷暴期间每 tick 固化 {@code WorldInfo}: thundering=true、raining=false（并锁 thunderTime/rainTime/cleanWeatherTime）；
+ * 服务器 {@code thunderingStrength} 照常升到 1，客户端经原版 {@code SPacketChangeGameState(8)} 获得雷暴强度
+ * （天空/雾变暗）而 rainStrength 保持 0（不下雨）。原版闪电不会自然生成，由 {@link #spawnLightning} 手动
+ * {@code addWeatherEffect(new EntityLightningBolt(...))}。</p>
  */
 @Mod.EventBusSubscriber(modid = TGCEAddon.MODID)
 public final class NukeAftermathManager {
 
-    private static final Map<Integer, State> STATES = new HashMap<>();
+    private enum Phase {
+        WAITING_THUNDER,
+        THUNDER,
+        RAIN
+    }
 
     private static final class State {
+        final double cx;
+        final double cy;
+        final double cz;
+        final double radius;
         final long thunderStartTick;
+        Phase phase = Phase.WAITING_THUNDER;
         long thunderEndTick;
-        boolean active;
+        long rainEndTick;
         long nextLightningTick;
 
-        State(long thunderStartTick) {
+        State(long thunderStartTick, double cx, double cy, double cz, double radius) {
             this.thunderStartTick = thunderStartTick;
+            this.cx = cx;
+            this.cy = cy;
+            this.cz = cz;
+            this.radius = radius;
         }
     }
+
+    private static final Map<Integer, State> STATES = new HashMap<>();
 
     private NukeAftermathManager() {
     }
 
     /**
-     * 核弹引爆时调用（由 NukeDetonation）：安排在橙黄天空淡出结束后开始干雷暴。
-     * 若已有进行中的干雷暴，先结束它，再按新核弹的时间轴重新开始。
+     * 核弹引爆时调用（由 NukeDetonation）：安排核爆后 20 秒进入干雷暴（时间轴由配置决定），
+     * 并记录爆心与冲击波半径用于下雨开始时清除区域辐射。
+     * 若已有进行中的雷暴/下雨，先恢复天气再按新核弹重新排程。
      */
-    public static void onNukeDetonated(World world, double rShock, double shockSpeed) {
+    public static void onNukeDetonated(World world, double x, double y, double z, double radius) {
         if (world == null || world.isRemote) {
             return;
         }
@@ -70,15 +94,16 @@ public final class NukeAftermathManager {
         }
         int dim = world.provider.getDimension();
         State old = STATES.get(dim);
-        if (old != null && old.active) {
-            clearThunder(world);
+        if (old != null && old.phase != Phase.WAITING_THUNDER) {
+            clearAllWeather(world);
         }
         long delay = Math.max(0, ConfigHandler.nukeThunderStartDelayTicks);
-        State st = new State(world.getTotalWorldTime() + delay);
+        State st = new State(world.getTotalWorldTime() + delay, x, y, z, radius);
         STATES.put(dim, st);
         if (ConfigHandler.nukeDebug) {
-            TGCEAddon.getLogger().info("[核弹][余波] 干雷暴已排程：dim={} 开始于 {} tick 后（核爆后 {} 秒），持续 {} tick",
-                    dim, delay, String.format("%.0f", delay / 20.0D), ConfigHandler.nukeThunderDurationTicks);
+            TGCEAddon.getLogger().info("[核弹][余波] 余波天气已排程：dim={} 雷暴开始于 {} tick 后（核爆后 {} 秒），持续 {} tick；之后下雨 {} tick",
+                    dim, delay, String.format("%.0f", delay / 20.0D),
+                    ConfigHandler.nukeThunderDurationTicks, ConfigHandler.nukeRainDurationTicks);
         }
     }
 
@@ -94,7 +119,7 @@ public final class NukeAftermathManager {
             return;
         }
         long now = world.getTotalWorldTime();
-        if (!st.active) {
+        if (st.phase == Phase.WAITING_THUNDER) {
             if (now < st.thunderStartTick) {
                 return;
             }
@@ -106,20 +131,32 @@ public final class NukeAftermathManager {
             startThunder(world, st, now);
             return;
         }
-        if (now >= st.thunderEndTick) {
-            clearThunder(world);
-            STATES.remove(dim);
-            if (ConfigHandler.nukeDebug) {
-                TGCEAddon.getLogger().info("[核弹][余波] 干雷暴结束：dim={} 恢复晴朗", dim);
+        if (st.phase == Phase.THUNDER) {
+            if (now >= st.thunderEndTick) {
+                startRain(world, st, now);
+                return;
             }
+            maintainThunder(world, st, now);
             return;
         }
-        maintainThunder(world, st, now);
+        if (st.phase == Phase.RAIN) {
+            if (now >= st.rainEndTick) {
+                clearAllWeather(world);
+                STATES.remove(dim);
+                if (ConfigHandler.nukeDebug) {
+                    TGCEAddon.getLogger().info("[核弹][余波] 下雨结束：dim={} 恢复晴朗", dim);
+                }
+                return;
+            }
+            maintainRain(world, st, now);
+        }
     }
+
+    // ===== 阶段：干雷暴 =====
 
     private static void startThunder(World world, State st, long now) {
         WorldInfo info = world.getWorldInfo();
-        st.active = true;
+        st.phase = Phase.THUNDER;
         st.thunderEndTick = now + Math.max(200, ConfigHandler.nukeThunderDurationTicks);
         st.nextLightningTick = now + nextLightningDelay(world.rand);
         info.setCleanWeatherTime(0);
@@ -150,13 +187,97 @@ public final class NukeAftermathManager {
         }
     }
 
-    private static void clearThunder(World world) {
+    // ===== 阶段：下雨（30 秒；下雨开始时清除区域辐射） =====
+
+    private static void startRain(World world, State st, long now) {
+        WorldInfo info = world.getWorldInfo();
+        clearRadiationInArea(world, st);
+        st.phase = Phase.RAIN;
+        st.rainEndTick = now + Math.max(20, ConfigHandler.nukeRainDurationTicks);
+        info.setCleanWeatherTime(0);
+        info.setThundering(false);
+        info.setRaining(true);
+        info.setRainTime((int) Math.min(Integer.MAX_VALUE, st.rainEndTick - now + 20));
+        if (info.getThunderTime() < ConfigHandler.nukeRainDurationTicks + 1000) {
+            info.setThunderTime(12000 + world.rand.nextInt(12000));
+        }
+        if (ConfigHandler.nukeDebug) {
+            TGCEAddon.getLogger().info("[核弹][余波] 干雷暴结束→下雨：dim={} 下雨 {} tick；已清除该区域辐射",
+                    world.provider.getDimension(), st.rainEndTick - now);
+        }
+    }
+
+    private static void maintainRain(World world, State st, long now) {
+        WorldInfo info = world.getWorldInfo();
+        info.setCleanWeatherTime(0);
+        info.setThundering(false);
+        info.setRaining(true);
+        int remain = (int) Math.min(1200000L, st.rainEndTick - now);
+        info.setRainTime(remain + 20);
+        if (info.getThunderTime() < remain + 1000) {
+            info.setThunderTime(remain + 1000);
+        }
+    }
+
+    private static void clearAllWeather(World world) {
         WorldInfo info = world.getWorldInfo();
         info.setThundering(false);
         info.setRaining(false);
         info.setThunderTime(12000 + world.rand.nextInt(12000));
         info.setRainTime(12000 + world.rand.nextInt(12000));
         info.setCleanWeatherTime(0);
+    }
+
+    /**
+     * 下雨开始时清除该区域辐射：移除区域内的 EntityRadiation 辐射场、清除区域内生物的辐射药水效果、
+     * 清零区域内玩家的辐射值（TGExtendedPlayer.radlevel；之前累积的 radlevel 不会自然衰减，会继续触发辐射病症与 HUD）。
+     */
+    private static void clearRadiationInArea(World world, State st) {
+        double clearR = Math.max(16.0D, st.radius + 16.0D);
+        double clearR2 = clearR * clearR;
+
+        int removedFields = 0;
+        List<Entity> entities = new ArrayList<>(world.loadedEntityList);
+        for (Entity e : entities) {
+            if (!(e instanceof EntityRadiation) || e.isDead) {
+                continue;
+            }
+            double dx = e.posX - st.cx;
+            double dy = e.posY - st.cy;
+            double dz = e.posZ - st.cz;
+            if (dx * dx + dy * dy + dz * dz <= clearR2) {
+                e.setDead();
+                removedFields++;
+            }
+        }
+
+        int clearedLiving = 0;
+        AxisAlignedBB bb = new AxisAlignedBB(st.cx - clearR, st.cy - clearR, st.cz - clearR,
+                st.cx + clearR, st.cy + clearR, st.cz + clearR);
+        List<EntityLivingBase> living = world.getEntitiesWithinAABB(EntityLivingBase.class, bb);
+        for (EntityLivingBase e : living) {
+            double dx = e.posX - st.cx;
+            double dy = e.posY - st.cy;
+            double dz = e.posZ - st.cz;
+            if (dx * dx + dy * dy + dz * dz > clearR2) {
+                continue;
+            }
+            if (TGRadiationSystem.radiation_effect != null) {
+                e.removePotionEffect(TGRadiationSystem.radiation_effect);
+            }
+            if (e instanceof EntityPlayer) {
+                TGExtendedPlayer props = TGExtendedPlayer.get((EntityPlayer) e);
+                if (props != null) {
+                    props.radlevel = 0;
+                }
+            }
+            clearedLiving++;
+        }
+        if (ConfigHandler.nukeDebug) {
+            TGCEAddon.getLogger().info("[核弹][余波] 清除区域辐射：中心=({},{},{}) 半径={} 移除辐射场={} 清除生物={}",
+                    String.format("%.1f", st.cx), String.format("%.1f", st.cy), String.format("%.1f", st.cz),
+                    String.format("%.0f", clearR), removedFields, clearedLiving);
+        }
     }
 
     private static int nextLightningDelay(Random rand) {

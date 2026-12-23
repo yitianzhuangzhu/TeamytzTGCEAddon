@@ -125,14 +125,22 @@ public final class NukeDetonation {
 
         // ===== 辐射（保留科技枪 EntityRadiation；半径反的公式由 MixinTGRadiationSystem 修正） =====
         if (ConfigHandler.nukeRadiationEnabled && TGRadiationSystem.isEnabled()) {
-            spawnRadiation(world, projectile, x, y, z, rCore, rShock);
+            // 1.26.0：辐射场持续到「雷暴结束开始下雨」时（由 NukeAftermathManager 在下雨开始时强制清除）；
+            // 若关闭余波天气则保持原来的 60 秒。
+            int radDurationTicks = 20 * 60;
+            if (ConfigHandler.nukeThunderEnabled) {
+                long untilRain = (long) Math.max(0, ConfigHandler.nukeThunderStartDelayTicks)
+                        + Math.max(200, ConfigHandler.nukeThunderDurationTicks);
+                radDurationTicks = (int) Math.min(Integer.MAX_VALUE, Math.max((long) radDurationTicks, untilRain + 40L));
+            }
+            spawnRadiation(world, projectile, x, y, z, rCore, rShock, radDurationTicks);
         }
 
         // ===== 冲击波事件（阶段 3 起逐 tick 破坏/点燃/伤害；当前推进半径并广播客户端） =====
         ShockwaveEvent ev = ShockwaveManager.start(world, x, y, z, rCore, rIgnite, rShock, speed,
                 blockDestructionAllowed, ex, shooter, projectile);
-        // 1.25.0：核爆余波天气 —— 橙黄天空淡出结束后进入「干雷暴」（雷暴但不下雨）
-        NukeAftermathManager.onNukeDetonated(world, rShock, speed);
+        // 1.26.0：余波天气 —— 核爆后 20 秒进入干雷暴（4 分钟，每 15 秒闪电），之后下雨 30 秒并清除该区域辐射
+        NukeAftermathManager.onNukeDetonated(world, x, y, z, rShock);
 
         if (ConfigHandler.nukeDebug) {
             TGCEAddon.getLogger().info("[核弹] 引爆: pos=({},{},{}) size={} rCore={} rIgnite={} rShock={} speed={} blockDestructionAllowed={} coreBroken={}",
@@ -177,15 +185,15 @@ public final class NukeDetonation {
 
     /** 生成科技枪辐射场（1200 tick，内半径强度 9 → 外半径强度 2）。 */
     private static void spawnRadiation(World world, Entity projectile, double x, double y, double z,
-                                       double innerRadius, double outerRadius) {
+                                       double innerRadius, double outerRadius, int durationTicks) {
         try {
             EntityRadiation rad;
             if (projectile != null) {
-                rad = new EntityRadiation(projectile, 20 * 60, (float) innerRadius, 9, (float) outerRadius, 2);
+                rad = new EntityRadiation(projectile, durationTicks, (float) innerRadius, 9, (float) outerRadius, 2);
             } else {
                 rad = new EntityRadiation(world);
                 rad.setPosition(x, y, z);
-                rad.setRadiationValues(20 * 60, (float) innerRadius, 9, (float) outerRadius, 2);
+                rad.setRadiationValues(durationTicks, (float) innerRadius, 9, (float) outerRadius, 2);
             }
             world.spawnEntity(rad);
         } catch (Throwable t) {
