@@ -5,7 +5,8 @@
   "compatibilityLevel": "JAVA_8",
   "verbose": true,
   "client": [
-    "MixinActiniumWorldSlice"
+    "MixinActiniumWorldSlice",
+    "MixinActiniumLightDataCache"
   ],
   "injectors": {
     "defaultRequire": 1

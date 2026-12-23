@@ -47,6 +47,8 @@ public abstract class MixinActiniumWorldSlice {
 
     /** 接管次数（诊断用；第一次/每 50000 次打印一条） */
     private static int tgceaddon$applyCount = 0;
+    private static int tgceaddon$enterCount = 0;
+    private static int tgceaddon$worldFailLogged = 0;
 
     @Inject(
             method = "func_175626_b(Lnet/minecraft/util/math/BlockPos;I)I",
@@ -61,13 +63,23 @@ public abstract class MixinActiniumWorldSlice {
         if (!apply) {
             return;
         }
+        int enter = ++tgceaddon$enterCount;
+        if (enter <= 3) {
+            TGCEAddon.getLogger().info("[热成像][DEBUG] Actinium WorldSlice 接管进入 #{} pos={}", enter, pos);
+        }
         World realWorld;
         try {
             realWorld = this.getWorld();
         } catch (Throwable t) {
+            if (tgceaddon$worldFailLogged++ < 3) {
+                TGCEAddon.getLogger().warn("[热成像][DEBUG] Actinium WorldSlice.getWorld 调用失败: {}", t.toString());
+            }
             return;
         }
         if (realWorld == null || pos == null) {
+            if (tgceaddon$worldFailLogged++ < 3) {
+                TGCEAddon.getLogger().warn("[热成像][DEBUG] Actinium WorldSlice.getWorld 返回 null（pos={}）", pos);
+            }
             return;
         }
         int bright = ThermalLightCache.brightnessAt(realWorld, pos);
