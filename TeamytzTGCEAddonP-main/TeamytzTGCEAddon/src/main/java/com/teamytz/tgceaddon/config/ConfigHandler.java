@@ -104,7 +104,7 @@ public class ConfigHandler {
     /** 天空/雾橙黄 */
     public static boolean nukeSkyTintEnabled = true;
     /** 橙黄色 RGB（"r,g,b"） */
-    public static String nukeSkyTintColor = "255,158,56";
+    public static String nukeSkyTintColor = "255,110,45";
     /** 天空橙黄淡出时长（tick）；1.25.0：200→6000（约 5 分钟） */
     public static int nukeSkyTintFadeTicks = 6000;
     /** 天空橙黄距离衰减范围（格） */
@@ -140,9 +140,9 @@ public class ConfigHandler {
     /** 干雷暴期间是否生成闪电（含雷声）；false 只有雷暴暗天/氛围 */
     public static boolean nukeThunderLightningEnabled = true;
     /** 两次闪电的最小间隔（tick） */
-    public static int nukeThunderLightningMinTicks = 40;
+    public static int nukeThunderLightningMinTicks = 400;
     /** 两次闪电的最大间隔（tick） */
-    public static int nukeThunderLightningMaxTicks = 160;
+    public static int nukeThunderLightningMaxTicks = 400;
     /** 闪电落点围绕随机玩家的水平半径（格） */
     public static int nukeThunderLightningRadius = 48;
     /** 第一轮爆心方块破坏：true=自研射线爆炸（球面射线+方块成本预算）；false=回退原版 Explosion 方块计算 */
@@ -285,8 +285,8 @@ public class ConfigHandler {
                 "完全遮挡时伤害保留系数");
         nukeSkyTintEnabled = config.getBoolean("skyTintEnabled", CATEGORY_NUKE, true,
                 "核爆后天空/雾变橙黄（客户端）");
-        nukeSkyTintColor = config.getString("skyTintColor", CATEGORY_NUKE, "255,158,56",
-                "橙黄色 RGB（r,g,b）");
+        nukeSkyTintColor = config.getString("skyTintColor", CATEGORY_NUKE, "255,110,45",
+                "橙黄色天空 RGB（r,g,b）；1.25.2 起默认更偏红 255,110,45");
         nukeSkyTintFadeTicks = config.getInt("skyTintFadeTicks", CATEGORY_NUKE, 6000, 0, 30000,
                 "天空橙黄淡出时长（tick）；6000=约 5 分钟");
         nukeSkyTintMaxDistance = config.getFloat("skyTintMaxDistance", CATEGORY_NUKE, 512.0f, 0.0f, 4096.0f,
@@ -322,10 +322,10 @@ public class ConfigHandler {
                 "干雷暴持续时长（tick）；1200=2 分钟");
         nukeThunderLightningEnabled = config.getBoolean("thunderLightningEnabled", CATEGORY_NUKE, true,
                 "干雷暴期间是否生成闪电（附带雷声）");
-        nukeThunderLightningMinTicks = config.getInt("thunderLightningMinTicks", CATEGORY_NUKE, 40, 5, 6000,
-                "干雷暴期间两次闪电的最小间隔（tick）");
-        nukeThunderLightningMaxTicks = config.getInt("thunderLightningMaxTicks", CATEGORY_NUKE, 160, 5, 6000,
-                "干雷暴期间两次闪电的最大间隔（tick）");
+        nukeThunderLightningMinTicks = config.getInt("thunderLightningMinTicks", CATEGORY_NUKE, 400, 5, 6000,
+                "干雷暴期间两次闪电的最小间隔（tick）；400=20 秒");
+        nukeThunderLightningMaxTicks = config.getInt("thunderLightningMaxTicks", CATEGORY_NUKE, 400, 5, 6000,
+                "干雷暴期间两次闪电的最大间隔（tick）；400=20 秒（与最小相同=固定间隔）");
         nukeThunderLightningRadius = config.getInt("thunderLightningRadius", CATEGORY_NUKE, 48, 4, 256,
                 "闪电落点围绕随机玩家的水平半径（格）");
         nukeRayExplosionEnabled = config.getBoolean("rayExplosionEnabled", CATEGORY_NUKE, true,
