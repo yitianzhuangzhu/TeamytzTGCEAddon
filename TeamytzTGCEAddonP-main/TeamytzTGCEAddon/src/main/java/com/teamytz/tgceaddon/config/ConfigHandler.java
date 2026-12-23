@@ -133,8 +133,10 @@ public class ConfigHandler {
     // ===== 核爆余波天气（1.25.0）=====
     /** 橙黄天空结束后进入自建「干雷暴」（雷暴但不下雨）；false 关闭 */
     public static boolean nukeThunderEnabled = true;
-    /** 干雷暴持续 tick（6000=5 分钟） */
-    public static int nukeThunderDurationTicks = 6000;
+    /** 核爆后多久进入干雷暴（tick）；3600=3 分钟 */
+    public static int nukeThunderStartDelayTicks = 3600;
+    /** 干雷暴持续 tick（1200=2 分钟） */
+    public static int nukeThunderDurationTicks = 1200;
     /** 干雷暴期间是否生成闪电（含雷声）；false 只有雷暴暗天/氛围 */
     public static boolean nukeThunderLightningEnabled = true;
     /** 两次闪电的最小间隔（tick） */
@@ -313,9 +315,11 @@ public class ConfigHandler {
         nukeDebug = config.getBoolean("nukeDebug", CATEGORY_NUKE, false,
                 "核弹调试日志（事件/半径/块数/耗时）");
         nukeThunderEnabled = config.getBoolean("thunderEnabled", CATEGORY_NUKE, true,
-                "橙黄天空（约 5 分钟）结束后进入自建干雷暴（雷暴但不下雨，含闪电/雷声）；false 关闭");
-        nukeThunderDurationTicks = config.getInt("thunderDurationTicks", CATEGORY_NUKE, 6000, 200, 72000,
-                "干雷暴持续时长（tick）；6000=5 分钟");
+                "核爆后进入自建干雷暴（雷暴但不下雨，含闪电/雷声）；false 关闭");
+        nukeThunderStartDelayTicks = config.getInt("thunderStartDelayTicks", CATEGORY_NUKE, 3600, 0, 72000,
+                "核爆后延迟多久进入干雷暴（tick）；3600=3 分钟（橙黄天空此时仍在持续）");
+        nukeThunderDurationTicks = config.getInt("thunderDurationTicks", CATEGORY_NUKE, 1200, 200, 72000,
+                "干雷暴持续时长（tick）；1200=2 分钟");
         nukeThunderLightningEnabled = config.getBoolean("thunderLightningEnabled", CATEGORY_NUKE, true,
                 "干雷暴期间是否生成闪电（附带雷声）");
         nukeThunderLightningMinTicks = config.getInt("thunderLightningMinTicks", CATEGORY_NUKE, 40, 5, 6000,

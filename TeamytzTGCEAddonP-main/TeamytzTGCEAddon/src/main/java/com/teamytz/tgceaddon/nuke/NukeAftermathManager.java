@@ -34,8 +34,9 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
  *   <li>结束后恢复晴朗（thundering=false, raining=false，并给随机晴朗时长）。</li>
  * </ul>
  *
- * <p>时间轴：核爆时 {@link #onNukeDetonated} 记下开始 tick = now + ceil(rShock/speed) + skyTintFadeTicks，
- * 与客户端橙黄天空的结束时刻一致；到点后开始持续 {@code thunderDurationTicks} 的干雷暴。</p>
+ * <p>时间轴（1.25.1）：核爆后经过 {@code thunderStartDelayTicks}（默认 3600 tick = 3 分钟）进入干雷暴，
+ * 持续 {@code thunderDurationTicks}（默认 1200 tick = 2 分钟）；橙黄天空仍持续约 5 分钟（skyTintFadeTicks=6000），
+ * 所以雷暴发生在橙黄天空的后 2 分钟（第 3~5 分钟），两者可叠加。</p>
  */
 @Mod.EventBusSubscriber(modid = TGCEAddon.MODID)
 public final class NukeAftermathManager {
@@ -72,13 +73,12 @@ public final class NukeAftermathManager {
         if (old != null && old.active) {
             clearThunder(world);
         }
-        double shockEnd = rShock / Math.max(0.05D, shockSpeed);
-        long delay = (long) Math.ceil(shockEnd) + Math.max(0, ConfigHandler.nukeSkyTintFadeTicks);
+        long delay = Math.max(0, ConfigHandler.nukeThunderStartDelayTicks);
         State st = new State(world.getTotalWorldTime() + delay);
         STATES.put(dim, st);
         if (ConfigHandler.nukeDebug) {
-            TGCEAddon.getLogger().info("[核弹][余波] 干雷暴已排程：dim={} 开始于 {} tick 后（橙黄天空结束后），持续 {} tick",
-                    dim, delay, ConfigHandler.nukeThunderDurationTicks);
+            TGCEAddon.getLogger().info("[核弹][余波] 干雷暴已排程：dim={} 开始于 {} tick 后（核爆后 {} 秒），持续 {} tick",
+                    dim, delay, String.format("%.0f", delay / 20.0D), ConfigHandler.nukeThunderDurationTicks);
         }
     }
 
