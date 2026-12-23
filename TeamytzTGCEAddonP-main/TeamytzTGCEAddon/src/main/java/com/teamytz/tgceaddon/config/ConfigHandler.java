@@ -105,8 +105,8 @@ public class ConfigHandler {
     public static boolean nukeSkyTintEnabled = true;
     /** 橙黄色 RGB（"r,g,b"） */
     public static String nukeSkyTintColor = "255,158,56";
-    /** 天空橙黄淡出时长（tick） */
-    public static int nukeSkyTintFadeTicks = 200;
+    /** 天空橙黄淡出时长（tick）；1.25.0：200→6000（约 5 分钟） */
+    public static int nukeSkyTintFadeTicks = 6000;
     /** 天空橙黄距离衰减范围（格） */
     public static float nukeSkyTintMaxDistance = 512.0f;
     /** 白闪 */
@@ -130,6 +130,19 @@ public class ConfigHandler {
     public static boolean nukeRadiationEnabled = true;
     /** 调试日志（事件/半径/块数/耗时） */
     public static boolean nukeDebug = false;
+    // ===== 核爆余波天气（1.25.0）=====
+    /** 橙黄天空结束后进入自建「干雷暴」（雷暴但不下雨）；false 关闭 */
+    public static boolean nukeThunderEnabled = true;
+    /** 干雷暴持续 tick（6000=5 分钟） */
+    public static int nukeThunderDurationTicks = 6000;
+    /** 干雷暴期间是否生成闪电（含雷声）；false 只有雷暴暗天/氛围 */
+    public static boolean nukeThunderLightningEnabled = true;
+    /** 两次闪电的最小间隔（tick） */
+    public static int nukeThunderLightningMinTicks = 40;
+    /** 两次闪电的最大间隔（tick） */
+    public static int nukeThunderLightningMaxTicks = 160;
+    /** 闪电落点围绕随机玩家的水平半径（格） */
+    public static int nukeThunderLightningRadius = 48;
     /** 第一轮爆心方块破坏：true=自研射线爆炸（球面射线+方块成本预算）；false=回退原版 Explosion 方块计算 */
     public static boolean nukeRayExplosionEnabled = true;
     /** 射线爆炸：每条射线的能量预算（如 20） */
@@ -272,8 +285,8 @@ public class ConfigHandler {
                 "核爆后天空/雾变橙黄（客户端）");
         nukeSkyTintColor = config.getString("skyTintColor", CATEGORY_NUKE, "255,158,56",
                 "橙黄色 RGB（r,g,b）");
-        nukeSkyTintFadeTicks = config.getInt("skyTintFadeTicks", CATEGORY_NUKE, 200, 0, 2000,
-                "天空橙黄淡出时长（tick）");
+        nukeSkyTintFadeTicks = config.getInt("skyTintFadeTicks", CATEGORY_NUKE, 6000, 0, 30000,
+                "天空橙黄淡出时长（tick）；6000=约 5 分钟");
         nukeSkyTintMaxDistance = config.getFloat("skyTintMaxDistance", CATEGORY_NUKE, 512.0f, 0.0f, 4096.0f,
                 "天空橙黄距离衰减范围（格）");
         nukeFlashEnabled = config.getBoolean("flashEnabled", CATEGORY_NUKE, true, "核爆白闪");
@@ -299,6 +312,18 @@ public class ConfigHandler {
                 "是否生成科技枪 EntityRadiation（1200 tick，内 R_core 强度 9、外 R_shock 强度 2）");
         nukeDebug = config.getBoolean("nukeDebug", CATEGORY_NUKE, false,
                 "核弹调试日志（事件/半径/块数/耗时）");
+        nukeThunderEnabled = config.getBoolean("thunderEnabled", CATEGORY_NUKE, true,
+                "橙黄天空（约 5 分钟）结束后进入自建干雷暴（雷暴但不下雨，含闪电/雷声）；false 关闭");
+        nukeThunderDurationTicks = config.getInt("thunderDurationTicks", CATEGORY_NUKE, 6000, 200, 72000,
+                "干雷暴持续时长（tick）；6000=5 分钟");
+        nukeThunderLightningEnabled = config.getBoolean("thunderLightningEnabled", CATEGORY_NUKE, true,
+                "干雷暴期间是否生成闪电（附带雷声）");
+        nukeThunderLightningMinTicks = config.getInt("thunderLightningMinTicks", CATEGORY_NUKE, 40, 5, 6000,
+                "干雷暴期间两次闪电的最小间隔（tick）");
+        nukeThunderLightningMaxTicks = config.getInt("thunderLightningMaxTicks", CATEGORY_NUKE, 160, 5, 6000,
+                "干雷暴期间两次闪电的最大间隔（tick）");
+        nukeThunderLightningRadius = config.getInt("thunderLightningRadius", CATEGORY_NUKE, 48, 4, 256,
+                "闪电落点围绕随机玩家的水平半径（格）");
         nukeRayExplosionEnabled = config.getBoolean("rayExplosionEnabled", CATEGORY_NUKE, true,
                 "第一轮爆心方块破坏：true=自研射线爆炸（球面射线+方块成本预算）；false=原版 Explosion 方块计算（回退开关）");
         nukeRayEnergy = config.getFloat("rayEnergy", CATEGORY_NUKE, 20.0f, 1.0f, 200.0f,

@@ -131,6 +131,8 @@ public final class NukeDetonation {
         // ===== 冲击波事件（阶段 3 起逐 tick 破坏/点燃/伤害；当前推进半径并广播客户端） =====
         ShockwaveEvent ev = ShockwaveManager.start(world, x, y, z, rCore, rIgnite, rShock, speed,
                 blockDestructionAllowed, ex, shooter, projectile);
+        // 1.25.0：核爆余波天气 —— 橙黄天空淡出结束后进入「干雷暴」（雷暴但不下雨）
+        NukeAftermathManager.onNukeDetonated(world, rShock, speed);
 
         if (ConfigHandler.nukeDebug) {
             TGCEAddon.getLogger().info("[核弹] 引爆: pos=({},{},{}) size={} rCore={} rIgnite={} rShock={} speed={} blockDestructionAllowed={} coreBroken={}",
