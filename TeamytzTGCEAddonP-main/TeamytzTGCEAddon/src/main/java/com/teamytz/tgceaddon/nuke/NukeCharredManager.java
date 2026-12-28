@@ -204,9 +204,11 @@ public final class NukeCharredManager {
     private static int processColumn(World world, Task t, int x, int z) {
         int top = world.getHeight(x, z);
         int scanned = 0;
-        int replaced = 0;
-        int maxScan = t.depth + 16; // 最多向下多看 16 格空气/液体，避免大范围空腔/海洋扫描
-        for (int y = top - 1; y >= 0 && replaced < t.depth && scanned < maxScan; y--, scanned++) {
+        int depthUsed = 0; // 只统计非原木方块消耗的深度（原木整棵树全部烧焦，不占 depth 名额）
+        int changed = 0;   // 实际替换总数（包括原木，用于每 tick 预算）
+        // 向下最多看 96 格，足以穿过整棵树冠/树干；一般地表列替换 depth 个后就会停
+        int maxScan = 96;
+        for (int y = top - 1; y >= 0 && depthUsed < t.depth && scanned < maxScan; y--, scanned++) {
             BlockPos pos = new BlockPos(x, y, z);
             if (!world.isBlockLoaded(pos)) {
                 break;
@@ -237,11 +239,78 @@ public final class NukeCharredManager {
             double d = Math.sqrt(dx * dx + dz * dz);
             double emberChance = Math.max(0.0D, 1.0D - d / t.rIgnite);
             boolean ember = world.rand.nextDouble() < emberChance;
+            String path = block.getRegistryName() != null ? block.getRegistryName().getResourcePath() : "";
+            boolean isLog = block instanceof BlockLog || path.equals("log") || path.endsWith("_log");
             IBlockState target = targetFor(state, ember);
             world.setBlockState(pos, target, 3);
-            replaced++;
+            changed++;
+            if (!isLog) {
+                depthUsed++;
+            }
         }
-        return replaced;
+        return changed;
+    }
+
+    /**
+     * 1.30.0：核爆瞬间蒸发燃烧半径内的水。
+     *
+     * <p>按列在水平半径 {@code radius}（NukeDetonation 传入 rIgnite=燃烧半径，默认 90）内扫描，
+     * 从每列地表顶层向下把所有连通的水（水/流动水，{@code Material.WATER}）移除为空气；
+     * 使用 flag=2（只同步客户端、不触发邻块更新），所以周围水不会马上流回来，也避免大片水域的邻块更新风暴。
+     * 未加载区块跳过；只处理地表/水面以下的连续水列（湖泊、河流、海洋），地下封闭水洞不处理。</p>
+     */
+    public static void evaporateWater(World world, double cx, double cy, double cz, double radius) {
+        if (world == null || world.isRemote) {
+            return;
+        }
+        if (!ConfigHandler.nukeEvaporateWaterEnabled) {
+            return;
+        }
+        double r = Math.max(1.0D, radius);
+        double r2 = r * r;
+        int x0 = MathHelper.floor(cx - r);
+        int x1 = MathHelper.floor(cx + r);
+        int z0 = MathHelper.floor(cz - r);
+        int z1 = MathHelper.floor(cz + r);
+        int columns = 0;
+        long removed = 0L;
+        long t0 = System.nanoTime();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        IBlockState air = Blocks.AIR.getDefaultState();
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                double dx = (x + 0.5D) - cx;
+                double dz = (z + 0.5D) - cz;
+                if (dx * dx + dz * dz > r2) {
+                    continue;
+                }
+                pos.setPos(x, 0, z);
+                if (!world.isBlockLoaded(pos)) {
+                    continue;
+                }
+                // 用 getTopSolidOrLiquidBlock 找该列最高固体或液体方块（1.12 heightmap 不含液体时也能找到水面）
+                int top = world.getTopSolidOrLiquidBlock(pos).getY();
+                boolean columnHadWater = false;
+                for (int y = top; y >= 0; y--) {
+                    pos.setPos(x, y, z);
+                    if (world.getBlockState(pos).getMaterial() != Material.WATER) {
+                        break;
+                    }
+                    world.setBlockState(pos, air, 2);
+                    removed++;
+                    columnHadWater = true;
+                }
+                if (columnHadWater) {
+                    columns++;
+                }
+            }
+        }
+        if (ConfigHandler.nukeDebug) {
+            TGCEAddon.getLogger().info("[核弹][蒸发] 蒸发燃烧半径内的水：中心=({},{},{}) 半径={} 水列={} 移除水方块={} 耗时={}ms",
+                    String.format("%.1f", cx), String.format("%.1f", cy), String.format("%.1f", cz),
+                    String.format("%.1f", r), columns, removed,
+                    String.format("%.1f", (System.nanoTime() - t0) / 1000000.0D));
+        }
     }
 
     /** 原方块 → 对应烧焦方块；没有对应种类的用灰烬块 */

@@ -111,6 +111,10 @@ public final class NukeDetonation {
         int broken = 0;
         if (blockDestructionAllowed) {
             broken = breakBlocks(world, ex);
+            // 1.30.0：核爆瞬间蒸发燃烧半径内的水（在水面/水中把整列水移除为空气）
+            if (ConfigHandler.nukeEvaporateWaterEnabled) {
+                NukeCharredManager.evaporateWater(world, x, y, z, rIgnite);
+            }
             // 1.28.1：不等待冲击波结束 —— 在爆心破坏方块的爆炸之后立刻开始烧焦地表替换，
             // 由 NukeCharredManager 按距离由近到远逐 tick 向外扩散（每 tick 预算 charredBlocksPerTick）
             NukeCharredManager.schedule(world, x, y, z, rCore, rIgnite);

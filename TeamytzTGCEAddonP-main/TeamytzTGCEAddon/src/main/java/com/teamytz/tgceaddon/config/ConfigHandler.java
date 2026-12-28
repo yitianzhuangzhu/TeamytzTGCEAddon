@@ -139,6 +139,8 @@ public class ConfigHandler {
     public static float nukeCharredReplacementRadiusFactor = 0.5F;
     /** 烧焦替换每 tick 预算（方块数，默认 1024） */
     public static int nukeCharredBlocksPerTick = 1024;
+    /** 1.30.0：核爆瞬间蒸发燃烧半径（rIgnite）内的水（水面/水下方块一并移除为空气） */
+    public static boolean nukeEvaporateWaterEnabled = true;
     // ===== 核爆余波天气（1.25.0）=====
     /** 橙黄天空结束后进入自建「干雷暴」（雷暴但不下雨）；false 关闭 */
     public static boolean nukeThunderEnabled = true;
@@ -333,6 +335,8 @@ public class ConfigHandler {
                 "烧焦替换范围相对燃烧半径(rIgnite)的比例；默认 0.5（外半径变为 45 格，爆心覆盖半径 24 格）");
         nukeCharredBlocksPerTick = config.getInt("charredBlocksPerTick", CATEGORY_NUKE, 1024, 16, 20000,
                 "烧焦替换每 tick 预算（方块数）");
+        nukeEvaporateWaterEnabled = config.getBoolean("evaporateWaterEnabled", CATEGORY_NUKE, true,
+                "核爆瞬间蒸发燃烧半径（igniteRadius）内的水（水/流动水方块移除为空气，且不触发邻水流动更新）");
         nukeThunderEnabled = config.getBoolean("thunderEnabled", CATEGORY_NUKE, true,
                 "核爆后进入自建余波天气：干雷暴→下雨，并在下雨开始时清除该区域辐射；false 关闭整套余波天气");
         nukeThunderStartDelayTicks = config.getInt("thunderStartDelayTicks", CATEGORY_NUKE, 400, 0, 72000,
