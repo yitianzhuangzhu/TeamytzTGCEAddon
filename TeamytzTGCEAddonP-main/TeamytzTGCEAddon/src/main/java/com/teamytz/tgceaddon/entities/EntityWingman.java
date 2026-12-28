@@ -61,7 +61,8 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
     public static final float MAX_HEALTH = 80.0F;
     private static final double INITIAL_SPEED = 55.0D;
 
-    public static final int LASER_COOLDOWN_TICKS = 26;
+    /** 1.30.3：激光冷却 26 → 16 tick，攻击航路内可打出更多轮齐射 */
+    public static final int LASER_COOLDOWN_TICKS = 16;
     public static final float LASER_DAMAGE = 8.0F;
     /** 科技枪激光 trace 长度 = speed 格（同时作为光束飞行视觉速度）；也是有效射程 */
     public static final float LASER_SPEED = 110.0F;
@@ -70,8 +71,8 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
     public static final float LASER_DROP_END = 160.0F;
     public static final float LASER_MIN_DAMAGE = 4.0F;
     public static final double LASER_MIN_RANGE = 6.0D;
-    /** 开火所需机头指向锥（度） */
-    public static final double LASER_FIRE_CONE_DEG = 24.0D;
+    /** 开火所需机头指向锥（度）（1.30.3：24 → 30，放宽开火窗口） */
+    public static final double LASER_FIRE_CONE_DEG = 30.0D;
     /** 三道激光的扇射扩散：外侧两束各相对瞄准方向 ±15°（总散布约 30°，较大） */
     public static final double LASER_SPREAD_DEG = 15.0D;
     /** 每束额外随机抖动 ±2.5° */
@@ -206,6 +207,11 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
 
     public float getLaserCooldownFraction() {
         return laserCooldown / (float) LASER_COOLDOWN_TICKS;
+    }
+
+    /** 1.30.3：火控雷达氛围 —— 是否处于攻击航路（用于 RWR 显示“？”跟踪/敌跟踪） */
+    public boolean isRadarTrackingPlayer(EntityPlayer player) {
+        return pilot != null && pilot.isOnAttackRun();
     }
 
     @SideOnly(Side.CLIENT)
@@ -346,8 +352,9 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
         if (TGCEAddon.DEBUG_IR && this.ticksExisted - lastDebugTick >= 20L) {
             lastDebugTick = this.ticksExisted;
             TGCEAddon.getLogger().info(
-                    "[WINGMAN] id={} variant={} mode={} hp={} target={} dist={} speed={} alt={} G={} cd={} pos=({},{},{})",
+                    "[WINGMAN] id={} variant={} mode={} attacking={} atkCD={} hp={} target={} dist={} speed={} alt={} G={} cd={} pos=({},{},{})",
                     this.getEntityId(), getVariant(), pilot.getMode(),
+                    pilot.isOnAttackRun(), pilot.getAttackCooldown(),
                     String.format("%.0f", this.getHealth()),
                     target != null ? target.getName() : "-",
                     target != null ? String.format("%.1f", this.getDistance(target)) : "-",

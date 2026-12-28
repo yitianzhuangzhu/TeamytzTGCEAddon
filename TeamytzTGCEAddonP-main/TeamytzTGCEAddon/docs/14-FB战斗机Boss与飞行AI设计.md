@@ -785,3 +785,18 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
 - **出生散开**：`EntityFB.spawnWingmen` 出生偏移改为左前(10,右-20,上3)、右前(8,右20,上1)、后上(-18,右0,上8)，初始航向分别偏 -22° / +22° / 0°（相对 FB 航向）→ 出生即分头散开。
 - 自身激光冷却（26 tick）、三道 ±15° 散射激光、视觉/音效均不变。
 - 行为注意：攻击航路中仍与玩家保持无脱离的持续追逐；僚机包裹/预判只做转向避让，不做瞬移。
+
+### 11.29 1.30.3 护航阶段去热诱弹 / 盘旋高度随玩家10秒均高 / 僚机攻击性强化 / 僚机火控雷达氛围 / Boss干雷暴+核爆橙黄天空
+
+- **护航阶段 FB 不放热诱弹**：`triggerFlareResponse`/`updateFlareResponse`/`spawnFlarePair` 去掉 1.30.0 的“无限热诱弹”，改为 `isEscortProtected()` 时直接 return（并清空遗留轮次）；护航期间无敌保护不变。僚机全灭后恢复原有限库存规则（20 发）。`updateFBFlight` 护航分支不再强行补满 `flareStock`。
+- **盘旋高度=玩家近10秒平均高度+100**：`EntityFB.updateEscortPatrolAltitude(player)` 逐 tick 把玩家 Y 写入 200 长度环形缓冲；进入护航（或切换玩家）时先以 `玩家当前Y+100` 为初始目标，此后每 200 tick（10 秒）计算一次最近窗口平均高度，`escortPatrolAltitude = clamp(avg + 100, 90, 400)`，交给 `FBAIPilot.setEscortAnchor`；`setEscortAnchor` 的高度上限由 220 放宽到 400（支持玩家在高空飞行）。重算时打印 `[FB] 护航盘旋高度重算: …`。
+- **僚机攻击意愿强化**（代码分析：原版首攻延迟 20/70/120 tick、冷却 90~169 tick、攻击航路仅 46~60 tick、开火锥 24°、激光冷却 26 tick，导致每次航路只够对准后打 0~1 轮）：
+  - 首次攻击延迟 → 0 / 20 / 45 tick；攻击航路时长 → 70 / 80 / 86 tick；攻击后冷却基准 → 35 / 48 / 60（+0~24 随机）；
+  - 攻击开始距离 120 → 150 格；远距（>160 格）时叠加朝玩家方向 1.2 权重加速靠拢；
+  - 开火锥 24° → 30°；激光冷却 26 → 16 tick（一次航路可打多轮）；
+  - 攻击航路中避撞分离权重降到 0.55（仍避免相撞），确保机头压向目标；
+  - 调试 `[WINGMAN]` 增加 `attacking` 与 `atkCD` 字段便于从日志核对攻击频率。
+- **僚机同款火控雷达（氛围用）**：`RadarWarningProvider` 把每个存活 `EntityWingman` 作为与 FB 同款的 `TYPE_FB_RADAR`（RWR“？”）信号源上报（500 格内），僚机处于攻击航路时 `tracking=true`（显示“敌跟踪”）；独立 `W:` 去重键，不参与实际索敌/火控/伤害计算。
+- **Boss 在场 → 干雷暴 + 核爆橙黄天空**：
+  - 服务端 `NukeAftermathManager`：每 tick 检查世界中是否存在存活 FB（`!isDead && health>0`；死亡滑翔阶段不算）；Overworld 等有天空光的维度在 Boss 存活期间强制干雷暴（`thundering=true, raining=false`、锁定雷暴计时），并复用核爆干雷暴的周期闪电（`nukeThunderLightningEnabled`、300 tick 间隔、玩家附近落雷）；Boss 消失后结束 Boss 雷暴：无核爆余波状态则恢复晴朗，有则继续核爆余波流程；切换时打印 `[Boss][天气] …` 日志。
+  - 客户端 `NukeClientState`：每 tick 扫描 loadedEntityList 中存活 FB，`tint()` 在 Boss 存在且非热成像时把天空/雾以满强度混到核爆同款橙黄色（`nukeSkyTintColor`，默认 255,110,45）；核爆余波原有时间曲线保持不变，热成像时仍让位黑天空。

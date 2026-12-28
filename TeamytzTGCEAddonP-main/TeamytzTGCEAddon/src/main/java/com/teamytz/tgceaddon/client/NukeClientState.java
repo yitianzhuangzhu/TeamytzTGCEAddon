@@ -96,6 +96,8 @@ public final class NukeClientState {
     // 橙黄色缓存（解析 "r,g,b"）
     private static Vec3d orangeColor = null;
     private static String orangeColorSource = null;
+    /** 1.30.3：客户端当前世界中是否存在存活的 FB Boss（每客户端 tick 刷新；Boss 存在时天空/雾染成核爆橙黄色） */
+    private static boolean bossPresentCache = false;
 
     private NukeClientState() {
     }
@@ -147,8 +149,10 @@ public final class NukeClientState {
         if (mc.world == null) {
             EVENTS.clear();
             PENDING_SOUNDS.clear();
+            bossPresentCache = false;
             return;
         }
+        bossPresentCache = computeBossPresent(mc.world);
         int dim = mc.world.provider.getDimension();
         long now = mc.world.getTotalWorldTime();
         Iterator<Event> it = EVENTS.iterator();
@@ -212,6 +216,10 @@ public final class NukeClientState {
      */
     public static Vec3d tint(Vec3d base, Entity camera) {
         float t = skyTintIntensity(camera);
+        // 1.30.3：Boss 在场 → 天空/雾使用与核爆后相同的橙黄色（满强度），热成像瞄准时仍让位黑天空
+        if (bossPresentCache && camera != null && !ThermalRenderScope.shouldApplyTemperatureLight()) {
+            t = 1.0F;
+        }
         if (t <= 0.001F || base == null) {
             return null;
         }
@@ -220,6 +228,22 @@ public final class NukeClientState {
         double g = clamp01(base.y * (1.0D - t) + oc.y * t);
         double b = clamp01(base.z * (1.0D - t) + oc.z * t);
         return new Vec3d(r, g, b);
+    }
+
+    /** 1.30.3：扫描客户端世界是否加载着存活的 FB Boss（health>0 且未 isDead）。 */
+    private static boolean computeBossPresent(net.minecraft.world.World world) {
+        if (world == null) {
+            return false;
+        }
+        for (Entity e : world.loadedEntityList) {
+            if (e instanceof com.teamytz.tgceaddon.entities.EntityFB) {
+                com.teamytz.tgceaddon.entities.EntityFB fb = (com.teamytz.tgceaddon.entities.EntityFB) e;
+                if (fb != null && !fb.isDead && fb.getHealth() > 0.0F) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static float skyTintIntensity(Entity camera) {

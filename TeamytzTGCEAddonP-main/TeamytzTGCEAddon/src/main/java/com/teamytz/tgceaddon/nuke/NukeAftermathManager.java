@@ -76,6 +76,9 @@ public final class NukeAftermathManager {
     }
 
     private static final Map<Integer, State> STATES = new HashMap<>();
+    // 1.30.3：Boss 在场时的干雷暴（按维度）：只记录活跃维度与下次闪电 tick
+    private static final Map<Integer, Boolean> BOSS_STORM = new HashMap<>();
+    private static final Map<Integer, Long> BOSS_NEXT_LIGHTNING = new HashMap<>();
 
     private NukeAftermathManager() {
     }
@@ -114,11 +117,33 @@ public final class NukeAftermathManager {
         }
         World world = event.world;
         int dim = world.provider.getDimension();
+        long now = world.getTotalWorldTime();
+        // ===== 1.30.3：Boss（FB 战斗机）在场 → 天气强制为自建干雷暴（thundering=true, raining=false + 周期闪电）=====
+        boolean bossAlive = hasLivingBoss(world);
+        boolean bossStormWasActive = Boolean.TRUE.equals(BOSS_STORM.get(dim));
+        if (bossAlive && world.provider.hasSkyLight()) {
+            if (!bossStormWasActive) {
+                BOSS_STORM.put(dim, Boolean.TRUE);
+                BOSS_NEXT_LIGHTNING.put(dim, now + nextLightningDelay(world.rand));
+                TGCEAddon.getLogger().info("[Boss][天气] 检测到 FB Boss → 开始干雷暴（thundering=true, raining=false，每 15 秒左右闪电），天空染为核爆橙黄色");
+            }
+            maintainBossStorm(world, dim, now);
+            return;
+        }
+        if (bossStormWasActive) {
+            BOSS_STORM.remove(dim);
+            BOSS_NEXT_LIGHTNING.remove(dim);
+            State ns = STATES.get(dim);
+            if (ns == null || ns.phase == Phase.WAITING_THUNDER) {
+                clearAllWeather(world);
+            }
+            TGCEAddon.getLogger().info("[Boss][天气] FB Boss 已消失 → 结束干雷暴，恢复{}",
+                    ns == null ? "晴朗天气" : "核爆余波天气流程");
+        }
         State st = STATES.get(dim);
         if (st == null) {
             return;
         }
-        long now = world.getTotalWorldTime();
         if (st.phase == Phase.WAITING_THUNDER) {
             if (now < st.thunderStartTick) {
                 return;
@@ -153,6 +178,40 @@ public final class NukeAftermathManager {
     }
 
     // ===== 阶段：干雷暴 =====
+
+    /** 1.30.3：世界中是否存在存活的 FB Boss（血条 >0 且未死亡；死亡滑翔阶段 health=0 不算）。 */
+    private static boolean hasLivingBoss(World world) {
+        for (Object o : world.loadedEntityList) {
+            if (o instanceof com.teamytz.tgceaddon.entities.EntityFB) {
+                com.teamytz.tgceaddon.entities.EntityFB fb = (com.teamytz.tgceaddon.entities.EntityFB) o;
+                if (fb != null && !fb.isDead && fb.getHealth() > 0.0F) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 1.30.3：Boss 干雷暴每 tick 固化：保持 thundering=true、raining=false，并周期在玩家附近落雷。 */
+    private static void maintainBossStorm(World world, int dim, long now) {
+        WorldInfo info = world.getWorldInfo();
+        info.setCleanWeatherTime(0);
+        info.setRaining(false);
+        info.setThundering(true);
+        info.setThunderTime(120000);
+        if (info.getRainTime() < 121000) {
+            info.setRainTime(121000);
+        }
+        Long next = BOSS_NEXT_LIGHTNING.get(dim);
+        if (next == null) {
+            BOSS_NEXT_LIGHTNING.put(dim, now + nextLightningDelay(world.rand));
+            return;
+        }
+        if (ConfigHandler.nukeThunderLightningEnabled && now >= next) {
+            spawnLightning(world);
+            BOSS_NEXT_LIGHTNING.put(dim, now + nextLightningDelay(world.rand));
+        }
+    }
 
     private static void startThunder(World world, State st, long now) {
         WorldInfo info = world.getWorldInfo();
@@ -313,7 +372,10 @@ public final class NukeAftermathManager {
     @SubscribeEvent
     public static void onWorldUnload(WorldEvent.Unload event) {
         if (event.getWorld() != null) {
-            STATES.remove(event.getWorld().provider.getDimension());
+            int dim = event.getWorld().provider.getDimension();
+            STATES.remove(dim);
+            BOSS_STORM.remove(dim);
+            BOSS_NEXT_LIGHTNING.remove(dim);
         }
     }
 }

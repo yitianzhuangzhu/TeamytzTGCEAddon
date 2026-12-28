@@ -55,14 +55,14 @@ public final class WingmanPilot {
     private static final double[] RING_DIR = {1.0D, -1.0D, 1.0D};
     /** 相对玩家身体中心的高度层偏移（格） */
     private static final double[] RING_HEIGHT = {10.0D, 2.0D, 18.0D};
-    /** 首次进入攻击航路前的盘旋延迟（tick）：错开三架的攻击波次 */
-    private static final int[] FIRST_ATTACK_DELAY = {20, 70, 120};
-    /** 一次攻击航路持续时间（tick） */
-    private static final int[] ATTACK_RUN_TICKS = {46, 54, 60};
-    /** 攻击航路结束后的盘旋冷却基准（tick），另加 0~25 随机 */
-    private static final int[] ATTACK_COOLDOWN_BASE = {90, 120, 145};
-    /** 距离小于此值才允许开始攻击航路（不超过激光射程太多，确保从环绕层切入） */
-    private static final double ATTACK_START_RANGE = 120.0D;
+    /** 首次进入攻击航路前的盘旋延迟（tick）：错开三架的攻击波次（1.30.3：缩短以增强战斗意愿） */
+    private static final int[] FIRST_ATTACK_DELAY = {0, 20, 45};
+    /** 一次攻击航路持续时间（tick）（1.30.3：加长，留出更多瞄准/开火窗口） */
+    private static final int[] ATTACK_RUN_TICKS = {70, 80, 86};
+    /** 攻击航路结束后的盘旋冷却基准（tick），另加 0~24 随机（1.30.3：90/120/145 → 35/48/60，攻击更频繁） */
+    private static final int[] ATTACK_COOLDOWN_BASE = {35, 48, 60};
+    /** 距离小于此值才允许开始攻击航路（1.30.3：120 → 150，从环绕层更早切入） */
+    private static final double ATTACK_START_RANGE = 150.0D;
     /** 距目标非常近时（格）提前结束攻击航路，避免直接穿过玩家模型 */
     private static final double ATTACK_BREAK_RANGE = 7.0D;
     /** 盘旋层转向增益：径向纠偏（偏离自己的环绕半径时往内/往外拉） */
@@ -262,7 +262,12 @@ public final class WingmanPilot {
             }
             aim = ringAim(self, state, targetPos);
             throttle = 0.86D;
-            if (dist > 220.0D) {
+            if (dist > 160.0D) {
+                // 1.30.3：远距离时同时朝玩家方向靠拢，尽快进入攻击距离，而不是一直绕大圈
+                Vec3d toTarget = targetPos.subtract(selfPos);
+                if (toTarget.lengthVector() > 1.0E-4D) {
+                    aim = aim.add(toTarget.normalize().scale(1.2D)).normalize();
+                }
                 throttle = 1.0D;
             }
         }
@@ -275,7 +280,8 @@ public final class WingmanPilot {
         // 1.30.2：僚机/母机避撞分离向量
         Vec3d sep = separation(self, state);
         if (sep != null && sep.lengthVector() > 1.0E-4D) {
-            aim = aim.add(sep);
+            // 1.30.3：攻击航路中降低避让权重（仍避免相撞），保证机头压向目标的开火窗口
+            aim = aim.add(sep.scale(attacking ? 0.55D : 1.0D));
             if (aim.lengthVector() < 1.0E-4D) {
                 aim = state.forward;
             }

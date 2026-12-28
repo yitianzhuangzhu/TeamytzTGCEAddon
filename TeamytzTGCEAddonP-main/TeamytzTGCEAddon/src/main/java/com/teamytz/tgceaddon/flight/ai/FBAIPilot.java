@@ -90,7 +90,8 @@ public final class FBAIPilot {
         this.anchorX = x;
         this.anchorY = altitude;
         this.anchorZ = z;
-        this.targetAltitude = FlightMath.clamp(altitude, MIN_ALTITUDE, MAX_ALTITUDE);
+        // 1.30.3：护航高度可为“玩家10秒平均高度+100”，可能高于原 PATROL 上限 220，这里放宽到 120..400
+        this.targetAltitude = FlightMath.clamp(altitude, MIN_ALTITUDE, 400.0D);
     }
 
     /** 首次服务端 tick 以当前位置建立盘旋锚点与目标高度。 */

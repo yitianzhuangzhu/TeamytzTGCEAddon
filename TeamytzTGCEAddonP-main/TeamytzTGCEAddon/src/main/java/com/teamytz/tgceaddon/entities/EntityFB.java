@@ -171,6 +171,14 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     private boolean wingmenSpawned = false;
     /** 当前是否存在存活的己方僚机（每 tick 刷新）；true 时 FB 仅高空盘旋，全部被击毁后恢复 1v1 */
     private boolean wingmenAlive = false;
+    // 1.30.3：护航盘旋高度 = 玩家近 10 秒平均高度 + 100（每 10 秒重算一次）
+    private static final int ESCORT_HEIGHT_WINDOW_TICKS = 200;
+    private final double[] escortHeightSamples = new double[ESCORT_HEIGHT_WINDOW_TICKS];
+    private int escortHeightSampleIndex = 0;
+    private int escortHeightSampleCount = 0;
+    private java.util.UUID escortHeightPlayerId = null;
+    private long escortHeightLastAverageTick = -1L;
+    private double escortPatrolAltitude = 180.0D;
 
     public EntityFB(World worldIn) {
         super(worldIn);
@@ -1160,39 +1168,35 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
      * 即每次攻击共 4 发（每侧 2 发），两次弹射都在 1 秒内完成。
      */
     public void triggerFlareResponse() {
-        boolean infinite = isEscortProtected();
         if (this.world == null || this.world.isRemote || this.isDead) {
             return;
         }
-        if (!infinite && flareStock < 2) {
+        // 1.30.3：无人机僚机阶段 FB 不再释放热诱弹（护航阶段只盘旋、不放热诱弹、无敌）
+        if (isEscortProtected()) {
+            return;
+        }
+        if (flareStock < 2) {
             return;
         }
         // 第一轮：左右各一发
         spawnFlarePair();
         // 第二轮：0.5 秒后左右各一发（若还有足够库存）
-        if (infinite || flareStock >= 2) {
+        if (flareStock >= 2) {
             pendingFlareBursts++;
             if (pendingFlareBursts == 1) {
                 nextFlareBurstTick = this.world.getTotalWorldTime() + FLARE_BURST_INTERVAL_TICKS;
             }
         }
         if (TGCEAddon.DEBUG_IR) {
-            TGCEAddon.getLogger().info("[FB] 探测到玩家红外弹 → 热诱弹轮次启动，剩余库存={}{}",
-                    flareStock, infinite ? "（护航僚机存活：无限热诱弹）" : "");
+            TGCEAddon.getLogger().info("[FB] 探测到玩家红外弹 → 热诱弹轮次启动，剩余库存={}", flareStock);
         }
     }
 
     private void spawnFlarePair() {
-        boolean infinite = isEscortProtected();
-        if (infinite) {
-            // 1.30.0：僚机存活期间无限热诱弹，不消耗库存
-            this.flareStock = FLARE_STOCK_MAX;
-        } else {
-            if (this.flareStock < 2) {
-                return;
-            }
-            this.flareStock -= 2;
+        if (this.flareStock < 2) {
+            return;
         }
+        this.flareStock -= 2;
         EntityFlare.deployFrom(this.world, this, 0.15D, 2.5D);
         EntityFlare.deployFrom(this.world, this, 0.15D, -2.5D);
     }
@@ -1202,8 +1206,13 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         if (this.world == null || this.world.isRemote) {
             return;
         }
+        // 1.30.3：僚机护航阶段不释放热诱弹（同时清掉任何遗留的待发射轮次）
+        if (isEscortProtected()) {
+            pendingFlareBursts = 0;
+            return;
+        }
         if (pendingFlareBursts > 0 && this.world.getTotalWorldTime() >= nextFlareBurstTick) {
-            int pairs = isEscortProtected() ? pendingFlareBursts : Math.min(pendingFlareBursts, this.flareStock / 2);
+            int pairs = Math.min(pendingFlareBursts, this.flareStock / 2);
             for (int i = 0; i < pairs; i++) {
                 spawnFlarePair();
             }
@@ -1231,7 +1240,6 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                 endDisengage();
             }
             updateRadar();
-            flareStock = FLARE_STOCK_MAX;
             stalemateTicks = 0;
             stalemateTarget = null;
             flightInput.manualPitch = 0.0D;
@@ -1250,7 +1258,8 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
                     radarTarget = watched;
                     radarLostTicks = 0;
                 }
-                double highAlt = FlightMath.clamp(Math.max(180.0D, watched.posY + 100.0D), 180.0D, 220.0D);
+                // 1.30.3：盘旋高度与玩家近 10 秒平均高度挂钩（每 10 秒判定一次：平均高度 + 100）
+                double highAlt = updateEscortPatrolAltitude(watched);
                 pilot.setEscortAnchor(watched.posX, watched.posZ, highAlt);
             }
         } else {
@@ -1361,6 +1370,45 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             }
         }
         return best;
+    }
+
+    /**
+     * 1.30.3：护航盘旋高度 —— 逐 tick 采样玩家高度，保存最近 10 秒（200 tick）的滑动窗口；
+     * 每 10 秒重算一次窗口平均值，盘旋高度 = 平均高度 + 100 格（钳制 90..400）。
+     * 切换跟踪玩家时重置窗口；进入护航的首个 tick 立即以“当前高度 + 100”作为初始目标。
+     */
+    private double updateEscortPatrolAltitude(EntityPlayer player) {
+        long now = this.world.getTotalWorldTime();
+        if (escortHeightPlayerId == null || !escortHeightPlayerId.equals(player.getUniqueID())) {
+            escortHeightPlayerId = player.getUniqueID();
+            escortHeightSampleIndex = 0;
+            escortHeightSampleCount = 0;
+            escortHeightLastAverageTick = -1L;
+            escortPatrolAltitude = FlightMath.clamp(player.posY + 100.0D, 90.0D, 400.0D);
+        }
+        escortHeightSamples[escortHeightSampleIndex] = player.posY;
+        escortHeightSampleIndex = (escortHeightSampleIndex + 1) % escortHeightSamples.length;
+        if (escortHeightSampleCount < escortHeightSamples.length) {
+            escortHeightSampleCount++;
+        }
+        if (escortHeightLastAverageTick < 0L
+                || now - escortHeightLastAverageTick >= ESCORT_HEIGHT_WINDOW_TICKS) {
+            double sum = 0.0D;
+            for (int i = 0; i < escortHeightSampleCount; i++) {
+                sum += escortHeightSamples[i];
+            }
+            double avg = escortHeightSampleCount > 0 ? sum / escortHeightSampleCount : player.posY;
+            double before = escortPatrolAltitude;
+            escortPatrolAltitude = FlightMath.clamp(avg + 100.0D, 90.0D, 400.0D);
+            escortHeightLastAverageTick = now;
+            if (TGCEAddon.DEBUG_IR) {
+                TGCEAddon.getLogger().info(
+                        "[FB] 护航盘旋高度重算: 玩家近10秒平均高度={} → 盘旋高度=平均+100={}（原 {}，样本数={}）",
+                        String.format("%.1f", avg), String.format("%.1f", escortPatrolAltitude),
+                        String.format("%.1f", before), escortHeightSampleCount);
+            }
+        }
+        return escortPatrolAltitude;
     }
 
     /** 在 FB 周围生成 3 架无人僚机（左右各一架、后上方一架），朝向继承 FB。 */

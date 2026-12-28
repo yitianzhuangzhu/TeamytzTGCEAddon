@@ -159,6 +159,18 @@ public class RadarWarningProvider {
                 }
             }
 
+            // ===== 1.30.3：FB 无人僚机同款机载火控雷达（氛围用）=====
+            // 作用距离与 FB 相同（外层已按 MAX_RANGE=500 格过滤）；RWR 显示同款“？”雷达源。
+            // 僚机进入攻击航路时标记 tracking（“敌跟踪”闪烁），只为增强氛围，不参与任何实际索敌/火控逻辑。
+            if (type < 0 && e instanceof com.teamytz.tgceaddon.entities.EntityWingman) {
+                com.teamytz.tgceaddon.entities.EntityWingman wm =
+                        (com.teamytz.tgceaddon.entities.EntityWingman) e;
+                if (wm.getHealth() > 0.0F) {
+                    type = RadarWarningMessage.TYPE_FB_RADAR;
+                    trackingFlag = wm.isRadarTrackingPlayer(player);
+                }
+            }
+
             // ===== 0.55.0：带**波束扫描雷达**的炮塔（罗兰）→ 直接读它的雷达照射/航迹 =====
             if (e instanceof EntityRolandTurret) {
                 EntityRolandTurret roland = (EntityRolandTurret) e;
@@ -235,8 +247,10 @@ public class RadarWarningProvider {
             // 这里按"基座坐标 + 类型"归并，避免一圈信号其实来自同一部雷达。
             String key;
             int sourceId;
-            if (e instanceof com.teamytz.tgceaddon.entities.EntityFB) {
-                key = "F:" + e.getEntityId();
+            if (e instanceof com.teamytz.tgceaddon.entities.EntityFB
+                    || e instanceof com.teamytz.tgceaddon.entities.EntityWingman) {
+                // 1.30.3：僚机使用独立 “W:” 键（与 FB 的 “F:” 区分），各自作为独立雷达源显示
+                key = (e instanceof com.teamytz.tgceaddon.entities.EntityWingman ? "W:" : "F:") + e.getEntityId();
                 sourceId = e.getEntityId();
             } else if (e instanceof ITurretEntity) {
                 com.teamytz.tgceaddon.tileentities.TurretBaseTileEntMaster master =                        ((ITurretEntity) e).getMasterTile();
