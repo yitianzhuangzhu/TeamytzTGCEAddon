@@ -689,3 +689,45 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   - `EntityFB.attackEntityFrom` 免疫 `isFireDamage()` 以及 `IN_FIRE/ON_FIRE/LAVA/HOT_FLOOR` 与
     `TGDamageSource` 的 `DamageType.FIRE`（科技枪火焰喷射器等，TGDamageSource 不覆写 isFireDamage，因此单独按类型判断）。
   - 子弹/导弹/爆炸（Explosion）/物理等其它伤害仍正常生效。
+
+### 11.26 1.29.0 FB 三架无人僚机 + 机背三道散射激光
+
+#### 概述
+- FB 首次服务端 tick 在身旁生成 **3 架无人僚机** `EntityWingman`（`tgceaddon:wingman`，实体 ID 3032），
+  `ownerUUID` 记录母机，`wingmenSpawned` 写入 FB NBT（区块重载不重复生成）。
+  - 出生相对位置（FB 机头系）：左僚机 (前 8, 右 -12, 上 2.5)、右僚机 (前 8, 右 +12, 上 2.5)、后僚机 (前 -14, 右 0, 上 4)。
+- **有僚机存活时 FB 只在高空盘旋**：`EntityFB.updateWingmenStatus()` 每 tick 统计世界中属于本 FB 且存活的僚机；
+  存在任意存活僚机 → `escortOnly`：退出脱离/清空雷达目标、AI 状态固定 SEARCH、不执行雷达/导弹/机炮/火控直瞄，
+  只让 `FBAIPilot` 以 PATROL 模式在 ≥160 格高空盘旋（原 PATROL 逻辑，锚点=当前位置，半径 140）。
+- **全部僚机死亡** → `wingmenAlive=false` → 恢复原有 1v1 流程（雷达重新索敌→ALERT/ATTACK→既有导弹/机炮/脱离机制）。
+- 母机被击毁（含滑翔阶段 health≤0）→ 僚机检测到 owner 已毁后自毁，不留下永久敌对单位。
+- 僚机数据：血量 80，碰撞箱 8.0×3.0，`ignoreFrustumCheck`；NBT 保存 variant/owner/pilot/飞行状态。
+
+#### 僚机模型与材质
+- 由 `models/entity/boss/fb1/wingman/wingman.bbmodel` 转换生成 `assets/tgceaddon/geo/wingman.geo.json`
+  （232 cubes / 25 bones；转换规则与 fb1.geo.json 相同：骨骼 pivot/方块 origin 镜像 X，元素 box UV 取 east 面推导，
+  uv_width/height=1024）。`wingman` 骨骼含 `laser`（机背激光，geo 坐标 x±8, y56..82, z-11..50，炮口取 (0,76,-11)）。
+- 三套贴图复制到 `assets/tgceaddon/textures/entity/wingman/wingman1.png / wingman2.png / wingman3.png`；
+  `WingmanModel` 按 `EntityWingman.getVariant()` 1..3 选择；动画沿用 `animations/fb1.animation.json`，
+  尾焰骨骼 group/group2/group3/group4 按油门闪烁（与 FB1Model 相同）。
+- `WingmanRenderer` 与 FB1Renderer 完全相同的姿态变换：`Ry(180-yaw)·Rx(-pitch)·Rz(-bank)·S(0.75)·T(0,-1.625,1.65625)`，
+  死亡不倒地旋转（getDeathMaxRotation=0）。
+
+#### 僚机飞行与格斗 AI
+- `FlightProfile.WINGMAN`：mass 120 / wingArea 2.6 / clMax 2.4 / thrust 5500 / vMax 55 / inertia 18,26,36（比 FB 更轻更灵活）。
+- `WingmanPilot`：
+  - 有目标（500 格内最近的非旁观玩家）→ DOGFIGHT：对目标前置点做提前量追逐（leadTicks 0~10），油门 0.92~1.0，gLimit 10G；
+    **无脱离/无单环僵持判定**（三架协同缠斗）；
+  - 无目标 → PATROL：以当前位置为锚点、高度 120~220 的半径 70 盘旋。
+- 地形规避：沿用 FB 1.14.7 前方多距离采样 + 最低 90 格安全高度；位置写回/姿态同步与 FB 相同。
+- 调试：`TGCEAddon.DEBUG_IR` 开启时每 20 tick 输出 `[WINGMAN] id/variant/mode/hp/target/dist/speed/alt/G/cd/pos`。
+
+#### 机背激光（三道大散布）
+- 每次开火从机背炮口 `modelPointToWorld(geo 0,76,-11)` 朝玩家身体中心瞄准，一次生成 **3 道科技枪 `LaserProjectile`**
+  （即时光束，构造即 raycast 结算，沿用科技枪激光贴图/命中特效/能量伤害类型）：
+  - 三道在过瞄准方向的一个随机平面内扇形散开：外侧两束相对瞄准方向 ±**15°**（总散布约 30°），中束 0°；
+  - 每束再叠加 ±**2.5°** 随机抖动；扇面朝向每发随机翻滚（横/竖/斜）。
+- 激光参数：单束伤害 8、射程/弹速 110 格、光束显示 TTL 8 tick、伤害衰减 110~160 格至 4、穿透 0、不破坏方块；冷却 26 tick；
+  开火条件：目标 6~110 格且机头指向误差 ≤24°。生成时临时把僚机摆到炮口并对准该束方向（与激光炮塔相同做法），三束生成后立即复位；播放 `TGSounds.LASERGUN_FIRE`。
+- 注册：`EntityWingman`（ID 3032，tracking 256，updateFreq 1，velocity true）；`ClientProxy` 注册 `WingmanRenderer`；
+  lang 增加 `entity.tgceaddon.wingman.name`。

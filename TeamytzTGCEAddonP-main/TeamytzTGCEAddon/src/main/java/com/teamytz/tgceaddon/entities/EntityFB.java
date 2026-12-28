@@ -166,6 +166,11 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
     int chunkForcedCx = Integer.MIN_VALUE;
     int chunkForcedCz = Integer.MIN_VALUE;
     int chunkForcedRadius = -1;
+    // ==================== 1.29.0：三架无人僚机 ====================
+    /** 是否已经生成过僚机（NBT 持久化，避免重载重复生成） */
+    private boolean wingmenSpawned = false;
+    /** 当前是否存在存活的己方僚机（每 tick 刷新）；true 时 FB 仅高空盘旋，全部被击毁后恢复 1v1 */
+    private boolean wingmenAlive = false;
 
     public EntityFB(World worldIn) {
         super(worldIn);
@@ -1179,19 +1184,43 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         if (!pilot.isInitialized()) {
             pilot.init(this.posX, this.posY, this.posZ);
         }
-        updateRadar();
-        updateDisengage();
+        // 1.29.0：三架无人僚机 —— 首次服务端 tick 生成；只要还有僚机存活，FB 只在高空盘旋、不参与攻击
+        updateWingmenStatus();
+        boolean escortOnly = wingmenAlive;
+        if (escortOnly) {
+            // 僚机尚存：清掉空战/脱离/火控状态，保持高空盘旋（雷达/导弹/机炮/脱离全部不参与）
+            if (disengaging) {
+                endDisengage();
+            }
+            clearRadarTarget();
+            if (aiState != FBState.SEARCH) {
+                setAIState(FBState.SEARCH);
+            }
+            fireControlLocker = null;
+            stalemateTicks = 0;
+            stalemateTarget = null;
+            flightInput.manualPitch = 0.0D;
+            flightInput.manualRoll = 0.0D;
+            flightInput.throttleUp = false;
+            flightInput.throttleDown = false;
+            flightInput.gLimit = FBAIPilot.G_LIMIT;
+            // target=null、alert=false → FBAIPilot 进入 PATROL 高空盘旋（目标高度 ≥160 格）
+            pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, null, false, false, false, null);
+        } else {
+            updateRadar();
+            updateDisengage();
 
-        flightInput.manualPitch = 0.0D;
-        flightInput.manualRoll = 0.0D;
-        flightInput.throttleUp = false;
-        flightInput.throttleDown = false;
-        flightInput.gLimit = FBAIPilot.G_LIMIT;
-        // 1.15.0：SEARCH 用高空盘旋；ALERT 用 100 格警戒盘旋；ATTACK 追踪目标。
-        pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, radarTarget, radarLocked,
-                aiState != FBState.SEARCH, disengaging, disengageAim);
-        if (!disengaging) {
-            applyFireControlSteer();
+            flightInput.manualPitch = 0.0D;
+            flightInput.manualRoll = 0.0D;
+            flightInput.throttleUp = false;
+            flightInput.throttleDown = false;
+            flightInput.gLimit = FBAIPilot.G_LIMIT;
+            // 1.15.0：SEARCH 用高空盘旋；ALERT 用 100 格警戒盘旋；ATTACK 追踪目标。
+            pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, radarTarget, radarLocked,
+                    aiState != FBState.SEARCH, disengaging, disengageAim);
+            if (!disengaging) {
+                applyFireControlSteer();
+            }
         }
         updateTerrainAvoidance();
 
@@ -1229,12 +1258,77 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         this.dataManager.set(DATA_VISUAL_THROTTLE, (float) flightState.throttle);
         this.dataManager.set(DATA_VISUAL_BANK, (float) FlightMath.bankDegrees(flightState));
 
-        tryLaunchMissile();
-        tryFireCannon();
+        if (!escortOnly) {
+            tryLaunchMissile();
+            tryFireCannon();
+        }
 
         if (TGCEAddon.DEBUG_IR && this.ticksExisted - lastDebugTick >= 10L) {
             lastDebugTick = this.ticksExisted;
             logAIDebugState();
+        }
+    }
+
+    /**
+     * 1.29.0：无人僚机管理（服务端，updateFBFlight 每 tick 调用）。
+     * <ul>
+     *   <li>首次调用：在 FB 周围生成 3 架 {@link EntityWingman}（variant 1..3，ownerUUID=本 FB），
+     *       {@code wingmenSpawned} 写入 NBT，避免区块重载后重复生成；</li>
+     *   <li>刷新 {@code wingmenAlive}：世界中存在属于本 FB 且存活（!isDead && health>0）的僚机 → true；</li>
+     *   <li>ESCORT 期间 FB 只保持高空盘旋不攻击；全部僚机被击毁 → wingmenAlive=false → 恢复原有 1v1 空战。</li>
+     * </ul>
+     */
+    private void updateWingmenStatus() {
+        if (this.world == null || this.world.isRemote) {
+            return;
+        }
+        if (!wingmenSpawned) {
+            wingmenSpawned = true;
+            spawnWingmen();
+        }
+        boolean anyAlive = false;
+        java.util.UUID id = this.getUniqueID();
+        for (Object o : this.world.loadedEntityList) {
+            if (o instanceof EntityWingman) {
+                EntityWingman w = (EntityWingman) o;
+                if (w != null && !w.isDead && w.getHealth() > 0.0F && id.equals(w.getOwnerUUID())) {
+                    anyAlive = true;
+                    break;
+                }
+            }
+        }
+        if (anyAlive != wingmenAlive) {
+            wingmenAlive = anyAlive;
+            if (TGCEAddon.DEBUG_IR) {
+                TGCEAddon.getLogger().info("[FB] 僚机状态: {}",
+                        anyAlive ? "存在存活僚机 → 高空盘旋（不攻击）" : "全部僚机被击毁 → 恢复 1v1 空战");
+            }
+        }
+    }
+
+    /** 在 FB 周围生成 3 架无人僚机（左右各一架、后上方一架），朝向继承 FB。 */
+    private void spawnWingmen() {
+        Vec3d fwd = FlightMath.lookVec(this.rotationYaw, 0.0F);
+        double yawRad = Math.toRadians(this.rotationYaw);
+        Vec3d right = new Vec3d(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
+        // {前向偏移, 右侧偏移, 高度偏移}
+        double[][] offsets = {
+                {8.0D, -12.0D, 2.5D}, {8.0D, 12.0D, 2.5D}, {-14.0D, 0.0D, 4.0D}
+        };
+        for (int i = 0; i < 3; i++) {
+            EntityWingman w = new EntityWingman(this.world);
+            double x = this.posX + fwd.x * offsets[i][0] + right.x * offsets[i][1];
+            double y = this.posY + offsets[i][2];
+            double z = this.posZ + fwd.z * offsets[i][0] + right.z * offsets[i][1];
+            w.setLocationAndAngles(x, y, z, this.rotationYaw, 0.0F);
+            w.setVariant(i + 1);
+            w.setOwnerUUID(this.getUniqueID());
+            if (!this.world.spawnEntity(w)) {
+                TGCEAddon.getLogger().warn("[FB] 僚机 {} 生成失败（位置 {}, {}, {}）", i + 1, x, y, z);
+            }
+        }
+        if (TGCEAddon.DEBUG_IR) {
+            TGCEAddon.getLogger().info("[FB] 已生成 3 架无人僚机（variant 1..3）；僚机全部被击毁前 FB 只在高空盘旋");
         }
     }
 
@@ -1439,12 +1533,14 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         pilot.writeToNBT(compound);
         compound.setInteger("FBFlareStock", flareStock);
         compound.setInteger("FBState", aiState.ordinal());
+        compound.setBoolean("FBWingmenSpawned", wingmenSpawned);
     }
 
     @Override
     public void readEntityFromNBT(NBTTagCompound compound) {
         super.readEntityFromNBT(compound);
         pilot.readFromNBT(compound);
+        wingmenSpawned = compound.getBoolean("FBWingmenSpawned");
         if (compound.hasKey("FBFlareStock")) {
             flareStock = Math.max(0, Math.min(FLARE_STOCK_MAX, compound.getInteger("FBFlareStock")));
         }

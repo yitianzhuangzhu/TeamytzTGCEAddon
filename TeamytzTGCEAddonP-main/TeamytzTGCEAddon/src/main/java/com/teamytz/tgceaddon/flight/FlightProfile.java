@@ -187,4 +187,30 @@ public final class FlightProfile {
             300.0D, 0.10D,            // max roll rate deg/s, actuator full time s
             60.0D, 30.0D              // vMaxTarget, vMinSpeed（1.13.5：最大值 60）
     );
+
+    /**
+     * 1.29.0：FB 无人僚机飞行参数。
+     * 比 FB 更轻、机翼更小但升力系数更高、转动惯量更低，格斗更灵活（最大约 8G @50m/s，AI 限制 10G）；
+     * 最大速度 55 m/s（低于 FB 的 60），其余气动/控制系数与 FB 一致。
+     */
+    public static final FlightProfile WINGMAN = new FlightProfile(
+            "wingman",
+            120.0D,   // mass kg
+            2.6D,     // wingArea m²
+            3.4D,     // span
+            0.76D,    // chord
+            5500.0D,  // thrustMax N
+            1.225D,   // rho
+            0.08D, 4.5D, 2.4D,        // cl0, clAlpha, clMax
+            0.05D, 0.045D, 3.0D,      // cd0, kInduced, cyBeta
+            18.0D, 26.0D, 36.0D,      // inertia roll/pitch/yaw
+            0.06D, -1.2D,             // clDeltaA, clP
+            0.0D, -1.2D, 0.5D, -20.0D,// cm0, cmAlpha, cmDeltaE, cmQ
+            0.8D, 0.08D, -4.0D,       // cnBeta, cnDeltaR, cnR
+            1.5D, 3.0D, 0.2D,         // kPath, kRoll, kRollDamp
+            1.2D, 0.2D,               // kAlpha, kPitchRateDamp
+            0.2D, 0.8D,               // kBeta, kYawRateDamp
+            300.0D, 0.10D,            // max roll rate deg/s, actuator full time s
+            55.0D, 25.0D              // vMaxTarget, vMinSpeed
+    );
 }

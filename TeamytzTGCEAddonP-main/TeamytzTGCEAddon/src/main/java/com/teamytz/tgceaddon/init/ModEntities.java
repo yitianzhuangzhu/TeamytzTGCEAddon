@@ -4,6 +4,7 @@ import com.teamytz.tgceaddon.TGCEAddon;
 import com.teamytz.tgceaddon.entities.EntityBMPTTurret;
 import com.teamytz.tgceaddon.entities.EntityFlare;
 import com.teamytz.tgceaddon.entities.EntityFB;
+import com.teamytz.tgceaddon.entities.EntityWingman;
 import com.teamytz.tgceaddon.entities.EntityLaserTurret;
 import com.teamytz.tgceaddon.entities.EntityLaserTurretMark1;
 import com.teamytz.tgceaddon.entities.EntityLightningTurret;
@@ -478,5 +479,18 @@ public class ModEntities
             true
         );
         TGCEAddon.getLogger().info("fb_cannon_bullet 实体注册完成");
+
+        // 1.29.0：FB 无人僚机（三架，模型相同、材质按 variant 1..3 区分；机背三道散射激光）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "wingman"),
+            EntityWingman.class,
+            "wingman",
+            3032,
+            TGCEAddon.MODID,
+            256,
+            1,
+            true
+        );
+        TGCEAddon.getLogger().info("wingman 实体注册完成");
     }
 }
