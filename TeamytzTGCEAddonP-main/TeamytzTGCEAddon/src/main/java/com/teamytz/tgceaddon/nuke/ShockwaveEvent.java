@@ -137,10 +137,6 @@ public class ShockwaveEvent {
         }
         if (radius >= rShock) {
             finished = true;
-            // 1.28.0：冲击波结束（脆弱方块已清除、点燃已完成）后，开始按燃烧半径把地表替换为对应烧焦方块
-            if (blockDestructionAllowed && ConfigHandler.nukeCharredReplacementEnabled) {
-                NukeCharredManager.schedule(world, x, y, z, rCore, rIgnite);
-            }
             return true;
         }
         return false;

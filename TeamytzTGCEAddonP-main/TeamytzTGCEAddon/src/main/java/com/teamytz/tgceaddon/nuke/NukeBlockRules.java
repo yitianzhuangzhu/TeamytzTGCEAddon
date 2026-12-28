@@ -1,6 +1,8 @@
 package com.teamytz.tgceaddon.nuke;
 
 import com.teamytz.tgceaddon.config.ConfigHandler;
+import com.teamytz.tgceaddon.init.BlockCharred;
+import com.teamytz.tgceaddon.init.BlockCharredLog;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockBush;
@@ -73,6 +75,9 @@ public final class NukeBlockRules {
     public static boolean isIgnitable(World world, BlockPos pos, IBlockState state) {
         if (state == null) {
             return false;
+        }
+        if (state.getBlock() instanceof BlockCharred || state.getBlock() instanceof BlockCharredLog) {
+            return false; // 1.28.1：已经烧焦的方块不再被冲击波点燃（尤其木质材质的烧焦木板/原木）
         }
         Material mat = state.getMaterial();
         if (mat == Material.AIR || mat.isLiquid()) {

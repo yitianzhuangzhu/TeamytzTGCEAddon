@@ -133,8 +133,10 @@ public class ConfigHandler {
     // ===== 核爆后烧焦方块地表替换（1.28.0）=====
     /** 是否启用冲击波结束后的地表烧焦替换（爆心全盖、向外变稀、无对应种类→灰烬块） */
     public static boolean nukeCharredReplacementEnabled = true;
-    /** 每列地表向下最多替换的方块数（默认 6） */
-    public static int nukeCharredReplacementDepth = 6;
+    /** 每列地表向下最多替换的方块数（1.28.1：默认 3） */
+    public static int nukeCharredReplacementDepth = 3;
+    /** 烧焦替换范围相对燃烧半径(rIgnite)的比例（1.28.1 新增：默认 0.5，即半径减半、面积约 1/4） */
+    public static float nukeCharredReplacementRadiusFactor = 0.5F;
     /** 烧焦替换每 tick 预算（方块数，默认 1024） */
     public static int nukeCharredBlocksPerTick = 1024;
     // ===== 核爆余波天气（1.25.0）=====
@@ -325,8 +327,10 @@ public class ConfigHandler {
                 "核弹调试日志（事件/半径/块数/耗时）");
         nukeCharredReplacementEnabled = config.getBoolean("charredReplacementEnabled", CATEGORY_NUKE, true,
                 "核爆后地表烧焦替换：冲击波结束后按燃烧半径把地表方块替换成对应烧焦方块（爆心全盖、向外递减稀疏、无对应种类用灰烬块）");
-        nukeCharredReplacementDepth = config.getInt("charredReplacementDepth", CATEGORY_NUKE, 6, 1, 32,
+        nukeCharredReplacementDepth = config.getInt("charredReplacementDepth", CATEGORY_NUKE, 3, 1, 32,
                 "每列地表向下最多替换的方块数");
+        nukeCharredReplacementRadiusFactor = config.getFloat("charredReplacementRadiusFactor", CATEGORY_NUKE, 0.5F, 0.05F, 1.0F,
+                "烧焦替换范围相对燃烧半径(rIgnite)的比例；默认 0.5（外半径变为 45 格，爆心覆盖半径 24 格）");
         nukeCharredBlocksPerTick = config.getInt("charredBlocksPerTick", CATEGORY_NUKE, 1024, 16, 20000,
                 "烧焦替换每 tick 预算（方块数）");
         nukeThunderEnabled = config.getBoolean("thunderEnabled", CATEGORY_NUKE, true,
