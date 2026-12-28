@@ -1,0 +1,273 @@
+package com.teamytz.tgceaddon.nuke;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.teamytz.tgceaddon.TGCEAddon;
+import com.teamytz.tgceaddon.config.ConfigHandler;
+import com.teamytz.tgceaddon.init.BlockCharred;
+import com.teamytz.tgceaddon.init.BlockCharredLog;
+import com.teamytz.tgceaddon.init.ModBlocks;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockLog;
+import net.minecraft.block.BlockRotatedPillar;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.World;
+import net.minecraftforge.event.world.WorldEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+
+/**
+ * 核爆后的「烧焦方块」地表替换（1.28.0）。
+ *
+ * <p>在冲击波事件结束后（全部脆弱方块已被冲击波清除、点燃也已完成）调度：
+ * 以爆心为中心、水平距离 {@code rIgnite}（点燃/燃烧半径）为范围，按列处理地表：</p>
+ * <ul>
+ *   <li><b>爆心全部覆盖</b>：水平距离 d ≤ rCore（爆心区半径，默认 2*coreExplosionSize=48）的每一列都替换；</li>
+ *   <li><b>爆心外到燃烧半径内越朝外越稀疏</b>：rCore &lt; d ≤ rIgnite 的列按
+ *       {@code p = (rIgnite - d)/(rIgnite - rCore)} 的线性概率决定是否烧焦；</li>
+ *   <li><b>每列向下替换</b>：从该列地表（heightmap 顶部）向下扫描，把最多
+ *       {@code charredReplacementDepth}（默认 6）个符合条件的地表方块替换成对应烧焦方块（空调、液体、火、传送门、
+ *       已烧焦方块、黑名单/不可破坏方块、带 TileEntity 的方块跳过）；</li>
+ *   <li><b>映射</b>：原木（BlockLog/名称 *_log）→ charred_log（保留原木 axis 朝向）；木板 → charred_planks；
+ *       草方块 → charred_grass_block；泥土/耕地 → charred_dirt；石头/圆石/苔石/石砖 → charred_stone；
+ *       其它没有对应种类的方块 → 灰烬块 ash_block（按上方命名要求「没有对应种类就用灰烬块」）；</li>
+ *   <li><b>灰烬/余烬</b>：_ember 版本按 {@code 1 - d/rIgnite} 的概率选择（越靠中心越可能发光，越远越是冷却的 _ashy 灰烬态）。</li>
+ * </ul>
+ *
+ * <p>性能：调度时预生成待处理列（核心全列 + 外圈按概率抽中的列），之后每 tick 按
+ * {@code charredBlocksPerTick}（默认 1024 块/tick）预算逐列 {@code setBlockState(world, pos, target, 3)} 替换，
+ * 分帧完成；整圈 90 格半径默认约数秒内完成，不会在单 tick 卡顿。安全模式（{@code blockDestructionAllowed=false}）
+ * 时不调度（与「安全模式只管方块破坏」一致，特效/伤害不受影响）。</p>
+ */
+@Mod.EventBusSubscriber(modid = TGCEAddon.MODID)
+public final class NukeCharredManager {
+
+    private static final Map<Integer, List<Task>> TASKS = new HashMap<>();
+
+    private static final class Task {
+        final List<Long> columns;
+        final int depth;
+        final double cx;
+        final double cz;
+        final double rIgnite;
+        int cursor;
+
+        Task(List<Long> columns, int depth, double cx, double cz, double rIgnite) {
+            this.columns = columns;
+            this.depth = depth;
+            this.cx = cx;
+            this.cz = cz;
+            this.rIgnite = rIgnite;
+        }
+    }
+
+    private NukeCharredManager() {
+    }
+
+    /**
+     * 冲击波结束后调用（ShockwaveEvent.advance 在 radius >= rShock 时）：
+     * 预先选好要烧焦的地表列（爆心全选，外圈按距离递减概率抽取）。
+     */
+    public static void schedule(World world, double cx, double cy, double cz, double rCore, double rIgnite) {
+        if (world == null || world.isRemote) {
+            return;
+        }
+        if (!ConfigHandler.nukeCharredReplacementEnabled) {
+            return;
+        }
+        double rI = Math.max(1.0D, rIgnite);
+        double rC = Math.max(0.0D, Math.min(rCore, rI));
+        int x0 = MathHelper.floor(cx - rI);
+        int x1 = MathHelper.floor(cx + rI);
+        int z0 = MathHelper.floor(cz - rI);
+        int z1 = MathHelper.floor(cz + rI);
+        List<Long> columns = new ArrayList<>();
+        double rI2 = rI * rI;
+        double span = Math.max(1.0E-6D, rI - rC);
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                double dx = (x + 0.5D) - cx;
+                double dz = (z + 0.5D) - cz;
+                double d2 = dx * dx + dz * dz;
+                if (d2 > rI2) {
+                    continue;
+                }
+                BlockPos probe = new BlockPos(x, 0, z);
+                if (!world.isBlockLoaded(probe)) {
+                    continue; // 不加载未加载区块
+                }
+                double d = Math.sqrt(d2);
+                boolean selected;
+                if (d <= rC) {
+                    selected = true; // 爆心全部覆盖
+                } else {
+                    double p = (rI - d) / span; // 越朝外越稀疏
+                    selected = p > 0.0D && world.rand.nextDouble() < p;
+                }
+                if (selected) {
+                    columns.add((((long) x) << 32) | ((long) z & 0xFFFFFFFFL));
+                }
+            }
+        }
+        if (columns.isEmpty()) {
+            return;
+        }
+        int depth = Math.max(1, ConfigHandler.nukeCharredReplacementDepth);
+        int dim = world.provider.getDimension();
+        List<Task> list = TASKS.get(dim);
+        if (list == null) {
+            list = new ArrayList<>();
+            TASKS.put(dim, list);
+        }
+        list.add(new Task(columns, depth, cx, cz, rI));
+        if (ConfigHandler.nukeDebug) {
+            TGCEAddon.getLogger().info("[核弹][烧焦] 已排程地表烧焦：dim={} 中心=({},{}) rCore={} rIgnite={} 待处理列={} 每列深度={}",
+                    dim, String.format("%.1f", cx), String.format("%.1f", cz),
+                    String.format("%.1f", rC), String.format("%.1f", rI), columns.size(), depth);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onWorldTick(TickEvent.WorldTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.world.isRemote) {
+            return;
+        }
+        World world = event.world;
+        int dim = world.provider.getDimension();
+        List<Task> list = TASKS.get(dim);
+        if (list == null || list.isEmpty()) {
+            return;
+        }
+        int budget = Math.max(16, ConfigHandler.nukeCharredBlocksPerTick);
+        int doneThisTick = 0;
+        int cursor = 0;
+        while (cursor < list.size() && doneThisTick < budget) {
+            Task t = list.get(cursor);
+            int before = t.cursor;
+            doneThisTick += processTask(world, t, budget - doneThisTick);
+            if (t.cursor >= t.columns.size()) {
+                list.remove(cursor);
+                if (ConfigHandler.nukeDebug) {
+                    TGCEAddon.getLogger().info("[核弹][烧焦] 烧焦完成：dim={} 处理列={}（本 tick 替换 {} 块）",
+                            dim, t.columns.size(), doneThisTick);
+                }
+            } else {
+                cursor++;
+            }
+            if (t.cursor == before) {
+                break; // 防御：无进展则留到下一 tick，避免死循环
+            }
+        }
+        if (list.isEmpty()) {
+            TASKS.remove(dim);
+        }
+    }
+
+    /** 处理一列任务：最多替换 depth 个方块，返回实际替换数量。 */
+    private static int processTask(World world, Task t, int remaining) {
+        int done = 0;
+        while (t.cursor < t.columns.size() && done < remaining) {
+            long key = t.columns.get(t.cursor++);
+            int x = (int) (key >> 32);
+            int z = (int) key;
+            done += processColumn(world, t, x, z);
+        }
+        return done;
+    }
+
+    private static int processColumn(World world, Task t, int x, int z) {
+        int top = world.getHeight(x, z);
+        int scanned = 0;
+        int replaced = 0;
+        int maxScan = t.depth + 16; // 最多向下多看 16 格空气/液体，避免大范围空腔/海洋扫描
+        for (int y = top - 1; y >= 0 && replaced < t.depth && scanned < maxScan; y--, scanned++) {
+            BlockPos pos = new BlockPos(x, y, z);
+            if (!world.isBlockLoaded(pos)) {
+                break;
+            }
+            IBlockState state = world.getBlockState(pos);
+            Material mat = state.getMaterial();
+            if (mat == Material.AIR || mat.isLiquid() || mat == Material.FIRE || mat == Material.PORTAL) {
+                continue;
+            }
+            Block block = state.getBlock();
+            if (block instanceof BlockCharred || block instanceof BlockCharredLog) {
+                continue;
+            }
+            if (NukeBlockRules.matchesList(ConfigHandler.blastBlacklist, state)) {
+                continue;
+            }
+            if (state.getBlockHardness(world, pos) < 0.0F) {
+                continue;
+            }
+            if (block.hasTileEntity(state)) {
+                continue; // 有 TileEntity 的方块（箱子等）不替换，避免吞物品
+            }
+            double dx = (x + 0.5D) - t.cx;
+            double dz = (z + 0.5D) - t.cz;
+            double d = Math.sqrt(dx * dx + dz * dz);
+            double emberChance = Math.max(0.0D, 1.0D - d / t.rIgnite);
+            boolean ember = world.rand.nextDouble() < emberChance;
+            IBlockState target = targetFor(state, ember);
+            world.setBlockState(pos, target, 3);
+            replaced++;
+        }
+        return replaced;
+    }
+
+    /** 原方块 → 对应烧焦方块；没有对应种类的用灰烬块 */
+    private static IBlockState targetFor(IBlockState state, boolean ember) {
+        Block b = state.getBlock();
+        String path = b.getRegistryName() != null ? b.getRegistryName().getResourcePath() : "";
+        if (b instanceof BlockLog || path.equals("log") || path.endsWith("_log")) {
+            Block target = ember ? ModBlocks.CHARRED_LOG_EMBER : ModBlocks.CHARRED_LOG_ASHY;
+            IBlockState out = target.getDefaultState();
+            try {
+                if (state.getPropertyKeys().contains(BlockLog.LOG_AXIS)) {
+                    BlockLog.EnumAxis logAxis = state.getValue(BlockLog.LOG_AXIS);
+                    EnumFacing.Axis axis = EnumFacing.Axis.Y;
+                    if (logAxis == BlockLog.EnumAxis.X) {
+                        axis = EnumFacing.Axis.X;
+                    } else if (logAxis == BlockLog.EnumAxis.Z) {
+                        axis = EnumFacing.Axis.Z;
+                    }
+                    out = out.withProperty(BlockRotatedPillar.AXIS, axis);
+                }
+            } catch (Throwable ignored) {
+            }
+            return out;
+        }
+        if (b == Blocks.PLANKS || path.equals("planks") || path.endsWith("_planks")) {
+            return (ember ? ModBlocks.CHARRED_PLANKS_EMBER : ModBlocks.CHARRED_PLANKS_ASHY).getDefaultState();
+        }
+        if (b == Blocks.GRASS || path.equals("grass")) {
+            return (ember ? ModBlocks.CHARRED_GRASS_BLOCK_EMBER : ModBlocks.CHARRED_GRASS_BLOCK_ASHY).getDefaultState();
+        }
+        if (b == Blocks.DIRT || b == Blocks.FARMLAND || path.equals("dirt") || path.equals("farmland")) {
+            return (ember ? ModBlocks.CHARRED_DIRT_EMBER : ModBlocks.CHARRED_DIRT_ASHY).getDefaultState();
+        }
+        if (b == Blocks.STONE || b == Blocks.COBBLESTONE || b == Blocks.MOSSY_COBBLESTONE || b == Blocks.STONEBRICK
+                || path.equals("stone") || path.equals("cobblestone") || path.equals("mossy_cobblestone")
+                || path.equals("stonebrick")) {
+            return (ember ? ModBlocks.CHARRED_STONE_EMBER : ModBlocks.CHARRED_STONE_ASHY).getDefaultState();
+        }
+        return (ember ? ModBlocks.CHARRED_ASH_BLOCK_EMBER : ModBlocks.CHARRED_ASH_BLOCK_ASHY).getDefaultState();
+    }
+
+    @SubscribeEvent
+    public static void onWorldUnload(WorldEvent.Unload event) {
+        if (event.getWorld() != null) {
+            TASKS.remove(event.getWorld().provider.getDimension());
+        }
+    }
+}

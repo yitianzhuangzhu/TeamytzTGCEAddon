@@ -130,6 +130,13 @@ public class ConfigHandler {
     public static boolean nukeRadiationEnabled = true;
     /** 调试日志（事件/半径/块数/耗时） */
     public static boolean nukeDebug = false;
+    // ===== 核爆后烧焦方块地表替换（1.28.0）=====
+    /** 是否启用冲击波结束后的地表烧焦替换（爆心全盖、向外变稀、无对应种类→灰烬块） */
+    public static boolean nukeCharredReplacementEnabled = true;
+    /** 每列地表向下最多替换的方块数（默认 6） */
+    public static int nukeCharredReplacementDepth = 6;
+    /** 烧焦替换每 tick 预算（方块数，默认 1024） */
+    public static int nukeCharredBlocksPerTick = 1024;
     // ===== 核爆余波天气（1.25.0）=====
     /** 橙黄天空结束后进入自建「干雷暴」（雷暴但不下雨）；false 关闭 */
     public static boolean nukeThunderEnabled = true;
@@ -316,6 +323,12 @@ public class ConfigHandler {
                 "是否生成科技枪 EntityRadiation（1200 tick，内 R_core 强度 9、外 R_shock 强度 2）");
         nukeDebug = config.getBoolean("nukeDebug", CATEGORY_NUKE, false,
                 "核弹调试日志（事件/半径/块数/耗时）");
+        nukeCharredReplacementEnabled = config.getBoolean("charredReplacementEnabled", CATEGORY_NUKE, true,
+                "核爆后地表烧焦替换：冲击波结束后按燃烧半径把地表方块替换成对应烧焦方块（爆心全盖、向外递减稀疏、无对应种类用灰烬块）");
+        nukeCharredReplacementDepth = config.getInt("charredReplacementDepth", CATEGORY_NUKE, 6, 1, 32,
+                "每列地表向下最多替换的方块数");
+        nukeCharredBlocksPerTick = config.getInt("charredBlocksPerTick", CATEGORY_NUKE, 1024, 16, 20000,
+                "烧焦替换每 tick 预算（方块数）");
         nukeThunderEnabled = config.getBoolean("thunderEnabled", CATEGORY_NUKE, true,
                 "核爆后进入自建余波天气：干雷暴→下雨，并在下雨开始时清除该区域辐射；false 关闭整套余波天气");
         nukeThunderStartDelayTicks = config.getInt("thunderStartDelayTicks", CATEGORY_NUKE, 400, 0, 72000,
