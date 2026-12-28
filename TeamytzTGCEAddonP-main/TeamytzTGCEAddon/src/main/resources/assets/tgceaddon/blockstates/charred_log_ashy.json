@@ -1,0 +1,16 @@
+{
+    "variants": {
+        "axis=y": {
+            "model": "tgceaddon:charred_log_ashy"
+        },
+        "axis=x": {
+            "model": "tgceaddon:charred_log_ashy",
+            "x": 90,
+            "y": 90
+        },
+        "axis=z": {
+            "model": "tgceaddon:charred_log_ashy",
+            "x": 90
+        }
+    }
+}

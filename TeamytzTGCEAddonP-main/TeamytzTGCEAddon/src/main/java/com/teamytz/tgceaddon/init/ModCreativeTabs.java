@@ -84,4 +84,27 @@ public class ModCreativeTabs
             return card;
         }
     };
+
+    /**
+     * 1.27.0 新增：烧焦方块专用创造物品栏。
+     * 放入 ash_block / charred_dirt / charred_grass_block / charred_log / charred_planks / charred_stone
+     * 的灰烬态（_ashy）与余烬态（_ember）共 12 个方块（setCreativeTab(TAB_CHARRED) 自动收录）。
+     * 翻译键：itemGroup.tgceaddon.charred（见 lang/en_us.lang、zh_cn.lang）。
+     */
+    public static final CreativeTabs TAB_CHARRED = new CreativeTabs("tgceaddon.charred")
+    {
+        @Override
+        public ItemStack getTabIconItem()
+        {
+            if (ModBlocks.CHARRED_ASH_BLOCK_EMBER != null)
+            {
+                return new ItemStack(ModBlocks.CHARRED_ASH_BLOCK_EMBER);
+            }
+            if (ModBlocks.CHARRED_ASH_BLOCK_ASHY != null)
+            {
+                return new ItemStack(ModBlocks.CHARRED_ASH_BLOCK_ASHY);
+            }
+            return ItemStack.EMPTY;
+        }
+    };
 }

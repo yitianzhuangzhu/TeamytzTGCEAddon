@@ -1,0 +1,7 @@
+{
+    "parent": "block/cube_column",
+    "textures": {
+        "end": "tgceaddon:blocks/charred_log_ember_top",
+        "side": "tgceaddon:blocks/charred_log_ember"
+    }
+}

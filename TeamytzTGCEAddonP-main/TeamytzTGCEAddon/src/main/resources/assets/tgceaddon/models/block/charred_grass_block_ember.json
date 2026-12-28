@@ -1,0 +1,8 @@
+{
+    "parent": "block/cube_bottom_top",
+    "textures": {
+        "top": "tgceaddon:blocks/charred_grass_block_ember_top",
+        "bottom": "tgceaddon:blocks/charred_dirt_ember",
+        "side": "tgceaddon:blocks/charred_grass_block_ember_side"
+    }
+}
