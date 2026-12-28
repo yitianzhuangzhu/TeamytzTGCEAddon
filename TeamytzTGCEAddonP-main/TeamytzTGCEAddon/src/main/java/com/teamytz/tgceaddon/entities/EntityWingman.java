@@ -302,6 +302,8 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
         flightInput.throttleUp = false;
         flightInput.throttleDown = false;
         flightInput.gLimit = WingmanPilot.G_LIMIT;
+        // 1.30.2：按 variant 配置各自的环绕层/攻击波次错峰参数（1.30.2 多方向包抄）
+        pilot.configureSlot(getVariant(), this.rand);
         pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, target);
         updateTerrainAvoidance();
 

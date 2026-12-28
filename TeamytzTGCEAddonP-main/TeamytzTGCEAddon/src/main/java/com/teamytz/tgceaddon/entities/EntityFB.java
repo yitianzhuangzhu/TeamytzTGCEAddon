@@ -1368,16 +1368,19 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         Vec3d fwd = FlightMath.lookVec(this.rotationYaw, 0.0F);
         double yawRad = Math.toRadians(this.rotationYaw);
         Vec3d right = new Vec3d(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
+        // 1.30.2：出生位置更分散，并给各自不同的初始航向（左前方 / 右前方 / 后上方），
+        // 出生后立即散开形成多方向包抄，不再像编队同向飞行。
         // {前向偏移, 右侧偏移, 高度偏移}
         double[][] offsets = {
-                {8.0D, -12.0D, 2.5D}, {8.0D, 12.0D, 2.5D}, {-14.0D, 0.0D, 4.0D}
+                {10.0D, -20.0D, 3.0D}, {8.0D, 20.0D, 1.0D}, {-18.0D, 0.0D, 8.0D}
         };
+        float[] yawOffsets = {-22.0F, 22.0F, 0.0F};
         for (int i = 0; i < 3; i++) {
             EntityWingman w = new EntityWingman(this.world);
             double x = this.posX + fwd.x * offsets[i][0] + right.x * offsets[i][1];
             double y = this.posY + offsets[i][2];
             double z = this.posZ + fwd.z * offsets[i][0] + right.z * offsets[i][1];
-            w.setLocationAndAngles(x, y, z, this.rotationYaw, 0.0F);
+            w.setLocationAndAngles(x, y, z, this.rotationYaw + yawOffsets[i], 0.0F);
             w.setVariant(i + 1);
             w.setOwnerUUID(this.getUniqueID());
             if (!this.world.spawnEntity(w)) {
