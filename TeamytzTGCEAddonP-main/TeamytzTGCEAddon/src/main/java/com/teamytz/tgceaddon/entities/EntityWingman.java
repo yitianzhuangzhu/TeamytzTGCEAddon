@@ -9,6 +9,7 @@ import com.teamytz.tgceaddon.flight.FlightPhysics;
 import com.teamytz.tgceaddon.flight.FlightProfile;
 import com.teamytz.tgceaddon.flight.FlightState;
 import com.teamytz.tgceaddon.flight.ai.WingmanPilot;
+import com.teamytz.tgceaddon.entities.projectiles.WingmanLaserProjectile;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
@@ -28,6 +29,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraftforge.common.ForgeChunkManager;
 import software.bernie.geckolib3.core.IAnimatable;
 import software.bernie.geckolib3.core.PlayState;
 import software.bernie.geckolib3.core.controller.AnimationController;
@@ -36,7 +38,6 @@ import software.bernie.geckolib3.core.manager.AnimationData;
 import software.bernie.geckolib3.core.manager.AnimationFactory;
 import techguns.TGSounds;
 import techguns.entities.projectiles.EnumBulletFirePos;
-import techguns.entities.projectiles.LaserProjectile;
 
 import java.util.UUID;
 
@@ -64,7 +65,7 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
     public static final float LASER_DAMAGE = 8.0F;
     /** 科技枪激光 trace 长度 = speed 格（同时作为光束飞行视觉速度）；也是有效射程 */
     public static final float LASER_SPEED = 110.0F;
-    public static final int LASER_TTL = 8;
+    public static final int LASER_TTL = 10;
     public static final float LASER_DROP_START = 110.0F;
     public static final float LASER_DROP_END = 160.0F;
     public static final float LASER_MIN_DAMAGE = 4.0F;
@@ -105,6 +106,11 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
     private long lastTerrainCheckTick = -100L;
     private double terrainSafeY = MIN_SAFE_ALTITUDE;
     private long lastDebugTick = -100L;
+    /** 1.30.0：按需强制加载（FBChunkLoader）状态，与 EntityFB 同一套逻辑/字段名 */
+    ForgeChunkManager.Ticket chunkTicket;
+    int chunkForcedCx = Integer.MIN_VALUE;
+    int chunkForcedCz = Integer.MIN_VALUE;
+    int chunkForcedRadius = -1;
 
     public EntityWingman(World worldIn) {
         super(worldIn);
@@ -249,6 +255,9 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
 
     private void updateWingmanFlight() {
         ensureFlightInitialized();
+        // 1.30.0：有玩家在 512 格内时强制加载僚机所在区块（与 FB 同一策略），防止僚机追丢后卡在未加载区块
+        // 导致“永远杀不完僚机 → FB 永远无敌护航”的死局
+        FBChunkLoader.maintain(this);
         if (!pilot.isInitialized()) {
             pilot.init(this.posX, this.posY, this.posZ);
         }
@@ -476,7 +485,7 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
                 this.setPosition(muzzle.x, muzzle.y - this.getEyeHeight() + 0.1D, muzzle.z);
                 this.rotationYawHead = yaw;
                 this.rotationPitch = pitch;
-                LaserProjectile beam = new LaserProjectile(this.world, this,
+                WingmanLaserProjectile beam = new WingmanLaserProjectile(this.world, this,
                         LASER_DAMAGE, LASER_SPEED, LASER_TTL, 0.0F,
                         LASER_DROP_START, LASER_DROP_END, LASER_MIN_DAMAGE, 0.0F,
                         false, EnumBulletFirePos.CENTER);
@@ -487,7 +496,20 @@ public class EntityWingman extends EntityLivingBase implements IAnimatable {
             this.rotationYawHead = oYawHead;
             this.rotationPitch = oPitch;
         }
-        this.world.playSound(null, ox, oy, oz, TGSounds.LASERGUN_FIRE, SoundCategory.HOSTILE, 2.5F, 1.1F);
+        // 1.30.0：激光音效检查并加强 —— 每一发（三道光束一组）在炮口位置播放一次科技枪原版激光炮声。
+        // 科技枪炮塔原用音量 3.0（仅约 48 格可闻），僚机射程 110 格 -> 提到 8.0（可闻半径 16×8=128 格），
+        // 音高 0.9~1.1 随机。
+        this.world.playSound(null, ox, oy, oz, TGSounds.LASERGUN_FIRE, SoundCategory.HOSTILE, 8.0F,
+                0.9F + this.rand.nextFloat() * 0.2F);
+    }
+
+    @Override
+    public void onDeath(DamageSource cause) {
+        // 1.30.0：僚机死亡/自毁时释放强制加载 ticket
+        if (!this.world.isRemote) {
+            FBChunkLoader.release(this);
+        }
+        super.onDeath(cause);
     }
 
     // ==================== NBT ====================

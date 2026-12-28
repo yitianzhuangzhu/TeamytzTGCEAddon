@@ -346,8 +346,9 @@ public final class TemperatureSystem {
         } else if (isTechgunsHelicopter(entity)) {
             // 0.95.1：科技枪武装直升机（涡轴发动机排气）
             base = ENTITY_HELICOPTER;
-        } else if (entity instanceof com.teamytz.tgceaddon.entities.EntityFB) {
-            // 1.13.3：FB 战斗机（用户指定 800°C）
+        } else if (entity instanceof com.teamytz.tgceaddon.entities.EntityFB
+                || entity instanceof com.teamytz.tgceaddon.entities.EntityWingman) {
+            // 1.13.3：FB 战斗机（用户指定 800°C）；1.30.0：无人僚机温度与 FB 本体一致（同为 800°C，整机热源）
             base = ENTITY_FB;
         } else if (entity instanceof EntityBlaze) {
             base = ENTITY_BLAZE;

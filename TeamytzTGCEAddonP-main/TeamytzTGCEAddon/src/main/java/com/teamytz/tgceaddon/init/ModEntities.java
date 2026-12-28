@@ -492,5 +492,18 @@ public class ModEntities
             true
         );
         TGCEAddon.getLogger().info("wingman 实体注册完成");
+
+        // 1.30.0：僚机机背激光弹（科技枪 LaserProjectile 子类，独立注册以绑定放大版光柱渲染器）
+        EntityRegistry.registerModEntity(
+            new ResourceLocation(TGCEAddon.MODID, "wingman_laser"),
+            com.teamytz.tgceaddon.entities.projectiles.WingmanLaserProjectile.class,
+            "wingman_laser",
+            3033,
+            TGCEAddon.MODID,
+            256,
+            1,
+            true
+        );
+        TGCEAddon.getLogger().info("wingman_laser 实体注册完成");
     }
 }

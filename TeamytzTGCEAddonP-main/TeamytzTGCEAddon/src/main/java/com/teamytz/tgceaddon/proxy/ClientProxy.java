@@ -330,6 +330,10 @@ public class ClientProxy extends CommonProxy
         RenderingRegistry.registerEntityRenderingHandler(
                 com.teamytz.tgceaddon.entities.EntityWingman.class,
                 com.teamytz.tgceaddon.client.render.entity.WingmanRenderer::new);
+        // 1.30.0：僚机机背激光（复用科技枪激光光柱渲染器，laserWidth 放大 4 倍）
+        RenderingRegistry.registerEntityRenderingHandler(
+                com.teamytz.tgceaddon.entities.projectiles.WingmanLaserProjectile.class,
+                com.teamytz.tgceaddon.client.render.entities.RenderWingmanLaser::new);
 
         TGCEAddon.getLogger().info("实体渲染器注册完成");
     }

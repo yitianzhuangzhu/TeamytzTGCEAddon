@@ -731,3 +731,33 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
   开火条件：目标 6~110 格且机头指向误差 ≤24°。生成时临时把僚机摆到炮口并对准该束方向（与激光炮塔相同做法），三束生成后立即复位；播放 `TGSounds.LASERGUN_FIRE`。
 - 注册：`EntityWingman`（ID 3032，tracking 256，updateFreq 1，velocity true）；`ClientProxy` 注册 `WingmanRenderer`；
   lang 增加 `entity.tgceaddon.wingman.name`。
+
+### 11.27 1.30.1 护航保护/盘旋跟随玩家/僚机温度/激光放大与音效/全流程加固
+
+#### 护航保护（先打僚机再打本体）
+- **FB 无敌**：`EntityFB.attackEntityFrom` 开头 `if (isEscortProtected()) return false;` —— 只要存在属于本 FB 的存活僚机，任何伤害（子弹/导弹/爆炸/辐射/火焰/近战…）全部无效；僚机全部被击毁后才恢复可受伤害。
+- **无限热诱弹**：`triggerFlareResponse / spawnFlarePair / updateFlareResponse` 在护航保护下不检查、不消耗 `flareStock`（每 tick 保持 20），第二轮弹射同样可无限叠加；护航结束后恢复原有 20 发、每轮 4 发有限库存。
+- `isEscortProtected() = wingmenAlive || hasLivingWingmenNow()`（实时扫描 loadedEntityList 中 owned 存活的 EntityWingman）。
+
+#### 盘旋时保持玩家在探测雷达内
+- 护航盘旋阶段不再清空/停用雷达：`updateRadar()` 继续运行（SEARCH 全向 500 → ALERT → ATTACK/雷达锁定持续跟踪玩家），但**不执行**脱离、火控直瞄、导弹、机炮；
+- `FBAIPilot.setEscortAnchor(x, z, altitude)`：每 tick 护航盘旋锚点设为最近存活玩家的 X/Z（高度 = clamp(max(180, 玩家Y+100), 180, 220)），FB 始终围绕玩家区域高空盘旋，不会越绕越远把玩家跟丢；僚机全灭后立刻已有/迅速恢复目标进入 1v1。
+
+#### 僚机温度与 FB 一致
+- `TemperatureSystem.entity`：`EntityWingman` 与 `EntityFB` 同一分支 → 同为 `ENTITY_FB = 800°C`（热成像亮度一致、可被红外导引头追踪）。
+
+#### 激光视觉放大 & 音效
+- 新增 `WingmanLaserProjectile extends LaserProjectile`（伤害/射线/命中特效/贴图沿用科技枪），在 ModEntities 注册为 `tgceaddon:wingman_laser`（ID 3033）；
+- 新增 `RenderWingmanLaser extends Techguns RenderLaserProjectile`：复用完整光柱渲染，仅通过反射把私有 `laserWidth` 从 3.0 调大到 **12.0（4 倍粗细，最粗约 0.6 格宽）**；只注册给僚机激光，不影响科技枪原版激光枪/激光炮塔；
+- `LASER_TTL` 8 → 10 tick；`TGSounds.LASERGUN_FIRE` 音量 2.5→8.0（可闻半径 16×8=128 格，覆盖 110 格射程；原 2.5 仅 40 格导致远程开火听不到）、音高 0.9~1.1 随机（每发三道光束一组播放一次；已核对 TGSounds.LASERGUN_FIRE 字段存在，与激光炮塔同源音效）。
+- 实体 ID：wingman=3032，wingman_laser=3033。
+
+#### 流程加固：僚机也按需强制加载
+- `FBChunkLoader` 增加 `EntityWingman` 重载（同策略：玩家 512 格内持票并强制加载所在 3×3 区块、跨区块先解旧再锁新、远离释放、死亡 `onDeath` 释放）；`ticketsLoaded` 恢复/超时清理同时覆盖 FB 与僚机。防止僚机追逐时落入未加载区块冻结，导致“僚机永远杀不完 → FB 永远无敌”的死局。
+- 已知边界/注意点（排查清单）：
+  1. 护航期间 FB 无敌（含 `/kill` 等所有 DamageSource）→ 调试时须先击杀三架僚机；创造模式/旁观不算玩家攻击目标但可被僚机忽略（旁观者除外）。
+  2. FB 盘旋锚点跟随玩家：玩家远离时 FB 仍会保持在玩家 140 格半径的高空轨道（自身也在移动），不会留在出生点。
+  3. 僚机只攻击最近的存活玩家（500 格内），多人时其余玩家可自由输出；僚机死亡 20 tick 常规消失（无爆炸），母机 health≤0 时僚机最多 10 tick 内自毁并释放 ticket。
+  4. 僚机仍使用普通受伤规则（可被火焰/辐射伤害）；FB 仍保留原有火焰/辐射免疫。
+  5. 激光仍是即时光束：三束分别独立 raycast，只有最靠近目标的那一束会命中玩家，其余两束因 ±15° 大散布通常打偏（近距离更易全部命中）。
+  6. 侍从 `EntityWingman` 与 `WingmanLaserProjectile` 使用新实体 ID，老存档兼容（首次加载自动补生成僚机并写 FBWingmenSpawned）。

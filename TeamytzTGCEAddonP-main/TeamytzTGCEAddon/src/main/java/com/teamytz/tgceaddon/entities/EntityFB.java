@@ -255,10 +255,36 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
      */
     @Override
     public boolean attackEntityFrom(DamageSource source, float amount) {
+        // 1.30.0：无人机僚机尚存时 FB 处于护航保护状态，不会受到任何伤害（先打僚机再打本体）
+        if (isEscortProtected()) {
+            return false;
+        }
         if (isRadiationOrFireDamage(source)) {
             return false;
         }
         return super.attackEntityFrom(source, amount);
+    }
+
+    /** 1.30.0：是否处于“僚机存活”的护航保护状态（此时 FB 无敌、无限热诱弹、只高空盘旋）。 */
+    public boolean isEscortProtected() {
+        return wingmenAlive || hasLivingWingmenNow();
+    }
+
+    /** 扫描已加载实体，判断是否还存在属于本 FB 的存活僚机。 */
+    private boolean hasLivingWingmenNow() {
+        if (this.world == null || this.world.isRemote) {
+            return false;
+        }
+        java.util.UUID id = this.getUniqueID();
+        for (Object o : this.world.loadedEntityList) {
+            if (o instanceof EntityWingman) {
+                EntityWingman w = (EntityWingman) o;
+                if (w != null && !w.isDead && w.getHealth() > 0.0F && id.equals(w.getOwnerUUID())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** 判断伤害源是否属于 FB 免疫的辐射或火焰伤害。 */
@@ -1134,28 +1160,39 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
      * 即每次攻击共 4 发（每侧 2 发），两次弹射都在 1 秒内完成。
      */
     public void triggerFlareResponse() {
-        if (this.world == null || this.world.isRemote || this.isDead || flareStock < 2) {
+        boolean infinite = isEscortProtected();
+        if (this.world == null || this.world.isRemote || this.isDead) {
+            return;
+        }
+        if (!infinite && flareStock < 2) {
             return;
         }
         // 第一轮：左右各一发
         spawnFlarePair();
         // 第二轮：0.5 秒后左右各一发（若还有足够库存）
-        if (flareStock >= 2) {
+        if (infinite || flareStock >= 2) {
             pendingFlareBursts++;
             if (pendingFlareBursts == 1) {
                 nextFlareBurstTick = this.world.getTotalWorldTime() + FLARE_BURST_INTERVAL_TICKS;
             }
         }
         if (TGCEAddon.DEBUG_IR) {
-            TGCEAddon.getLogger().info("[FB] 探测到玩家红外弹 → 热诱弹轮次启动，剩余库存={}", flareStock);
+            TGCEAddon.getLogger().info("[FB] 探测到玩家红外弹 → 热诱弹轮次启动，剩余库存={}{}",
+                    flareStock, infinite ? "（护航僚机存活：无限热诱弹）" : "");
         }
     }
 
     private void spawnFlarePair() {
-        if (this.flareStock < 2) {
-            return;
+        boolean infinite = isEscortProtected();
+        if (infinite) {
+            // 1.30.0：僚机存活期间无限热诱弹，不消耗库存
+            this.flareStock = FLARE_STOCK_MAX;
+        } else {
+            if (this.flareStock < 2) {
+                return;
+            }
+            this.flareStock -= 2;
         }
-        this.flareStock -= 2;
         EntityFlare.deployFrom(this.world, this, 0.15D, 2.5D);
         EntityFlare.deployFrom(this.world, this, 0.15D, -2.5D);
     }
@@ -1166,7 +1203,7 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             return;
         }
         if (pendingFlareBursts > 0 && this.world.getTotalWorldTime() >= nextFlareBurstTick) {
-            int pairs = Math.min(pendingFlareBursts, this.flareStock / 2);
+            int pairs = isEscortProtected() ? pendingFlareBursts : Math.min(pendingFlareBursts, this.flareStock / 2);
             for (int i = 0; i < pairs; i++) {
                 spawnFlarePair();
             }
@@ -1188,15 +1225,13 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
         updateWingmenStatus();
         boolean escortOnly = wingmenAlive;
         if (escortOnly) {
-            // 僚机尚存：清掉空战/脱离/火控状态，保持高空盘旋（雷达/导弹/机炮/脱离全部不参与）
+            // 1.30.0：僚机尚存 —— FB 无敌 + 无限热诱弹 + 围绕玩家高空盘旋（保持玩家在探测雷达覆盖内）。
+            // 感知/雷达继续运行（跟踪玩家，不丢失目标信息），但禁止脱离、火控直瞄与一切武器发射。
             if (disengaging) {
                 endDisengage();
             }
-            clearRadarTarget();
-            if (aiState != FBState.SEARCH) {
-                setAIState(FBState.SEARCH);
-            }
-            fireControlLocker = null;
+            updateRadar();
+            flareStock = FLARE_STOCK_MAX;
             stalemateTicks = 0;
             stalemateTarget = null;
             flightInput.manualPitch = 0.0D;
@@ -1206,6 +1241,18 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             flightInput.gLimit = FBAIPilot.G_LIMIT;
             // target=null、alert=false → FBAIPilot 进入 PATROL 高空盘旋（目标高度 ≥160 格）
             pilot.tick(this, flightState, flightInput, PROFILE, 0.05D, null, false, false, false, null);
+            // 盘旋锚点跟随最近的玩家：FB 始终围绕玩家区域盘旋，玩家不会离开探测雷达范围（防止越绕越远跟丢）
+            EntityPlayer watched = findNearestPlayer();
+            if (watched != null) {
+                // 1.30.1：即使玩家落地/传感器暂未看到，也把最近玩家保留为跟踪目标（防止盘旋期间跟丢，
+                // 僚机全部被击毁后可立刻转入 1v1 攻击）
+                if (radarTarget == null || radarTarget.isDead) {
+                    radarTarget = watched;
+                    radarLostTicks = 0;
+                }
+                double highAlt = FlightMath.clamp(Math.max(180.0D, watched.posY + 100.0D), 180.0D, 220.0D);
+                pilot.setEscortAnchor(watched.posX, watched.posZ, highAlt);
+            }
         } else {
             updateRadar();
             updateDisengage();
@@ -1286,24 +1333,34 @@ public class EntityFB extends EntityLivingBase implements IAnimatable {
             wingmenSpawned = true;
             spawnWingmen();
         }
-        boolean anyAlive = false;
-        java.util.UUID id = this.getUniqueID();
-        for (Object o : this.world.loadedEntityList) {
-            if (o instanceof EntityWingman) {
-                EntityWingman w = (EntityWingman) o;
-                if (w != null && !w.isDead && w.getHealth() > 0.0F && id.equals(w.getOwnerUUID())) {
-                    anyAlive = true;
-                    break;
-                }
-            }
-        }
+        boolean anyAlive = hasLivingWingmenNow();
         if (anyAlive != wingmenAlive) {
             wingmenAlive = anyAlive;
             if (TGCEAddon.DEBUG_IR) {
                 TGCEAddon.getLogger().info("[FB] 僚机状态: {}",
-                        anyAlive ? "存在存活僚机 → 高空盘旋（不攻击）" : "全部僚机被击毁 → 恢复 1v1 空战");
+                        anyAlive ? "存在存活僚机 → 高空盘旋（无敌+无限热诱弹+不攻击）" : "全部僚机被击毁 → 恢复 1v1 空战");
             }
         }
+    }
+
+    /** 1.30.0：最近的存活玩家（排除旁观者），用于护航盘旋的锚点跟随。 */
+    private EntityPlayer findNearestPlayer() {
+        if (this.world == null) {
+            return null;
+        }
+        EntityPlayer best = null;
+        double bestSq = Double.MAX_VALUE;
+        for (EntityPlayer p : this.world.playerEntities) {
+            if (p == null || p.isDead || p.isSpectator() || p.getHealth() <= 0.0F) {
+                continue;
+            }
+            double d2 = p.getDistanceSq(this.posX, this.posY, this.posZ);
+            if (d2 < bestSq) {
+                bestSq = d2;
+                best = p;
+            }
+        }
+        return best;
     }
 
     /** 在 FB 周围生成 3 架无人僚机（左右各一架、后上方一架），朝向继承 FB。 */

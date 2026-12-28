@@ -80,6 +80,19 @@ public final class FBAIPilot {
         return targetAltitude;
     }
 
+    /**
+     * 1.30.0：护航高空盘旋锚点 —— 让 FB 围绕指定水平位置（玩家）盘旋，
+     * 玩家始终处于 FB 的探测雷达覆盖范围内，不会越绕越远跟丢。
+     * 只改锚点/目标高度，不改变 PATROL 的其他飞行逻辑。
+     */
+    public void setEscortAnchor(double x, double z, double altitude) {
+        this.initialized = true;
+        this.anchorX = x;
+        this.anchorY = altitude;
+        this.anchorZ = z;
+        this.targetAltitude = FlightMath.clamp(altitude, MIN_ALTITUDE, MAX_ALTITUDE);
+    }
+
     /** 首次服务端 tick 以当前位置建立盘旋锚点与目标高度。 */
     public void init(double x, double y, double z) {
         this.anchorX = x;

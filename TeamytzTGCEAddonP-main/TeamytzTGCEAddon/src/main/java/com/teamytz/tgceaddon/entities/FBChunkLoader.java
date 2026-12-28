@@ -131,15 +131,48 @@ public final class FBChunkLoader {
     }
 
     private static boolean hasPlayerNear(EntityFB fb) {
-        for (EntityPlayer p : fb.world.playerEntities) {
+        return hasPlayerNear(fb.world, fb.posX, fb.posY, fb.posZ);
+    }
+
+    private static boolean hasPlayerNear(World world, double x, double y, double z) {
+        for (EntityPlayer p : world.playerEntities) {
             if (p == null || p.isDead) {
                 continue;
             }
-            if (p.getDistanceSq(fb.posX, fb.posY, fb.posZ) <= KEEP_LOADED_PLAYER_RANGE_SQ) {
+            if (p.getDistanceSq(x, y, z) <= KEEP_LOADED_PLAYER_RANGE_SQ) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * 1.30.0：无人僚机也走同一套按需强制加载策略（与 FB 相同：玩家 512 格内持票，3×3 邻域，远离/死亡释放）。
+     * 防止僚机在追逐中落入未加载区块卡住，导致“僚机永远杀不完 → 护航母机永远无敌”的死局。
+     */
+    static void maintain(EntityWingman w) {
+        if (w == null || w.world == null || w.world.isRemote) {
+            return;
+        }
+        try {
+            if (w.isDead) {
+                release(w);
+                return;
+            }
+            if (!hasPlayerNear(w.world, w.posX, w.posY, w.posZ)) {
+                if (w.chunkTicket != null) {
+                    release(w);
+                }
+                return;
+            }
+            ensureTicket(w);
+            if (w.chunkTicket == null) {
+                return;
+            }
+            updateArea(w);
+        } catch (Throwable t) {
+            TGCEAddon.getLogger().error("[FB-Chunk] 僚机 maintain 失败: {}", t.toString());
+        }
     }
 
     private static void ensureTicket(EntityFB fb) {
@@ -176,6 +209,43 @@ public final class FBChunkLoader {
             ticket.getModData().setString(TAG_UUID, id.toString());
             fb.chunkTicket = ticket;
             TGCEAddon.getLogger().info("[FB-Chunk] FB {} 申请强制加载 ticket（有玩家在 {} 格内）",
+                    id, (int) KEEP_LOADED_PLAYER_RANGE);
+        }
+    }
+
+    private static void ensureTicket(EntityWingman w) {
+        UUID id = w.getUniqueID();
+        if (w.chunkTicket == null) {
+            ForgeChunkManager.Ticket pending = PENDING.remove(id);
+            PENDING_SINCE.remove(id);
+            World pendingWorld = PENDING_WORLD.remove(id);
+            if (pending != null) {
+                if (pending.world == w.world) {
+                    w.chunkTicket = pending;
+                    NBTTagCompound data = pending.getModData();
+                    w.chunkForcedCx = data.getInteger(TAG_CX);
+                    w.chunkForcedCz = data.getInteger(TAG_CZ);
+                    w.chunkForcedRadius = radiusFor(pending);
+                    TGCEAddon.getLogger().info("[FB-Chunk] 僚机 {} 接管存档恢复的 ticket", id);
+                } else {
+                    ForgeChunkManager.releaseTicket(pending);
+                }
+            }
+        }
+        if (w.chunkTicket == null) {
+            ForgeChunkManager.Ticket ticket = ForgeChunkManager.requestTicket(
+                    TGCEAddon.instance, w.world, ForgeChunkManager.Type.NORMAL);
+            if (ticket == null) {
+                long now = w.world.getTotalWorldTime();
+                if (now - lastDeniedLogTick > 600L) {
+                    lastDeniedLogTick = now;
+                    TGCEAddon.getLogger().warn("[FB-Chunk] ForgeChunkManager 无可用 ticket（检查 forgeChunkLoading.cfg 配额），僚机 {} 暂不强制加载", id);
+                }
+                return;
+            }
+            ticket.getModData().setString(TAG_UUID, id.toString());
+            w.chunkTicket = ticket;
+            TGCEAddon.getLogger().info("[FB-Chunk] 僚机 {} 申请强制加载 ticket（有玩家在 {} 格内）",
                     id, (int) KEEP_LOADED_PLAYER_RANGE);
         }
     }
@@ -230,6 +300,24 @@ public final class FBChunkLoader {
         fb.chunkTicket.getModData().setInteger(TAG_CZ, cz);
     }
 
+    private static void updateArea(EntityWingman w) {
+        int cx = ((int) Math.floor(w.posX)) >> 4;
+        int cz = ((int) Math.floor(w.posZ)) >> 4;
+        int radius = radiusFor(w.chunkTicket);
+        if (cx == w.chunkForcedCx && cz == w.chunkForcedCz && radius == w.chunkForcedRadius) {
+            return;
+        }
+        if (w.chunkForcedRadius >= 0) {
+            unforceArea(w.chunkTicket, w.chunkForcedCx, w.chunkForcedCz, w.chunkForcedRadius);
+        }
+        forceArea(w.chunkTicket, cx, cz, radius);
+        w.chunkForcedCx = cx;
+        w.chunkForcedCz = cz;
+        w.chunkForcedRadius = radius;
+        w.chunkTicket.getModData().setInteger(TAG_CX, cx);
+        w.chunkTicket.getModData().setInteger(TAG_CZ, cz);
+    }
+
     /** 释放 FB 持有的 ticket（死亡爆炸 / 玩家远离）。 */
     static void release(EntityFB fb) {
         if (fb == null) {
@@ -244,6 +332,21 @@ public final class FBChunkLoader {
         fb.chunkForcedCx = Integer.MIN_VALUE;
         fb.chunkForcedCz = Integer.MIN_VALUE;
         fb.chunkForcedRadius = -1;
+    }
+
+    /** 释放僚机持有的 ticket（僚机死亡/自毁 / 玩家远离）。 */
+    static void release(EntityWingman w) {
+        if (w == null) {
+            return;
+        }
+        if (w.chunkTicket != null) {
+            ForgeChunkManager.releaseTicket(w.chunkTicket);
+            w.chunkTicket = null;
+            TGCEAddon.getLogger().info("[FB-Chunk] 僚机 {} 释放强制加载 ticket", w.getUniqueID());
+        }
+        w.chunkForcedCx = Integer.MIN_VALUE;
+        w.chunkForcedCz = Integer.MIN_VALUE;
+        w.chunkForcedRadius = -1;
     }
 
     /**
@@ -271,6 +374,11 @@ public final class FBChunkLoader {
             for (Object o : world.loadedEntityList) {
                 if (o instanceof EntityFB && !((EntityFB) o).isDead
                         && ((EntityFB) o).getUniqueID().equals(id)) {
+                    found = true;
+                    break;
+                }
+                if (o instanceof EntityWingman && !((EntityWingman) o).isDead
+                        && ((EntityWingman) o).getUniqueID().equals(id)) {
                     found = true;
                     break;
                 }
