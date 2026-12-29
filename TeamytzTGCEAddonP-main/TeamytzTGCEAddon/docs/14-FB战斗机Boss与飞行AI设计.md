@@ -800,3 +800,16 @@ FB 的 `FlightProfile`（建议新增 `fb_fighter`）：
 - **Boss 在场 → 干雷暴 + 核爆橙黄天空**：
   - 服务端 `NukeAftermathManager`：每 tick 检查世界中是否存在存活 FB（`!isDead && health>0`；死亡滑翔阶段不算）；Overworld 等有天空光的维度在 Boss 存活期间强制干雷暴（`thundering=true, raining=false`、锁定雷暴计时），并复用核爆干雷暴的周期闪电（`nukeThunderLightningEnabled`、300 tick 间隔、玩家附近落雷）；Boss 消失后结束 Boss 雷暴：无核爆余波状态则恢复晴朗，有则继续核爆余波流程；切换时打印 `[Boss][天气] …` 日志。
   - 客户端 `NukeClientState`：每 tick 扫描 loadedEntityList 中存活 FB，`tint()` 在 Boss 存在且非热成像时把天空/雾以满强度混到核爆同款橙黄色（`nukeSkyTintColor`，默认 255,110,45）；核爆余波原有时间曲线保持不变，热成像时仍让位黑天空。
+
+### 11.30 1.30.4 Boss 干雷暴/橙黄天空改为持续刷新 + 消失后 30 秒倒计时
+
+- **问题**：FB 会脱离玩家（加力飞远）；一旦超出客户端实体追踪范围/暂时不在已加载实体列表，1.30.3 的“存在存活 FB 才染色/保雷暴”判断会在脱离期间失效，天空变回原色，雷暴也提前结束。
+- **服务端 `NukeAftermathManager`（干雷暴）**：
+  - `BOSS_STORM_EXPIRE` 记录到期 tick；每个 WorldTick 只要发现存活 FB（`!isDead && health>0`）就刷新 `expire = now + 600 tick（30 秒）`，同时记录 `BOSS_LAST_SEEN` 并维持干雷暴（`thundering=true, raining=false` + 周期闪电）；
+  - Boss 暂不可见（脱离飞出追踪范围/区块暂未加载/已死亡）后**不立即结束**，只要 `now < expire` 就继续每 tick 维护干雷暴并继续周期闪电，即进入 30 秒倒计时；
+  - Boss 在倒计时期间重新出现 → 到期时间再次刷新为 30 秒（日志“倒计时重置为 30 秒”）；
+  - 只有倒计时到期才真正结束：清除该维度状态并恢复天气（无核爆余波状态→晴朗；有则恢复核爆余波流程）；启动/进入倒计时/重置/结束均有 `[Boss][天气]` 日志。
+- **客户端 `NukeClientState`（橙黄天空/雾）**：
+  - `bossTintExpireClientTick` 记录到期客户端 tick；每 tick 扫描到存活 FB 就刷新为 `clientTicks + 600`；
+  - `bossPresentCache = bossTintExpireClientTick >= clientTicks` → FB 脱离飞出追踪范围或死亡后，橙黄天空继续保留 30 秒倒计时；
+  - 断开世界/切换维度重置倒计时；热成像模式仍让位黑天空；核爆余波原有染色不变。

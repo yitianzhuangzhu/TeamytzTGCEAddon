@@ -76,8 +76,11 @@ public final class NukeAftermathManager {
     }
 
     private static final Map<Integer, State> STATES = new HashMap<>();
-    // 1.30.3：Boss 在场时的干雷暴（按维度）：只记录活跃维度与下次闪电 tick
-    private static final Map<Integer, Boolean> BOSS_STORM = new HashMap<>();
+    // 1.30.3：Boss 在场时的干雷暴（按维度）：记录倒计时到期 tick / 最近一次看到 Boss 的 tick / 下次闪电 tick
+    /** 1.30.4：Boss 存在期间每 tick 刷新；Boss 不可见后进入 30 秒（600 tick）倒计时，倒计时结束才结束干雷暴 */
+    public static final int BOSS_WEATHER_LINGER_TICKS = 600;
+    private static final Map<Integer, Long> BOSS_STORM_EXPIRE = new HashMap<>();
+    private static final Map<Integer, Long> BOSS_LAST_SEEN = new HashMap<>();
     private static final Map<Integer, Long> BOSS_NEXT_LIGHTNING = new HashMap<>();
 
     private NukeAftermathManager() {
@@ -118,27 +121,48 @@ public final class NukeAftermathManager {
         World world = event.world;
         int dim = world.provider.getDimension();
         long now = world.getTotalWorldTime();
-        // ===== 1.30.3：Boss（FB 战斗机）在场 → 天气强制为自建干雷暴（thundering=true, raining=false + 周期闪电）=====
+        // ===== 1.30.3/1.30.4：Boss（FB 战斗机）在场 → 干雷暴（thundering=true, raining=false + 周期闪电）；
+        // 每次看到 Boss 都把到期时间刷新为 now+600 tick（30 秒）；Boss 不可见（脱离飞出追踪范围/区块暂未加载/死亡）后
+        // 进入 30 秒倒计时，期间雷暴与橙黄天空继续保持；倒计时结束才真正恢复天气。=====
         boolean bossAlive = hasLivingBoss(world);
-        boolean bossStormWasActive = Boolean.TRUE.equals(BOSS_STORM.get(dim));
+        Long bossExpire = BOSS_STORM_EXPIRE.get(dim);
+        boolean bossStormActive = bossExpire != null;
         if (bossAlive && world.provider.hasSkyLight()) {
-            if (!bossStormWasActive) {
-                BOSS_STORM.put(dim, Boolean.TRUE);
+            long lastSeen = BOSS_LAST_SEEN.containsKey(dim) ? BOSS_LAST_SEEN.get(dim) : Long.MIN_VALUE;
+            if (!bossStormActive) {
                 BOSS_NEXT_LIGHTNING.put(dim, now + nextLightningDelay(world.rand));
-                TGCEAddon.getLogger().info("[Boss][天气] 检测到 FB Boss → 开始干雷暴（thundering=true, raining=false，每 15 秒左右闪电），天空染为核爆橙黄色");
+                TGCEAddon.getLogger().info("[Boss][天气] 检测到 FB Boss → 开始干雷暴（thundering=true, raining=false，每 15 秒左右闪电），天空染为核爆橙黄色；Boss 消失后仍会保持 {} 秒",
+                        BOSS_WEATHER_LINGER_TICKS / 20);
+            } else if (now - lastSeen > 2L) {
+                TGCEAddon.getLogger().info("[Boss][天气] FB Boss 重新出现 → 干雷暴/橙黄天空倒计时重置为 {} 秒", BOSS_WEATHER_LINGER_TICKS / 20);
             }
+            BOSS_LAST_SEEN.put(dim, now);
+            BOSS_STORM_EXPIRE.put(dim, now + BOSS_WEATHER_LINGER_TICKS);
             maintainBossStorm(world, dim, now);
             return;
         }
-        if (bossStormWasActive) {
-            BOSS_STORM.remove(dim);
+        if (bossStormActive) {
+            long expire = bossExpire.longValue();
+            if (now < expire) {
+                // 倒计时中：Boss 暂不可见，但雷暴与橙黄天空继续保持
+                long lastSeen = BOSS_LAST_SEEN.containsKey(dim) ? BOSS_LAST_SEEN.get(dim) : Long.MIN_VALUE;
+                if (now - lastSeen == 1L) {
+                    TGCEAddon.getLogger().info("[Boss][天气] FB Boss 暂不可见（脱离/超出追踪范围/已死亡）→ 进入 {} 秒倒计时，期间继续保持干雷暴与橙黄天空",
+                            BOSS_WEATHER_LINGER_TICKS / 20);
+                }
+                maintainBossStorm(world, dim, now);
+                return;
+            }
+            // 30 秒倒计时结束：结束 Boss 干雷暴/橙黄天空
+            BOSS_STORM_EXPIRE.remove(dim);
+            BOSS_LAST_SEEN.remove(dim);
             BOSS_NEXT_LIGHTNING.remove(dim);
             State ns = STATES.get(dim);
             if (ns == null || ns.phase == Phase.WAITING_THUNDER) {
                 clearAllWeather(world);
             }
-            TGCEAddon.getLogger().info("[Boss][天气] FB Boss 已消失 → 结束干雷暴，恢复{}",
-                    ns == null ? "晴朗天气" : "核爆余波天气流程");
+            TGCEAddon.getLogger().info("[Boss][天气] FB Boss 消失 {} 秒倒计时结束 → 结束干雷暴与橙黄天空，恢复{}",
+                    BOSS_WEATHER_LINGER_TICKS / 20, ns == null ? "晴朗天气" : "核爆余波天气流程");
         }
         State st = STATES.get(dim);
         if (st == null) {
@@ -374,7 +398,8 @@ public final class NukeAftermathManager {
         if (event.getWorld() != null) {
             int dim = event.getWorld().provider.getDimension();
             STATES.remove(dim);
-            BOSS_STORM.remove(dim);
+            BOSS_STORM_EXPIRE.remove(dim);
+            BOSS_LAST_SEEN.remove(dim);
             BOSS_NEXT_LIGHTNING.remove(dim);
         }
     }

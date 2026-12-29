@@ -98,6 +98,10 @@ public final class NukeClientState {
     private static String orangeColorSource = null;
     /** 1.30.3：客户端当前世界中是否存在存活的 FB Boss（每客户端 tick 刷新；Boss 存在时天空/雾染成核爆橙黄色） */
     private static boolean bossPresentCache = false;
+    /** 1.30.4：Boss 消失后橙黄天空的持续时间（30 秒 = 600 客户端 tick）；看到 Boss 时每 tick 刷新到期时间 */
+    private static final int BOSS_TINT_LINGER_TICKS = 600;
+    private static long bossTintExpireClientTick = -1L;
+    private static int bossTintLastDim = Integer.MIN_VALUE;
 
     private NukeClientState() {
     }
@@ -150,10 +154,23 @@ public final class NukeClientState {
             EVENTS.clear();
             PENDING_SOUNDS.clear();
             bossPresentCache = false;
+            bossTintExpireClientTick = -1L;
+            bossTintLastDim = Integer.MIN_VALUE;
             return;
         }
-        bossPresentCache = computeBossPresent(mc.world);
         int dim = mc.world.provider.getDimension();
+        if (dim != bossTintLastDim) {
+            // 切换维度/世界：重置 Boss 天空倒计时，旧维度残留的橙黄不会带过来
+            bossTintLastDim = dim;
+            bossTintExpireClientTick = -1L;
+            bossPresentCache = false;
+        }
+        if (computeBossPresent(mc.world)) {
+            // 只要还看得到存活 Boss，就把倒计时刷新为 30 秒；
+            // Boss 暂时不可见（脱离飞出客户端追踪范围）或已死亡后，橙黄天空继续保留 30 秒倒计时
+            bossTintExpireClientTick = clientTicks + BOSS_TINT_LINGER_TICKS;
+        }
+        bossPresentCache = bossTintExpireClientTick >= clientTicks;
         long now = mc.world.getTotalWorldTime();
         Iterator<Event> it = EVENTS.iterator();
         while (it.hasNext()) {
